@@ -17,32 +17,30 @@ async function prepararSesionCliente(page: import('@playwright/test').Page): Pro
   });
 }
 
-test('recupera la boleta cuando Caja cerró la comanda y no hay ID en la sesión', async ({ page }) => {
+test('no confunde el último pago de la mesa con una visita nueva sin pedido', async ({ page }) => {
   await prepararSesionCliente(page);
 
   await page.route('**/cliente/pedidos/comanda*', (route) =>
     route.fulfill({ status: 200, contentType: 'application/json', body: 'null' }),
   );
+  let consultasComprobante = 0;
   await page.route('**/cliente/pedidos/comprobante-mesa*', (route) =>
-    route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify({ idVenta: 731, total: 32.5 }),
-    }),
+    {
+      consultasComprobante += 1;
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ idVenta: 731, total: 32.5 }),
+      });
+    },
   );
 
   await page.goto('/cliente/mi-consumo');
 
-  await expect(page.getByRole('heading', { name: /Pago confirmado · S\/ 32\.50/ })).toBeVisible();
-  await expect.poll(() => page.evaluate(() => {
-    const visita = localStorage.getItem('chifa.cliente.visita-pagada.42');
-    return visita ? JSON.parse(visita) : null;
-  })).toMatchObject({
-    pedidoId: null,
-    ventaId: 731,
-    montoPagado: 32.5,
-  });
-  await expect(page.getByRole('button', { name: 'Ver mi boleta' })).toBeVisible();
+  await expect(page.getByText('Aún no has pedido en esta mesa.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Ver mi boleta' })).toHaveCount(0);
+  expect(consultasComprobante).toBe(0);
+  expect(await page.evaluate(() => localStorage.getItem('chifa.cliente.visita-pagada.42'))).toBeNull();
 });
 
 test('recupera la boleta cuando Caja cerró la comanda y el ID guardado ya no responde', async ({ page }) => {
@@ -329,6 +327,43 @@ test('finalizar limpia el contexto de visita y mantiene la boleta en el historia
   await expect(page.getByRole('link', { name: 'Ver boleta B001-000731' })).toBeVisible();
   await page.getByRole('link', { name: 'Ver boleta B001-000731' }).click();
   await expect(page).toHaveURL(/\/cliente\/comprobante\/731$/);
+});
+
+test('una visita pagada persistida no redirige el inicio al consumo anterior después de iniciar sesión', async ({ page }) => {
+  await page.addInitScript(() => {
+    const payload = btoa(JSON.stringify({
+      exp: Math.floor(Date.now() / 1000) + 3600,
+      tipo: 'CLIENTE',
+    }));
+    localStorage.setItem('chifa.cliente.token', `test.${payload}.test`);
+    localStorage.setItem('chifa.cliente.user', JSON.stringify({
+      id: 42,
+      nombre: 'Cliente de prueba',
+      email: 'cliente@example.test',
+      puntos: 0,
+    }));
+    localStorage.setItem('chifa.cliente.visita-pagada.42', JSON.stringify({
+      clienteId: 42,
+      mesaId: '3',
+      pedidoId: 59,
+      ventaId: 731,
+      montoPagado: 32.5,
+      estado: 'PAGADA',
+      cuentaSolicitada: false,
+    }));
+    sessionStorage.removeItem('chifa.cliente.mesa');
+    sessionStorage.removeItem('chifa.cliente.modo');
+  });
+
+  await page.goto('/cliente/inicio');
+
+  await expect(page).toHaveURL(/\/cliente\/inicio$/);
+  await expect(page.getByRole('heading', { name: '¿Dónde estás hoy?' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /Pago confirmado/ })).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => {
+    const raw = localStorage.getItem('chifa.cliente.visita-pagada.42');
+    return raw ? JSON.parse(raw).ventaId : null;
+  })).toBe(731);
 });
 
 test('mantiene Ver mi boleta mientras el comprobante se prepara', async ({ page }) => {

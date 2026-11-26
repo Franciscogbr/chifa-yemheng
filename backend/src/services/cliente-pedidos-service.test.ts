@@ -224,12 +224,9 @@ describe('abrirPedidoTandaService', () => {
         vi.clearAllMocks();
       });
 
-      it('busca solo un comprobante del cliente y mesa autenticados', async () => {
-        const comprobante = { idVenta: 31, total: 45.5 };
-        mocks.buscarComprobanteMesaClienteService.mockResolvedValue(comprobante);
-
-        await expect(comprobanteMesaClienteService(42, 3)).resolves.toEqual(comprobante);
-        expect(mocks.buscarComprobanteMesaClienteService).toHaveBeenCalledWith(42, 3);
+      it('no busca comprobantes por mesa si la visita no tiene pedido asociado', async () => {
+        await expect(comprobanteMesaClienteService(42, 3)).resolves.toBeNull();
+        expect(mocks.buscarComprobanteMesaClienteService).not.toHaveBeenCalled();
       });
 
       it('autoriza al cliente participante y busca la venta por pedido aunque Caja la haya emitido a otro cliente', async () => {

@@ -310,10 +310,6 @@ export function StaffMozoPage() {
     }
   };
 
-  const libres = useMemo(() => (mesas ?? []).filter((m) => m.estadoOperativo === 'LIBRE'), [mesas]);
-  const ocupadas = useMemo(() => (mesas ?? []).filter((m) => m.estadoOperativo === 'OCUPADA'), [mesas]);
-  const porCobrar = useMemo(() => (mesas ?? []).filter((m) => m.estadoOperativo === 'POR COBRAR'), [mesas]);
-  const reservadas = useMemo(() => (mesas ?? []).filter((m) => m.estadoOperativo === 'RESERVADA'), [mesas]);
   const presenciales = useMemo(() => (mesas ?? []).filter(esGestionablePorMozo), [mesas]);
   const visibles = useMemo(() => {
     const q = buscar.trim().toUpperCase();
@@ -335,12 +331,6 @@ export function StaffMozoPage() {
         eyebrow="Tu siguiente prioridad"
         title={reservasMozo.length > 0 ? 'Hay reservas esperando un mozo.' : presenciales.length > 0 ? 'Hay mesas por atender.' : 'Mantén el salón en marcha.'}
         description="Toma las reservas que eligieron atención presencial o consulta el estado de las mesas."
-        statsLabel="Estado del salón"
-        stats={[
-          { label: 'Mesas ocupadas', value: mesas === null ? '—' : ocupadas.length, hint: 'En atención' },
-          { label: 'Por cobrar', value: mesas === null ? '—' : porCobrar.length, hint: 'Derivar a Caja', highlight: porCobrar.length > 0 },
-          { label: 'Mesas libres', value: mesas === null ? '—' : libres.length, hint: `${reservadas.length} reservadas` },
-        ]}
       />
       {(reservasMozo.length > 0 || errorReservasMozo) && (
         <section className="card" aria-labelledby="reservas-esperando-mozo" style={{ padding: 18, marginBottom: 16 }}>

@@ -173,8 +173,9 @@ export function ClienteMiConsumoPage() {
       let pedidoId: number | null = visitaDeEstaMesa?.pedidoId ?? null;
       let comandaActual: ComandaActiva | null = null;
       const recuperarComprobanteMesa = async (): Promise<boolean | null> => {
+        if (pedidoId === null) return false;
         const comprobanteRes = await fetch(
-          `${API_URL}/cliente/pedidos/comprobante-mesa?mesaId=${Number(mesaIdConsulta)}${pedidoId ? `&pedidoId=${pedidoId}` : ''}`,
+          `${API_URL}/cliente/pedidos/comprobante-mesa?mesaId=${Number(mesaIdConsulta)}&pedidoId=${pedidoId}`,
           { headers: { Authorization: `Bearer ${token}` } },
         );
         if (comprobanteRes.status === 401) {

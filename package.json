@@ -14,5 +14,11 @@
   },
   "devDependencies": {
     "concurrently": "^9.2.5"
+  },
+  "allowScripts": {
+    "core-js@3.51.0": true,
+    "protobufjs": true,
+    "@firebase/util": true,
+    "esbuild": true
   }
 }

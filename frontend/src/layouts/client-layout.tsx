@@ -55,7 +55,11 @@ export default function ClientLayout() {
     Number.isSafeInteger(visita.ventaId) &&
     Number(visita.ventaId) > 0,
   );
-  const visitaEnCurso = Boolean(cliente && visita?.clienteId === cliente.id);
+  const visitaEnCurso = Boolean(
+    cliente &&
+    visita?.clienteId === cliente.id &&
+    visita.estado === 'ACTIVA',
+  );
   const rutaBoleta = boletaActiva && visita?.ventaId != null
     ? `/cliente/comprobante/${visita.ventaId}`
     : '/cliente/mi-consumo';
@@ -129,7 +133,7 @@ export default function ClientLayout() {
                     Iniciar sesión
                   </Link>
                 )}
-                {cliente && !selectorInicial && (
+                {cliente && (
                   <div className="y-client-account">
                     <button
                       type="button"

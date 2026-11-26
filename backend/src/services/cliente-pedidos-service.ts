@@ -551,7 +551,7 @@ export async function comprobanteMesaClienteService(
   pedidoId?: number,
 ): Promise<{ idVenta: number; total: number } | null> {
   if (pedidoId == null) {
-    return buscarComprobanteMesaClienteService(clienteId, mesaId);
+    return null;
   }
   const pedido = await repoObtener(pedidoId);
   if (!pedido || pedido.mesaId !== mesaId) {
