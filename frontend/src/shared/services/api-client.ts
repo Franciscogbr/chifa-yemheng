@@ -84,6 +84,7 @@ class ApiClient {
   // Cliente Delivery
   crearDelivery(data: {
     items: Array<{ productoId: number; cantidad: number; nota?: string }>;
+    combos?: Array<{ comboId: number; cantidad: number; nota?: string }>;
     direccion: string;
     distritoId: number;
     referencia?: string;
@@ -99,6 +100,13 @@ class ApiClient {
 
   getDeliveryActivoCliente() {
     return this.request<{ idPedidoDelivery: number | null }>('/cliente/delivery');
+  }
+
+  getMisDeliveriesCliente() {
+    return this.request<{
+      activo: DeliveryShared | null;
+      historial: DeliveryShared[];
+    }>('/cliente/delivery/mis-pedidos');
   }
 
   sugerirCosto(distrito: number, lat?: number, lng?: number) {
@@ -300,10 +308,13 @@ class ApiClient {
   }
 
   // Maestros
-  getProductos(params?: { estado?: boolean; disponible?: boolean }) {
+  getProductos(params?: { estado?: boolean; disponible?: boolean; tipo?: 'P' | 'B' | 'I'; page?: number; limit?: number }) {
     const query = new URLSearchParams();
     if (params?.estado !== undefined) query.set('estado', params.estado ? 'A' : 'I');
     if (params?.disponible !== undefined) query.set('disponible', params.disponible ? 'S' : 'N');
+    if (params?.tipo !== undefined) query.set('tipo', params.tipo);
+    if (params?.page !== undefined) query.set('page', String(params.page));
+    if (params?.limit !== undefined) query.set('limit', String(params.limit));
     return this.request<{ data: any[] }>(`/productos?${query.toString()}`).then(r => r.data);
   }
 
@@ -326,9 +337,20 @@ class ApiClient {
   }
 
   // Delivery Staff
-  getDeliveries(params?: { page?: number; limit?: number; estado?: string }) {
+  getDeliveries(params?: { page?: number; limit?: number; estado?: string; fechaDesde?: string; fechaHasta?: string }) {
     const query = buildQuery(params);
     return this.request<any>(`/delivery${query ? `?${query}` : ''}`);
+  }
+
+  getRepartidoresDisponibles() {
+    return this.request<{ data: Array<{ id: number; nombre: string }> }>('/delivery/repartidores-disponibles');
+  }
+
+  asignarRepartidorDelivery(deliveryId: number, repartidorId: number) {
+    return this.request<any>(`/delivery/${deliveryId}/asignar`, {
+      method: 'PATCH',
+      body: JSON.stringify({ repartidorId }),
+    });
   }
 
   getDelivery(id: number) {
@@ -341,10 +363,17 @@ class ApiClient {
     ).then((r) => (Array.isArray(r) ? r : (r as any).data ?? []));
   }
 
-  asignarRepartidor(deliveryId: number, repartidorId: number) {
+  asignarRepartidor(deliveryId: number, repartidorId: number, costoEnvio?: number) {
     return this.request<any>(`/delivery/${deliveryId}/asignar`, {
       method: 'PATCH',
-      body: JSON.stringify({ repartidorId }),
+      body: JSON.stringify({ repartidorId, ...(costoEnvio !== undefined ? { costoEnvio } : {}) }),
+    });
+  }
+
+  revisarSolicitudDelivery(deliveryId: number, decision: 'ACEPTAR' | 'RECHAZAR') {
+    return this.request<{ id: number; estadoSolicitud: 'A' | 'R' }>(`/delivery/${deliveryId}/solicitud`, {
+      method: 'PATCH',
+      body: JSON.stringify({ decision }),
     });
   }
 }

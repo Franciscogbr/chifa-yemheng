@@ -40,6 +40,7 @@ RES_VER
 RES_CREAR
 RES_CONFIRMAR
 RES_ANULAR
+RES_REPROGRAMAR
 ```
 
 ---
@@ -136,6 +137,22 @@ Anulada
 ```
 
 Reserva cancelada.
+
+---
+
+## N
+
+```text
+Ausente
+```
+
+Reserva confirmada cuyo titular no registró su llegada dentro del margen de tolerancia. El sistema la marca automáticamente y libera la mesa cuando corresponde.
+
+---
+
+# Configuración de tolerancia
+
+El personal administrativo puede definir una tolerancia de llegada de 0 a 60 minutos. El valor se guarda como copia en cada reserva al confirmarla, por lo que cambiar la configuración no altera las reservas confirmadas anteriormente. Si vence el margen sin registrar la llegada, la reserva pasa a Ausente.
 
 ---
 
@@ -539,6 +556,10 @@ dos veces para el mismo horario.
 ```text
 Confirmar una reserva cambia su estado a C.
 ```
+
+---
+
+Los cambios realizados desde la administración (confirmar, atender o cancelar) se reflejan en la cuenta del cliente mediante actualización periódica de sus reservas. El historial muestra el estado actual y también se actualiza al volver a la pestaña.
 
 ---
 

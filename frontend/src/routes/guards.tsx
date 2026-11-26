@@ -1,7 +1,6 @@
-import { Navigate } from 'react-router-dom';
+import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 import type { ReactNode } from 'react';
 import { useEffect, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../features/auth/login/auth-context';
 import { leerPermisos } from '../features/auth/login/auth-service';
 import { useClienteAuth } from '../features/cliente/auth/cliente-auth-context';
@@ -9,10 +8,10 @@ import { limpiarModoCliente, leerQrValidado, limpiarQrValidado, useModoCliente, 
 import { useCart } from '../contexts/CartContext';
 
 /** Valida JWT y retorna payload si válido, null si inválido/expirado. */
-function validateToken(token: string | null): { exp?: number; tipo?: string } | null {
+function validateToken(token: string | null): { exp?: number; tipo?: string; debeCambiarClave?: boolean } | null {
   if (!token) return null;
   try {
-    const payload = JSON.parse(atob(token.split('.')[1] ?? '')) as { exp?: number; tipo?: string };
+    const payload = JSON.parse(atob(token.split('.')[1] ?? '')) as { exp?: number; tipo?: string; debeCambiarClave?: boolean };
     if (payload.exp && payload.exp * 1000 < Date.now()) {
       return null; // expirado
     }
@@ -43,7 +42,7 @@ export function PublicGuard({ children }: { children: ReactNode }) {
   const { token, usuario } = useAuth();
   const payload = validateToken(token);
   if (payload && usuario) {
-    return <Navigate to={rutaInicialStaff(usuario.tipo)} replace />;
+    return <Navigate to={payload.debeCambiarClave ? '/auth/cambiar-clave' : rutaInicialStaff(usuario.tipo)} replace />;
   }
   return <>{children}</>;
 }
@@ -64,17 +63,25 @@ export function GuardSkeleton() {
 export function AuthGuard({ children }: { children: ReactNode }) {
   const { token, logout } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const payload = useMemo(() => validateToken(token), [token]);
   const [authorized, setAuthorized] = useState(false);
 
   useEffect(() => {
     if (!payload) {
+      setAuthorized(false);
       logout();
       navigate('/auth/login', { replace: true });
+    } else if (payload.debeCambiarClave && location.pathname !== '/auth/cambiar-clave') {
+      setAuthorized(false);
+      navigate('/auth/cambiar-clave', { replace: true });
+    } else if (!payload.debeCambiarClave && location.pathname === '/auth/cambiar-clave') {
+      setAuthorized(false);
+      navigate(rutaInicialStaff(payload.tipo), { replace: true });
     } else {
       setAuthorized(true);
     }
-  }, [payload, logout, navigate]);
+  }, [payload, logout, navigate, location.pathname]);
 
   if (!authorized) return <GuardSkeleton />;
   return <>{children}</>;
@@ -178,7 +185,11 @@ export function AreaGuard({ area, children }: { area: keyof typeof AREA_PERMISOS
 /** ClientePublicGuard: si ya hay sesión cliente VÁLIDA, fuera del login (sincrónico). */
 export function ClientePublicGuard({ children }: { children: ReactNode }) {
   const { token, cliente } = useClienteAuth();
+  const location = useLocation();
   const payload = validateToken(token);
+  if (new URLSearchParams(location.search).get('email_confirmed') === '1') {
+    return <>{children}</>;
+  }
   if (payload && cliente) {
     return <Navigate to="/cliente/inicio" replace />;
   }
@@ -219,7 +230,7 @@ export function ClienteFlowGuard({
   const { mesaId } = useCart();
   const qrValidado = leerQrValidado();
   const requiereMesa = modoPermitido === 'local';
-  const modoValido = modoPermitido === 'cualquiera' ? modo !== null : modo === modoPermitido;
+  const modoValido = modoPermitido === 'cualquiera' || modo === modoPermitido;
   // Para modo local se exige mesaId Y que el QR haya sido validado en esta sesión.
   const accesoValido =
     !payload ||
@@ -234,4 +245,17 @@ export function ClienteFlowGuard({
 
   if (!accesoValido) return <Navigate to="/cliente/inicio" replace />;
   return <>{children}</>;
+}
+
+/** Permite la comanda en Delivery y conserva la validación de mesa/QR en modo local. */
+export function ClienteComandaFlowGuard({ children }: { children: ReactNode }) {
+  const modo = useModoCliente();
+
+  if (modo === 'casa') {
+    return <ClienteFlowGuard modoPermitido="casa">{children}</ClienteFlowGuard>;
+  }
+  if (modo === 'local') {
+    return <ClienteFlowGuard modoPermitido="local">{children}</ClienteFlowGuard>;
+  }
+  return <Navigate to="/cliente/inicio" replace />;
 }

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { MapPin } from 'lucide-react';
+import { ArrowLeft, ArrowRight, MapPin } from 'lucide-react';
 import { api } from '@/shared/services/api-client';
 import { Badge } from '@/shared/ui/Badge';
 import { Button } from '@/shared/ui/Button';
@@ -144,6 +144,14 @@ export function DireccionStep(props: DireccionStepProps) {
   const [verSugerencias, setVerSugerencias] = useState(false);
   const [buscandoDir, setBuscandoDir] = useState(false);
   const [errorGps, setErrorGps] = useState<string | null>(null);
+  const [tocados, setTocados] = useState({
+    direccion: false,
+    departamento: false,
+    provincia: false,
+    distrito: false,
+    telefono: false,
+  });
+  const [erroresModal, setErroresModal] = useState<string[]>([]);
   const onDistritoChangeRef = useRef(onDistritoChange);
   const onCostoChangeRef = useRef(onCostoChange);
   const lookupIdRef = useRef(0);
@@ -458,14 +466,33 @@ export function DireccionStep(props: DireccionStepProps) {
     }
   };
 
-  const canNext = direccion.trim() !== ''
-    && direccion.trim().length <= 150
-    && distritoId !== null
-    && /^\d{9}$/.test(telefono)
-    && costoSugerido !== null
-    && !cargandoCosto
-    && !errorCosto
-    && dentroCobertura;
+  const marcarTocado = (campo: keyof typeof tocados) => {
+    setTocados((actual) => ({ ...actual, [campo]: true }));
+  };
+
+  const validarYContinuar = () => {
+    const faltantes: string[] = [];
+    if (!direccion.trim()) faltantes.push('Ingresa la dirección de entrega.');
+    if (!departamentoSel) faltantes.push('Selecciona el departamento.');
+    if (!provinciaSel) faltantes.push('Selecciona la provincia.');
+    if (!distritoId) faltantes.push('Selecciona el distrito.');
+    if (!/^\d{9}$/.test(telefono)) faltantes.push('El teléfono debe tener exactamente 9 dígitos.');
+    if (!dentroCobertura) faltantes.push('La ubicación está fuera del límite de cobertura.');
+
+    setTocados({
+      direccion: true,
+      departamento: true,
+      provincia: true,
+      distrito: true,
+      telefono: true,
+    });
+
+    if (faltantes.length > 0) {
+      setErroresModal(faltantes);
+      return;
+    }
+    onNext();
+  };
 
   return (
     <div className="y-delivery-address-form">
@@ -495,14 +522,24 @@ export function DireccionStep(props: DireccionStepProps) {
             onDireccionChange(e.target.value.slice(0, 150));
             setVerSugerencias(true);
           }}
-          onFocus={() => setVerSugerencias(true)}
+          onFocus={() => {
+            marcarTocado('direccion');
+            setVerSugerencias(true);
+          }}
           onBlur={() => window.setTimeout(() => setVerSugerencias(false), 200)}
           placeholder="Av. Los Incas 123, Urb. El Bosque"
           maxLength={150}
           className="y-delivery-input"
           required
           autoComplete="street-address"
+          aria-invalid={tocados.direccion && !direccion.trim()}
+          aria-describedby="delivery-address-error"
         />
+        {tocados.direccion && !direccion.trim() && (
+          <p id="delivery-address-error" className="y-delivery-inline-message is-warning" role="alert">
+            Ingresa la dirección de entrega.
+          </p>
+        )}
 
         {verSugerencias && (buscandoDir || sugerencias.length > 0) && (
           <ul className="absolute z-40 mt-1 max-h-64 w-full overflow-auto rounded-lg border border-gray-200 bg-white shadow-lg">
@@ -531,6 +568,7 @@ export function DireccionStep(props: DireccionStepProps) {
           <select
             id="delivery-department"
             value={departamentoSel ?? ''}
+            onFocus={() => marcarTocado('departamento')}
             onChange={(e) => {
               const value = e.target.value ? Number(e.target.value) : null;
               setDepartamentoSel(value);
@@ -545,6 +583,9 @@ export function DireccionStep(props: DireccionStepProps) {
               </option>
             ))}
           </select>
+          {tocados.departamento && !departamentoSel && (
+            <p className="y-delivery-inline-message is-warning" role="alert">Selecciona el departamento.</p>
+          )}
         </div>
 
         <div className="y-delivery-field">
@@ -552,6 +593,7 @@ export function DireccionStep(props: DireccionStepProps) {
           <select
             id="delivery-province"
             value={provinciaSel ?? ''}
+            onFocus={() => marcarTocado('provincia')}
             onChange={(e) => {
               const value = e.target.value ? Number(e.target.value) : null;
               setProvinciaSel(value);
@@ -566,6 +608,9 @@ export function DireccionStep(props: DireccionStepProps) {
               </option>
             ))}
           </select>
+          {tocados.provincia && !provinciaSel && (
+            <p className="y-delivery-inline-message is-warning" role="alert">Selecciona la provincia.</p>
+          )}
         </div>
 
         <div className="y-delivery-field">
@@ -573,6 +618,7 @@ export function DireccionStep(props: DireccionStepProps) {
           <select
             id="delivery-district"
             value={distritoId ?? ''}
+            onFocus={() => marcarTocado('distrito')}
             onChange={(e) => onDistritoChange(e.target.value ? Number(e.target.value) : null)}
             disabled={!provinciaSel}
             className="y-delivery-input"
@@ -584,6 +630,9 @@ export function DireccionStep(props: DireccionStepProps) {
               </option>
             ))}
           </select>
+          {tocados.distrito && !distritoId && (
+            <p className="y-delivery-inline-message is-warning" role="alert">Selecciona el distrito.</p>
+          )}
         </div>
         </div>
       </section>
@@ -704,6 +753,7 @@ export function DireccionStep(props: DireccionStepProps) {
           type="tel"
           value={telefono}
           onChange={(e) => onTelefonoChange(e.target.value.replace(/\D/g, '').slice(0, 9))}
+          onFocus={() => marcarTocado('telefono')}
           placeholder="987654321"
           maxLength={9}
           inputMode="numeric"
@@ -711,7 +761,16 @@ export function DireccionStep(props: DireccionStepProps) {
           className="y-delivery-input"
           required
           autoComplete="tel"
+          aria-invalid={tocados.telefono && !/^\d{9}$/.test(telefono)}
+          aria-describedby="delivery-phone-error"
         />
+        {tocados.telefono && !/^\d{9}$/.test(telefono) && (
+          <p id="delivery-phone-error" className="y-delivery-inline-message is-warning" role="alert">
+            {telefono.length === 0
+              ? 'Ingresa el teléfono de contacto.'
+              : `El teléfono debe tener 9 dígitos; llevas ${telefono.length}.`}
+          </p>
+        )}
         </div>
         </div>
 
@@ -750,13 +809,49 @@ export function DireccionStep(props: DireccionStepProps) {
       </section>
 
       <div className="y-delivery-step-actions">
-        <Button type="button" variant="secondary" onClick={onPrev}>
+        <Button type="button" variant="secondary" onClick={onPrev} className="y-delivery-action-button">
+          <ArrowLeft size={17} aria-hidden="true" />
           Volver a la carta
         </Button>
-        <Button type="button" onClick={onNext} disabled={!canNext || !dentroCobertura} size="lg" className="y-delivery-primary-button">
+        <Button type="button" onClick={validarYContinuar} size="lg" className="y-delivery-primary-button y-delivery-action-button">
           Revisar pedido
+          <ArrowRight size={17} aria-hidden="true" />
         </Button>
       </div>
+
+      {erroresModal.length > 0 && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="delivery-validation-title"
+          className="fixed inset-0 z-[80] flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setErroresModal([]);
+          }}
+        >
+          <div className="w-full max-w-md rounded-2xl border border-[var(--outline-variant)] bg-[var(--surface-lowest)] p-5 shadow-2xl">
+            <span className="y-cliente-kicker">Completa tu pedido</span>
+            <h2 id="delivery-validation-title" className="mt-1 text-xl font-bold text-[var(--text)]">
+              Faltan algunos datos
+            </h2>
+            <ul className="mt-4 space-y-2 text-sm text-[var(--text)]">
+              {erroresModal.map((error) => (
+                <li key={error} className="flex items-start gap-2 rounded-lg bg-[#fff4f2] px-3 py-2 text-[#8a4b08]">
+                  <span aria-hidden="true">•</span>
+                  <span>{error}</span>
+                </li>
+              ))}
+            </ul>
+            <button
+              type="button"
+              className="y-btn red mt-5 w-full"
+              onClick={() => setErroresModal([])}
+            >
+              Entendido
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

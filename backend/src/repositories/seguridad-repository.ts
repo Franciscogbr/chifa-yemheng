@@ -2,7 +2,7 @@ import { supabase } from '../config/supabase.js';
 import { SeguridadError, type SeguridadActor, type Permiso, type Rol, type Usuario, type UsuarioLista, type RolLista, type PermisoLista } from '../models/seguridad.js';
 import type { RolCreate, RolQuery, UsuarioCreate, UsuarioQuery, UsuarioUpdate } from '../schemas/seguridad.js';
 import { createAudit, updateAudit } from '../utils/auditoria.js';
-import { createHash } from 'crypto';
+import { createHash, randomBytes } from 'crypto';
 
 interface UsuarioRow {
   id_usuario: number;
@@ -207,8 +207,6 @@ export async function actualizarUsuario(id: number, input: UsuarioUpdate, actor:
   ) {
     throw new SeguridadError('FORBIDDEN');
   }
-  if (input.empleadoId !== undefined) await validarEmpleadoActivo(input.empleadoId);
-
   const patch: Record<string, unknown> = {
     ...updateAudit(actor.logeo, pc),
     motivo_ultimo_cambio: input.motivo,
@@ -223,12 +221,6 @@ export async function actualizarUsuario(id: number, input: UsuarioUpdate, actor:
     if (!tipo || tipo.estado !== 'A') throw new SeguridadError('TIPO_INVALIDO');
     patch['id_tipousuario'] = tipo.id_tipousuario;
   }
-  if (input.empleadoId !== undefined) patch['id_empleado'] = input.empleadoId;
-  if (input.clave !== undefined) {
-    patch['clave'] = createHash('sha256').update(input.clave).digest('hex');
-    patch['bloqueado'] = 'N';
-    patch['intentos'] = 0;
-  }
   if (input.estado !== undefined) patch['estado'] = input.estado;
 
   const { data, error } = await supabase
@@ -240,6 +232,83 @@ export async function actualizarUsuario(id: number, input: UsuarioUpdate, actor:
   if (error) lanzarErrorEscrituraSeguridad(error, 'DB_UPDATE_FAIL');
   if (!data) return null;
   return mapUsuario(data as unknown as UsuarioRow);
+}
+
+async function validarUsuarioObjetivo(id: number, actor: SeguridadActor) {
+  if (actor.id === id) throw new SeguridadError('AUTO_MODIFICACION_PROHIBIDA');
+  const { data, error } = await supabase
+    .from('usuario')
+    .select('id_usuario, tipo_usuario(n_tipousuario), bloqueado, auth_user_id')
+    .eq('id_usuario', id)
+    .maybeSingle();
+  if (error) throw new Error(`DB_USER_CHECK_FAIL: ${error.message}`);
+  if (!data) throw new SeguridadError('NOT_FOUND');
+
+  const tipo = (data.tipo_usuario as unknown as { n_tipousuario: string } | null)?.n_tipousuario ?? '';
+  if (actor.tipo.toUpperCase() !== 'ADMINISTRADOR' && tipo.toUpperCase() === 'ADMINISTRADOR') {
+    throw new SeguridadError('FORBIDDEN');
+  }
+  return {
+    bloqueado: data.bloqueado as string,
+    authUserId: (data.auth_user_id as string | null) ?? null,
+  };
+}
+
+export async function desbloquearUsuario(
+  id: number,
+  motivo: string,
+  actor: SeguridadActor,
+  pc = '',
+): Promise<void> {
+  const actual = await validarUsuarioObjetivo(id, actor);
+  if (actual.bloqueado !== 'S') throw new SeguridadError('NO_BLOQUEADO');
+
+  const { data, error } = await supabase
+    .from('usuario')
+    .update({
+      ...updateAudit(actor.logeo, pc),
+      motivo_ultimo_cambio: motivo,
+      bloqueado: 'N',
+      intentos: 0,
+    })
+    .eq('id_usuario', id)
+    .eq('bloqueado', 'S')
+    .select('id_usuario')
+    .maybeSingle();
+  if (error) lanzarErrorEscrituraSeguridad(error, 'DB_UNLOCK_FAIL');
+  if (!data) throw new SeguridadError('NO_BLOQUEADO');
+}
+
+export async function restablecerClaveUsuario(
+  id: number,
+  motivo: string,
+  actor: SeguridadActor,
+  pc = '',
+): Promise<string> {
+  const actual = await validarUsuarioObjetivo(id, actor);
+  const claveTemporal = randomBytes(24).toString('base64url');
+  const { data, error } = await supabase
+    .from('usuario')
+    .update({
+      ...updateAudit(actor.logeo, pc),
+      motivo_ultimo_cambio: motivo,
+      clave: createHash('sha256').update(claveTemporal).digest('hex'),
+      bloqueado: 'N',
+      intentos: 0,
+      debe_cambiar_clave: true,
+    })
+    .eq('id_usuario', id)
+    .select('id_usuario')
+    .maybeSingle();
+  if (error) lanzarErrorEscrituraSeguridad(error, 'DB_PASSWORD_RESET_FAIL');
+  if (!data) throw new SeguridadError('NOT_FOUND');
+  if (actual.authUserId) {
+    const { error: authError } = await supabase.auth.admin.updateUserById(actual.authUserId, {
+      password: claveTemporal,
+    });
+    if (authError) throw new Error(`SUPABASE_STAFF_PASSWORD_RESET_FAIL: ${authError.message}`);
+  }
+  return claveTemporal;
 }
 
 export async function listarRoles(q: RolQuery): Promise<RolLista> {

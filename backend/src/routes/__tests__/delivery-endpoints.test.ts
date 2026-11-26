@@ -106,6 +106,24 @@ describe('Delivery · autenticación y permisos', () => {
     expect(res.body).toHaveProperty('error', 'VALIDATION_ERROR')
   })
 
+  it('solo permite que administración revise una solicitud delivery', async () => {
+    const res = await request(app)
+      .patch('/api/v1/delivery/1/solicitud')
+      .set('Authorization', `Bearer ${T_REPARTIDOR}`)
+      .send({ decision: 'ACEPTAR' })
+    expect(res.status).toBe(403)
+    expect(res.body).toHaveProperty('error', 'FORBIDDEN')
+  })
+
+  it('valida la decisión antes de revisar la solicitud', async () => {
+    const res = await request(app)
+      .patch('/api/v1/delivery/1/solicitud')
+      .set('Authorization', `Bearer ${T_DELIVERY_VER}`)
+      .send({ decision: 'POSPONER' })
+    expect(res.status).toBe(400)
+    expect(res.body).toHaveProperty('error', 'VALIDATION_ERROR')
+  })
+
   it('GET /delivery/sugerir-costo sin permiso → 403', async () => {
     const res = await request(app)
       .get('/api/v1/delivery/sugerir-costo?distrito=1')

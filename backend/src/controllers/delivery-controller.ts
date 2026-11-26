@@ -1,7 +1,7 @@
 import type { Request, Response } from 'express';
 import type { AuthenticatedRequest } from '../middlewares/auth-guard.js';
-import { deliveryAsignarSchema, deliveryCreateSchema, deliveryQuerySchema, parametrosNegocioUpdateSchema, sugerirCostoQuerySchema, tarifaUpsertSchema } from '../schemas/delivery.js';
-import { asignarRepartidorService, crearDeliveryService, despacharService, entregarService, listarDeliveryService, sugerirCostoService, getParametrosService, updateParametrosService, listarTarifasService, upsertTarifaService } from '../services/delivery-service.js';
+import { deliveryAsignarSchema, deliveryCreateSchema, deliveryQuerySchema, deliverySolicitudSchema, parametrosNegocioUpdateSchema, sugerirCostoQuerySchema, tarifaUpsertSchema } from '../schemas/delivery.js';
+import { asignarRepartidorService, crearDeliveryService, despacharService, entregarService, listarDeliveryService, listarRepartidoresDisponiblesService, revisarSolicitudDeliveryService, sugerirCostoService, getParametrosService, updateParametrosService, listarTarifasService, upsertTarifaService } from '../services/delivery-service.js';
 import { DeliveryError } from '../models/delivery.js';
 import { getPc } from '../utils/auditoria.js';
 
@@ -50,11 +50,41 @@ export async function patchAsignar(req: Request, res: Response): Promise<void> {
   try {
     res.json(await asignarRepartidorService(Number(req.params['id']), parsed.data, s.logeo, s.pc));
   } catch (e) {
+    if (e instanceof DeliveryError && ['DISHES_NOT_READY', 'INVALID_STATE', 'REPARTIDOR_NO_DISPONIBLE'].includes(e.code)) {
+      res.status(409).json({ error: e.code });
+      return;
+    }
     if (e instanceof DeliveryError && e.code === 'NOT_FOUND') {
       res.status(404).json({ error: 'NOT_FOUND' });
       return;
     }
     throw e;
+  }
+}
+
+export async function getRepartidoresDisponibles(_req: Request, res: Response): Promise<void> {
+  res.json({ data: await listarRepartidoresDisponiblesService() });
+}
+
+export async function patchSolicitud(req: Request, res: Response): Promise<void> {
+  const parsed = deliverySolicitudSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'VALIDATION_ERROR', details: parsed.error.flatten() });
+    return;
+  }
+  const s = sesion(req);
+  try {
+    res.json(await revisarSolicitudDeliveryService(Number(req.params['id']), parsed.data.decision, s.logeo, s.pc));
+  } catch (error) {
+    if (error instanceof DeliveryError && error.code === 'INVALID_STATE') {
+      res.status(409).json({ error: error.code });
+      return;
+    }
+    if (error instanceof DeliveryError && error.code === 'NOT_FOUND') {
+      res.status(404).json({ error: error.code });
+      return;
+    }
+    throw error;
   }
 }
 export async function patchDespachar(req: Request, res: Response): Promise<void> {

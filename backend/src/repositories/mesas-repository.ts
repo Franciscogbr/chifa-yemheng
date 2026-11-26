@@ -122,7 +122,64 @@ export async function obtenerPorQr(codigo: string): Promise<Mesa | null> {
   if (!data) {
     return null;
   }
-  return mapRow(data as unknown as MesaRow);
+  const mesa = mapRow(data as unknown as MesaRow);
+
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Lima',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(new Date());
+  const values = Object.fromEntries(parts.map((part) => [part.type, part.value]));
+  const fechaHoy = `${values['year']}-${values['month']}-${values['day']}`;
+
+  const { data: reservas, error: reservaError } = await supabase
+    .from('reserva')
+    .select('id_reserva')
+    .eq('id_mesa', mesa.id)
+    .eq('estado', 'A')
+    .in('situacion', ['C', 'A'])
+    .gte('f_reserva', `${fechaHoy}T00:00:00`)
+    .lte('f_reserva', `${fechaHoy}T23:59:59`);
+  if (reservaError) {
+    throw new Error(`DB_GET_FAIL: ${reservaError.message}`);
+  }
+
+  const reservasHoy = (reservas ?? []) as { id_reserva: number }[];
+  let tieneReservaActivaHoy = false;
+  if (reservasHoy.length > 0) {
+    const reservaIds = reservasHoy.map((reserva) => Number(reserva.id_reserva));
+    const { data: pedidos, error: pedidoError } = await supabase
+      .from('pedido')
+      .select('id_reserva, facturado, anulado, estado')
+      .in('id_reserva', reservaIds)
+      .order('id_pedido', { ascending: false });
+    if (pedidoError) {
+      throw new Error(`DB_GET_FAIL: ${pedidoError.message}`);
+    }
+
+    const ultimoPedido = new Map<number, { facturado: string; anulado: string; estado: string }>();
+    for (const pedido of (pedidos ?? []) as {
+      id_reserva: number;
+      facturado: string;
+      anulado: string;
+      estado: string;
+    }[]) {
+      const reservaId = Number(pedido.id_reserva);
+      if (!ultimoPedido.has(reservaId)) {
+        ultimoPedido.set(reservaId, pedido);
+      }
+    }
+    tieneReservaActivaHoy = reservaIds.some((reservaId) => {
+      const pedido = ultimoPedido.get(reservaId);
+      if (pedido) {
+        return pedido.facturado === 'N' && pedido.anulado === 'N' && pedido.estado === 'A';
+      }
+      return mesa.estadoOperativoId === 3;
+    });
+  }
+
+  return { ...mesa, tieneReservaActivaHoy };
 }
 
 export async function existeNumero(ambienteId: number, numero: string, excluirId?: number): Promise<boolean> {

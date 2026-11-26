@@ -1,8 +1,20 @@
 import { describe, expect, it } from 'vitest';
-import { modoPagoMesaSchema, joinSettingSchema, reservaAtencionClienteSchema, tandaSchema } from './pedido.js';
+import { modoPagoMesaSchema, joinSettingSchema, pedidoAbrirSchema, reservaAtencionClienteSchema, tandaSchema } from './pedido.js';
 import { reservaAtencionSchema } from './reservas.js';
 
 describe('modo de pago de mesa y ajuste de participación (S1, S4)', () => {
+  it('valida cuentas separadas sin pedir el total de comensales', () => {
+    expect(pedidoAbrirSchema.safeParse({
+      tipo: 1,
+      mesa: 3,
+      nombresCuentas: ['Ana', 'Luis'],
+    }).success).toBe(true);
+    expect(pedidoAbrirSchema.safeParse({
+      tipo: 1,
+      nombresCuentas: ['Ana'],
+    }).success).toBe(false);
+  });
+
   it('modoPagoMesaSchema acepta CUENTA_UNICA y POR_CONSUMO', () => {
     expect(modoPagoMesaSchema.safeParse({ modo: 'CUENTA_UNICA' }).success).toBe(true);
     expect(modoPagoMesaSchema.safeParse({ modo: 'POR_CONSUMO' }).success).toBe(true);

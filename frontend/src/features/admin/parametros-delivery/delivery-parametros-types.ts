@@ -41,3 +41,8 @@ export interface SugerenciaDireccion {
   lat: number;
   lng: number;
 }
+
+export interface DireccionGeografica {
+  etiqueta: string;
+  componentes: Record<string, string>;
+}

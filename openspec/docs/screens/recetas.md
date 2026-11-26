@@ -47,15 +47,16 @@ REC_EDITAR (propuesto)
 
 # Objetivo
 
-Definir qué insumos y en qué cantidad lleva cada plato preparado.
+Definir qué insumos y en qué cantidad lleva cada producto preparado o bebida.
 
 Permite:
 
-- Listar recetas por plato.
+- Listar una fila por plato con todos sus insumos y cantidades.
 - Crear/editar receta (plato + N insumos + cantidad).
-- Activar/desactivar receta e insumos de receta.
-- Validar que el plato sea P y los insumos I.
-- Servir de base a inventario para descuento futuro.
+- Reemplazar la composición completa al guardar.
+- Activar/desactivar la receta completa.
+- Validar que el producto vendible sea P o B y los insumos I.
+- Servir de base al consumo de insumos en inventario.
 
 No permite:
 
@@ -78,7 +79,7 @@ No permite:
 ## Tipo
 
 ```text
-Maestro-Detalle (Plato → Insumos)
+Listado agrupado por producto + modal de composición
 ```
 
 ## Estructura General
@@ -87,43 +88,33 @@ Maestro-Detalle (Plato → Insumos)
 ┌─────────────────────────────────────────────┐
 │ Header + [Nueva receta]                     │
 ├─────────────────────────────────────────────┤
-│ Filtros (plato, insumo)                     │
+│ Filtros (plato, estado)                     │
 ├──────────────────────┬──────────────────────┤
-│ Lista Platos con     │ Insumos del plato    │
-│ receta               │ + cantidades         │
-└──────────────────────┴──────────────────────┘
+│ Un producto por fila con todos sus insumos  │
+└─────────────────────────────────────────────┘
 ```
 
 ---
 
-# Sección 1: Lista Platos
+# Lista de Recetas
 
 Columnas:
 
 | Campo | Descripción |
 |---------|---------|
-| Plato | PRODUCTO Tipo P |
-| Insumos | N distintos |
-| Estado | Activa/Inactiva |
-| Acciones | Ver / Editar / Desactivar |
+| Producto | PRODUCTO Tipo P o B |
+| Insumos | Todos los insumos y cantidades de la receta |
+| Estado | Activa/Inactiva/Parcial |
+| Acciones | Editar / Costo / Activar o desactivar |
 
 Fuente:
 
 ```text
-RECETA agrupado por ID_ProductoPlato + PRODUCTO P
+RECETA agrupada por ID_PRODUCTO; la paginación se realiza por plato
+para que sus insumos no se separen entre páginas.
 ```
 
 ---
-
-# Sección 2: Detalle Receta
-
-Columnas:
-
-| Campo | Descripción |
-|---------|---------|
-| Insumo | PRODUCTO Tipo I |
-| Cantidad | > 0 + Unidad |
-| Estado | Activo/Inactivo |
 
 Ejemplo:
 
@@ -132,45 +123,56 @@ Chaufa Especial (P)
  → Arroz cocido (I) 0.30 kg
  → Pollo (I) 0.15 kg
  → Huevo (I) 1 und
+
+Chicha morada (B)
+ → Maíz morado (I) 0.20 kg
+ → Azúcar (I) 0.05 kg
 ```
 
 ---
 
-# Sección 3: Modal Crear/Editar
+# Modal Crear/Editar
 
-## Plato
+## Producto vendible
 
 Tipo:
 
 ```text
-Select, solo PRODUCTO Tipo_Producto='P', Estado='A'
+Select, PRODUCTO Tipo_Producto IN ('P', 'B'), Estado='A'
 ```
 
 Validación:
 
 ```text
-Un plato = una receta activa (UQ plato).
-Si ya existe, edita, no duplica.
+Una receta agrupa sus insumos por producto.
+Si el producto ya tiene receta, se edita; no se crea otra lista paralela.
 ```
 
 ---
 
-## Insumos (líneas dinámicas)
-
-Por línea:
+## Dos grillas de insumos
 
 ```text
-Insumo* (Select solo Tipo_Producto='I')
-Cantidad* (> 0)
-Unidad (heredada de insumo, UNIDAD_MEDIDA, solo lectura)
+Disponibles (izquierda)        Seleccionados (derecha)
+Insumos activos                 Insumos de la receta
+Nombre | Stock | Agregar        Nombre | Cantidad requerida | Quitar
 ```
+
+Los insumos seleccionados se cargan con toda la composición guardada. Se
+pueden añadir o quitar; solo la cantidad requerida es editable. El nombre del
+insumo en la grilla derecha es de solo lectura y la unidad se hereda del insumo.
+Al agregar un insumo, este desaparece de la grilla izquierda.
+
+La grilla de disponibles informa el stock actual de cada insumo y su unidad;
+esa cifra es informativa. La cantidad que requiere la receta se ingresa en la
+grilla de seleccionados, junto con la unidad del insumo.
 
 Validaciones:
 
 ```text
 Insumo ≠ plato.
 Sin duplicados en la misma receta.
-Cantidad > 0.
+Cantidad > 0, máximo tres decimales y rango compatible con RECETA.CANTIDAD.
 ```
 
 ---
@@ -180,8 +182,9 @@ Cantidad > 0.
 ## Crear / Editar / Desactivar
 
 ```text
-Transacción cabecera + líneas.
-Desactivar = lógico, nunca DELETE si tiene kardex.
+Guardar reemplaza la composición completa en una única transacción.
+Los insumos retirados quedan inactivos; los seleccionados quedan activos.
+Desactivar = lógico, nunca DELETE.
 ```
 
 ---
@@ -191,9 +194,9 @@ Desactivar = lógico, nunca DELETE si tiene kardex.
 ## BR-EST-010
 
 ```text
-Una RECETA vincula un plato preparado (Tipo_Producto='P')
+Una RECETA vincula un producto vendible preparado (Tipo_Producto='P' o 'B')
 con uno o más insumos (Tipo_Producto='I') y la cantidad requerida.
-(FK a PRODUCTO ×2, UQ plato)
+(FK a PRODUCTO ×2, UQ producto + insumo)
 ```
 
 ---
@@ -223,15 +226,17 @@ REC_EDITAR
 ## Listar
 
 ```http
-GET /api/recetas?plato=chaufa
+GET /api/v1/inventario/recetas?texto=chaufa
 ```
+
+La respuesta lista una receta agrupada por producto e incluye todos sus insumos.
 
 ---
 
 ## Detalle
 
 ```http
-GET /api/recetas/{idPlato}
+GET /api/v1/inventario/recetas?productoId={idProducto}
 ```
 
 ---
@@ -239,9 +244,11 @@ GET /api/recetas/{idPlato}
 ## Guardar
 
 ```http
-POST /api/recetas
-PUT /api/recetas/{idPlato}
-Body: { idPlato, insumos: [{ idInsumo, cantidad }] }
+POST /api/v1/inventario/recetas
+Body: { productoId, insumos: [{ insumoId, cantidad }] }
+
+PUT /api/v1/inventario/recetas/{idProducto}
+Body: { insumos: [{ insumoId, cantidad }] }
 ```
 
 ---
@@ -249,7 +256,8 @@ Body: { idPlato, insumos: [{ idInsumo, cantidad }] }
 ## Estado
 
 ```http
-PATCH /api/recetas/{idPlato}/estado
+PATCH /api/v1/inventario/recetas/{idProducto}
+Body: { estado: "A" | "I" }
 ```
 
 ---
@@ -259,13 +267,16 @@ PATCH /api/recetas/{idPlato}/estado
 ## Tablas
 
 ```text
-RECETA (ID_ProductoPlato → PRODUCTO P,
+RECETA (ID_ProductoPlato → PRODUCTO P/B,
 ID_ProductoInsumo → PRODUCTO I,
-Cantidad > 0, ID_UnidadMedida → UNIDAD_MEDIDA,
+Cantidad > 0,
 Estado A/I, UQ(ID_ProductoPlato, ID_ProductoInsumo))
-PRODUCTO (ambos roles P e I)
+PRODUCTO (productos vendibles P/B e insumos I)
 UNIDAD_MEDIDA (catálogo desplegable)
 ```
+
+El reemplazo de composición usa `fn_reemplazar_receta_completa`, con
+permisos de ejecución limitados a `service_role`.
 
 Checks:
 
@@ -273,6 +284,19 @@ Checks:
 CK_RECETA_CANTIDAD (Cantidad > 0)
 CK_RECETA_DISTINTO (plato ≠ insumo)
 UQ plato+insumo
+```
+
+---
+
+# Consumo de Stock al Preparar
+
+```text
+Al marcar un detalle como Listo, una receta activa descuenta sus insumos
+según cantidad requerida × cantidad pedida y registra cada salida en Kardex.
+Si no hay receta y el producto controla stock, descuenta directamente el
+producto vendido (por ejemplo, una botella). Si no controla stock, no modifica
+existencias. El stock y el estado Listo se actualizan en una sola transacción;
+si el stock es insuficiente, ambos cambios se cancelan.
 ```
 
 ---
@@ -316,7 +340,7 @@ Desktop maestro-detalle / Mobile tabs Plato | Insumos.
 ## Escenario 1
 
 ```gherkin
-Given un plato P y dos insumos I
+Given un producto P o B y dos insumos I
 When crea la receta con cantidades > 0
 Then queda activa y visible en lista
 ```

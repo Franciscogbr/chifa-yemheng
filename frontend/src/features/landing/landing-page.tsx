@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Ico } from '../../components/Icon';
+import { Loading } from '../../components/ui';
 import { motion, useScroll, useTransform } from 'framer-motion';
 import { ScanLine, ClipboardList, HandPlatter, ChefHat, Smile, ArrowRight, ShieldCheck, Zap, Flame, MapPin, Phone, Clock, MessageCircle } from 'lucide-react';
 
@@ -128,7 +129,7 @@ export default function Landing() {
       {/* Productos disponibles */}
       {loadingPlatos ? (
         <section className="y-landing-section" aria-live="polite">
-          <p className="y-landing-status">Cargando la carta…</p>
+          <Loading text="Cargando la carta…" />
         </section>
       ) : errorPlatos ? (
         <section className="y-landing-section" aria-live="polite">

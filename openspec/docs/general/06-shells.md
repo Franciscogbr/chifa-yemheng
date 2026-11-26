@@ -10,7 +10,6 @@ Utilizado por:
 
 - Home
 - Carta
-- Promociones
 - Cliente
 
 ---

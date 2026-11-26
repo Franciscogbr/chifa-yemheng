@@ -1,5 +1,5 @@
-import { ReservaCreate, ReservaQuery, ReservaConfirmar, ReservaReprogramar, DisponibilidadQuery } from '../schemas/reservas.js';
-import { anularReserva, atenderReserva, confirmarReserva, crearReserva, listarReservas, reprogramarReserva, verificarDisponibilidad } from '../repositories/reservas-repository.js';
+import { ReservaCreate, ReservaQuery, ReservaConfirmar, ReservaReprogramar, DisponibilidadQuery, ConfiguracionReservasInput } from '../schemas/reservas.js';
+import { actualizarConfiguracionReservas, anularReserva, atenderReserva, capacidadMaximaMesaActiva, confirmarReserva, crearReserva, listarReservas, obtenerConfiguracionReservas, reprogramarReserva, verificarDisponibilidad } from '../repositories/reservas-repository.js';
 
 export async function listarReservasService(q: ReservaQuery) { return listarReservas(q); }
 export async function crearReservaService(input: ReservaCreate, usuarioId: number, usucre: string, pc?: string) { return crearReserva(input, usuarioId, usucre, pc); }
@@ -16,3 +16,8 @@ export async function reprogramarService(id: number, input: ReservaReprogramar, 
   return reprogramarReserva(id, input, usumod, pc);
 }
 export async function disponibilidadService(q: DisponibilidadQuery) { return verificarDisponibilidad(q); }
+export async function capacidadMaximaMesaActivaService() { return capacidadMaximaMesaActiva(); }
+export async function obtenerConfiguracionReservasService() { return obtenerConfiguracionReservas(); }
+export async function actualizarConfiguracionReservasService(input: ConfiguracionReservasInput, actualizadoPor: string) {
+  return actualizarConfiguracionReservas(input, actualizadoPor);
+}

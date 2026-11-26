@@ -19,6 +19,16 @@ describe('Cliente - Reservas (caja negra)', () => {
     expect(res.status).toBe(401);
   });
 
+  it('GET /cliente/reservas/capacidad-maxima sin token -> 401', async () => {
+    const res = await request(app).get('/api/v1/cliente/reservas/capacidad-maxima');
+    expect(res.status).toBe(401);
+  });
+
+  it('GET /cliente/reservas/disponibilidad sin token -> 401', async () => {
+    const res = await request(app).get('/api/v1/cliente/reservas/disponibilidad');
+    expect(res.status).toBe(401);
+  });
+
   it('GET /cliente/reservas/:id/continuar sin token -> 401', async () => {
     const res = await request(app).get('/api/v1/cliente/reservas/17/continuar');
     expect(res.status).toBe(401);

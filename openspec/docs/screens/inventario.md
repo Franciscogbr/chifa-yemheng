@@ -47,21 +47,21 @@ INV_KARDEX
 
 # Objetivo
 
-Controlar stock de insumos (no platos vendibles).
+Controlar existencias de insumos y mantener el Kardex de los productos vendibles
+configurados con control de stock.
 
 Permite:
 
 - Ver stock actual/mínimo con alertas.
 - Ver kardex (movimientos) por insumo.
 - Registrar ajustes: entrada (compra) / salida (merma) / regularización.
-- Referenciar receta para descuento futuro.
+- Descontar automáticamente los insumos de recetas y los productos vendibles con stock directo al marcar el detalle como Listo.
 - Filtrar por bajo stock.
 
 No permite:
 
 - Vender insumos (Tipo_Producto='I' nunca en carta).
 - Editar receta (ver `recetas.md`).
-- Descuento automático (futuro USP brecha, hoy manual).
 
 ---
 
@@ -191,9 +191,9 @@ según política; recomendado rechazar).
 # Reglas de Negocio (brecha §6 REGLAS)
 
 ```text
-Nuevo USP para descontar insumos por RECETA al servir
-(MOVIMIENTO_INVENTARIO tipo 'S').
-Hoy: registro manual; futuro: automático al S en cocina.
+Al marcar un detalle como Listo, una transacción descuenta la receta activa
+o, si no existe receta, el producto vendido cuando controla stock.
+Cada salida queda en MOVIMIENTO_INVENTARIO con el documento DETALLE-{id}.
 ```
 
 Referencia:

@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react';
+import { NumericInput } from '../../../components/numeric-input';
+import { Loading } from '../../../components/ui';
 import {
   actualizarEmpleado,
   cambiarEstadoEmpleado,
@@ -404,11 +406,7 @@ export function PersonalPage() {
       </div>
 
       {cargando ? (
-        <div className="rounded-xl bg-white p-6 shadow-sm">
-          <div className="h-8 animate-pulse rounded bg-[#F5F5F5]" />
-          <div className="mt-3 h-8 animate-pulse rounded bg-[#F5F5F5]" />
-          <div className="mt-3 h-8 animate-pulse rounded bg-[#F5F5F5]" />
-        </div>
+        <Loading text="Cargando personal…" />
       ) : error ? (
         <div className="rounded-xl bg-white p-6 text-center shadow-sm">
           <p>{error}</p>
@@ -811,8 +809,7 @@ export function PersonalPage() {
                   </label>
                   <label className="flex flex-col gap-1.5">
                     <span className="text-[11px] font-bold tracking-wider uppercase opacity-60">Sueldo (S/.)</span>
-                    <input
-                      type="number"
+                    <NumericInput
                       min={0}
                       step={0.5}
                       value={form.sueldo}
@@ -852,8 +849,7 @@ export function PersonalPage() {
                   </label>
                   <label className="flex flex-col gap-1.5">
                     <span className="text-[11px] font-bold tracking-wider uppercase opacity-60">N.º Hijos</span>
-                    <input
-                      type="number"
+                    <NumericInput
                       min={0}
                       max={9}
                       value={form.nHijos ?? ''}

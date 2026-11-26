@@ -34,6 +34,20 @@ export function distribuirConsumoPedido(
     }
   }
 
+  for (const combo of pedido.combos ?? []) {
+    const base = Math.max(0, Math.round(combo.subTotal * 100));
+    if (combo.clienteId != null && basePorCliente.has(combo.clienteId)) {
+      basePorCliente.set(combo.clienteId, (basePorCliente.get(combo.clienteId) ?? 0) + base);
+      continue;
+    }
+
+    const parte = ids.length > 0 ? Math.floor(base / ids.length) : 0;
+    let restante = ids.length > 0 ? base - parte * ids.length : 0;
+    for (const id of ids) {
+      basePorCliente.set(id, (basePorCliente.get(id) ?? 0) + parte + (restante-- > 0 ? 1 : 0));
+    }
+  }
+
   const baseTotal = Array.from(basePorCliente.values()).reduce((sum, amount) => sum + amount, 0);
   const totalCentimos = Math.max(0, Math.round(pedido.total * 100));
   let asignado = 0;

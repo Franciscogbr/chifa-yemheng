@@ -16,6 +16,7 @@ export interface Mesa {
   detalle: string | null;
   qr: string | null;
   estado: EstadoRegistro;
+  tieneReservaActivaHoy?: boolean;
 }
 
 export interface MesaLista {

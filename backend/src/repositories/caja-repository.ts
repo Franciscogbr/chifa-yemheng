@@ -220,6 +220,20 @@ export async function turnoAbiertoDeCaja(cajaId: number): Promise<TurnoCaja | nu
   };
 }
 
+export async function hayCajaAbierta(): Promise<boolean> {
+  const { data, error } = await supabase
+    .from('apertura_caja')
+    .select('id_aperturacaja')
+    .eq('situacion', 'A')
+    .eq('estado', 'A')
+    .limit(1)
+    .maybeSingle();
+  if (error) {
+    throw new Error(`DB_GET_FAIL: ${error.message}`);
+  }
+  return data !== null;
+}
+
 export async function abrirCaja(args: {
   cajaId: number;
   usuarioId: number;
@@ -412,11 +426,12 @@ export async function cobrar(args: {
 
   const { data: detalles, error: errDet } = await supabase
     .from('detalle_pedido')
-    .select('id_producto, cantidad, precio_unitario, descuento')
+    .select('id_producto, cantidad, precio_unitario, descuento, id_pedido_combo')
     .eq('id_pedido', args.pedidoId)
     .neq('estado_preparacion', 'A')
     .eq('estado', 'A')
-    .eq('es_cortesia', 'N');
+    .eq('es_cortesia', 'N')
+    .is('id_pedido_combo', null);
   if (errDet) {
     throw new Error(`DB_GET_FAIL: ${errDet.message}`);
   }
@@ -435,6 +450,33 @@ export async function cobrar(args: {
     );
     if (errDetIns) {
       throw new Error(`DB_COBRO_FAIL: ${errDetIns.message}`);
+    }
+  }
+
+  const { data: pedidosCombo, error: errPedidoCombo } = await supabase
+    .from('pedido_combo')
+    .select('id_pedido_combo, id_combo, nombre_combo, cantidad, precio_unitario, subtotal')
+    .eq('id_pedido', args.pedidoId)
+    .eq('estado', 'A');
+  if (errPedidoCombo) {
+    throw new Error(`DB_GET_FAIL: ${errPedidoCombo.message}`);
+  }
+  if (pedidosCombo && pedidosCombo.length > 0) {
+    const { error: errComboIns } = await supabase.from('detalle_venta').insert(
+      pedidosCombo.map((combo) => ({
+        id_venta: idVenta,
+        id_producto: null,
+        cantidad: combo.cantidad,
+        precio: combo.precio_unitario,
+        descuento: 0,
+        id_pedido_combo: combo.id_pedido_combo,
+        id_combo: combo.id_combo,
+        nombre_combo: combo.nombre_combo,
+        es_combo_principal: 'S',
+      })),
+    );
+    if (errComboIns) {
+      throw new Error(`DB_COBRO_FAIL: ${errComboIns.message}`);
     }
   }
 
@@ -906,16 +948,17 @@ export async function cobrarAtomicMixto(args: {
   let idCliente = args.clienteId;
 
   // Factura sin cliente registrado: crear empresa y cliente automáticamente con datos de Factiliza.
-  if (args.tipoDocumento === '01' && !idCliente && args.empresa) {
+  if (args.tipoDocumento === '01' && args.empresa) {
     const ahora = new Date().toISOString().slice(0, 19).replace('T', ' ');
     const auditoria = createAudit(String(args.usuarioId), '');
 
     // Buscar empresa existente por RUC
-    const { data: empExistente } = await supabase
+    const { data: empExistente, error: errEmpresa } = await supabase
       .from('empresa')
       .select('id_empresa')
       .eq('ruc', args.empresa.ruc)
       .maybeSingle();
+    if (errEmpresa) throw new Error(`DB_GET_FAIL: ${errEmpresa.message}`);
     let idEmpresa: number;
     if (empExistente) {
       idEmpresa = Number((empExistente as Record<string, unknown>)['id_empresa']);
@@ -935,11 +978,12 @@ export async function cobrarAtomicMixto(args: {
     }
 
     // Buscar cliente existente para esa empresa
-    const { data: cliExistente } = await supabase
+    const { data: cliExistente, error: errCliente } = await supabase
       .from('cliente')
       .select('id_cliente')
       .eq('id_empresa', idEmpresa)
       .maybeSingle();
+    if (errCliente) throw new Error(`DB_GET_FAIL: ${errCliente.message}`);
     if (cliExistente) {
       idCliente = Number((cliExistente as Record<string, unknown>)['id_cliente']);
     } else {
@@ -976,6 +1020,53 @@ export async function cobrarAtomicMixto(args: {
   }
   const row = (Array.isArray(data) ? data[0] : data) as Record<string, unknown> | null;
   if (!row) throw new Error('COBRO_SIN_RESULTADO');
+  const idVenta = Number(row['id_venta']);
+
+  const { data: detalles, error: detallesError } = await supabase
+    .from('detalle_pedido')
+    .select('id_producto, cantidad, precio_unitario, descuento')
+    .eq('id_pedido', args.pedidoId)
+    .is('id_pedido_combo', null)
+    .neq('estado_preparacion', 'A')
+    .eq('estado', 'A')
+    .eq('es_cortesia', 'N');
+  if (detallesError) throw new Error(`DB_DETALLE_COBRO_FAIL: ${detallesError.message}`);
+  if (detalles && detalles.length > 0) {
+    const { error } = await supabase.from('detalle_venta').insert(
+      detalles.map((detalle) => ({
+        id_venta: idVenta,
+        id_producto: detalle.id_producto,
+        cantidad: detalle.cantidad,
+        precio: detalle.precio_unitario,
+        descuento: detalle.descuento,
+      })),
+    );
+    if (error) throw new Error(`DB_DETALLE_COBRO_FAIL: ${error.message}`);
+  }
+
+  const { data: pedidosCombo, error: combosError } = await supabase
+    .from('pedido_combo')
+    .select('id_pedido_combo, id_combo, nombre_combo, cantidad, precio_unitario, subtotal')
+    .eq('id_pedido', args.pedidoId)
+    .eq('estado', 'A');
+  if (combosError) throw new Error(`DB_COMBO_COBRO_FAIL: ${combosError.message}`);
+  if (pedidosCombo && pedidosCombo.length > 0) {
+    const { error } = await supabase.from('detalle_venta').insert(
+      pedidosCombo.map((combo) => ({
+        id_venta: idVenta,
+        id_producto: null,
+        cantidad: combo.cantidad,
+        precio: combo.precio_unitario,
+        descuento: 0,
+        id_pedido_combo: combo.id_pedido_combo,
+        id_combo: combo.id_combo,
+        nombre_combo: combo.nombre_combo,
+        es_combo_principal: 'S',
+      })),
+    );
+    if (error) throw new Error(`DB_COMBO_COBRO_FAIL: ${error.message}`);
+  }
+
   return {
     idVenta: Number(row['id_venta']),
     serie: String(row['serie'] ?? ''),
@@ -1010,6 +1101,259 @@ export interface ComprobanteData {
   pagos: Record<string, unknown>[];
 }
 
+export function agruparCombosComprobante(
+  detalles: Record<string, unknown>[],
+  cantidadesComponentesLegado: Map<number, number> = new Map(),
+): Record<string, unknown>[] {
+  const resultado: Record<string, unknown>[] = [];
+  const combos = new Map<string, Record<string, unknown>>();
+  const componentesRestantes = new Map(cantidadesComponentesLegado);
+  for (const detalle of detalles) {
+    const comboId = detalle['id_combo'];
+    if (
+      (detalle['id_pedido_combo'] != null || comboId != null) &&
+      detalle['es_combo_principal'] !== 'S'
+    ) {
+      continue;
+    }
+    const productoId = Number(detalle['id_producto']);
+    const esComponenteSinVinculo =
+      detalle['id_pedido_combo'] == null &&
+      comboId == null &&
+      detalle['es_combo_principal'] !== 'S' &&
+      Number.isSafeInteger(productoId) &&
+      Number(detalle['precio_unitario'] ?? detalle['precio'] ?? 0) === 0 &&
+      Number(detalle['sub_total'] ?? 0) === 0;
+    const cantidadComponente = esComponenteSinVinculo
+      ? componentesRestantes.get(productoId) ?? 0
+      : 0;
+    if (cantidadComponente > 0) {
+      const cantidadLinea = Number(detalle['cantidad'] ?? 0);
+      if (cantidadComponente >= cantidadLinea) {
+        componentesRestantes.set(productoId, cantidadComponente - cantidadLinea);
+        continue;
+      }
+      if (cantidadLinea > 0) {
+        componentesRestantes.set(productoId, 0);
+        resultado.push({
+          ...detalle,
+          cantidad: cantidadLinea - cantidadComponente,
+        });
+        continue;
+      }
+    }
+
+    if (detalle['es_combo_principal'] !== 'S' || comboId == null) {
+      resultado.push(detalle);
+      continue;
+    }
+
+    const precio = Number(detalle['precio_unitario'] ?? detalle['precio'] ?? 0);
+    const descuento = Number(detalle['descuento'] ?? 0);
+    const clave = JSON.stringify([comboId, detalle['producto'], precio, descuento]);
+    const existente = combos.get(clave);
+    if (!existente) {
+      const combo = { ...detalle };
+      combos.set(clave, combo);
+      resultado.push(combo);
+      continue;
+    }
+
+    existente['cantidad'] = Number(existente['cantidad'] ?? 0) + Number(detalle['cantidad'] ?? 0);
+    existente['sub_total'] = Number(existente['sub_total'] ?? 0) + Number(detalle['sub_total'] ?? 0);
+    existente['descuento'] = Number(existente['descuento'] ?? 0) + descuento;
+  }
+  return resultado;
+}
+
+export interface ComprobanteHistorialItem {
+  idVenta: number;
+  fecha: string;
+  tipoDocumento: '01' | '03';
+  serie: string;
+  numero: string;
+  total: number;
+  anulada: boolean;
+}
+
+export interface ComprobanteHistorialPagina {
+  data: ComprobanteHistorialItem[];
+  total: number;
+  offset: number;
+  limit: number;
+}
+
+async function listarComprobantesVenta(
+  filtro: { clienteId: number } | { aperturaId: number },
+  offset: number,
+  limit: number,
+): Promise<ComprobanteHistorialPagina> {
+  let query = supabase
+    .from('venta')
+    .select('id_venta, f_venta, tipodocumento, total, anulada', { count: 'exact' })
+    .eq('estado', 'A')
+    .in('tipodocumento', ['01', '03'])
+    .order('f_venta', { ascending: false })
+    .order('id_venta', { ascending: false });
+
+  if ('clienteId' in filtro) query = query.eq('id_cliente', filtro.clienteId);
+  else query = query.eq('id_aperturacaja', filtro.aperturaId);
+
+  const { data: ventas, error: errorVentas, count } = await query.range(offset, offset + limit - 1);
+  if (errorVentas) throw new Error(`DB_LIST_FAIL: ${errorVentas.message}`);
+
+  const filasVenta = (ventas ?? []) as unknown as Record<string, unknown>[];
+  const idsVenta = filasVenta.map((venta) => Number(venta['id_venta']));
+  if (idsVenta.length === 0) return { data: [], total: count ?? 0, offset, limit };
+
+  const [resultadoBoletas, resultadoFacturas] = await Promise.all([
+    supabase.from('boleta').select('id_venta, serie, numero').eq('estado', 'A').in('id_venta', idsVenta),
+    supabase.from('factura').select('id_venta, serie, numero').eq('estado', 'A').in('id_venta', idsVenta),
+  ]);
+  if (resultadoBoletas.error) throw new Error(`DB_LIST_FAIL: ${resultadoBoletas.error.message}`);
+  if (resultadoFacturas.error) throw new Error(`DB_LIST_FAIL: ${resultadoFacturas.error.message}`);
+
+  const documentos = new Map<number, Record<string, unknown>>();
+  for (const documento of [
+    ...((resultadoBoletas.data ?? []) as unknown as Record<string, unknown>[]),
+    ...((resultadoFacturas.data ?? []) as unknown as Record<string, unknown>[]),
+  ]) {
+    documentos.set(Number(documento['id_venta']), documento);
+  }
+
+  return {
+    data: filasVenta.map((venta) => {
+      const idVenta = Number(venta['id_venta']);
+      const tipoDocumento = String(venta['tipodocumento']).trim() as '01' | '03';
+      const documento = documentos.get(idVenta);
+      return {
+        idVenta,
+        fecha: String(venta['f_venta'] ?? ''),
+        tipoDocumento,
+        serie: String(documento?.['serie'] ?? '').trim(),
+        numero: String(documento?.['numero'] ?? '').trim(),
+        total: Number(venta['total'] ?? 0),
+        anulada: venta['anulada'] === 'S',
+      };
+    }),
+    total: count ?? filasVenta.length,
+    offset,
+    limit,
+  };
+}
+
+export function listarComprobantesCliente(
+  clienteId: number,
+  offset: number,
+  limit: number,
+): Promise<ComprobanteHistorialPagina> {
+  return listarComprobantesVenta({ clienteId }, offset, limit);
+}
+
+export async function buscarComprobanteMesaCliente(
+  clienteId: number,
+  mesaId: number,
+  pedidoId?: number,
+): Promise<{ idVenta: number; total: number } | null> {
+  let data: unknown;
+  let error: { message: string } | null;
+  if (pedidoId == null) {
+    const result = await supabase
+      .from('venta')
+      .select('id_venta, total, pedido:pedido!inner(id_mesa)')
+      .eq('id_cliente', clienteId)
+      .eq('pedido.id_mesa', mesaId)
+      .eq('estado', 'A')
+      .eq('anulada', 'N')
+      .in('tipodocumento', ['01', '03'])
+      .order('f_venta', { ascending: false })
+      .order('id_venta', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    data = result.data;
+    error = result.error;
+  } else {
+    const result = await supabase
+      .from('venta')
+      .select('id_venta, total')
+      .eq('id_pedido', pedidoId)
+      .eq('estado', 'A')
+      .eq('anulada', 'N')
+      .in('tipodocumento', ['01', '03'])
+      .order('f_venta', { ascending: false })
+      .order('id_venta', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    data = result.data;
+    error = result.error;
+  }
+
+  if (error) throw new Error(`DB_GET_FAIL: ${error.message}`);
+  if (data) {
+    const venta = data as Record<string, unknown>;
+    return {
+      idVenta: Number(venta['id_venta']),
+      total: Number(venta['total'] ?? 0),
+    };
+  }
+
+  let cuenta: unknown;
+  let cuentaError: { message: string } | null;
+  if (pedidoId == null) {
+    const result = await supabase
+      .from('cuenta_participante')
+      .select('id_venta, pedido:pedido!inner(id_mesa)')
+      .eq('id_cliente', clienteId)
+      .eq('pedido.id_mesa', mesaId)
+      .not('id_venta', 'is', null)
+      .order('id_venta', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    cuenta = result.data;
+    cuentaError = result.error;
+  } else {
+    const result = await supabase
+      .from('cuenta_participante')
+      .select('id_venta')
+      .eq('id_cliente', clienteId)
+      .eq('id_pedido', pedidoId)
+      .not('id_venta', 'is', null)
+      .order('id_venta', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    cuenta = result.data;
+    cuentaError = result.error;
+  }
+  if (cuentaError) throw new Error(`DB_GET_FAIL: ${cuentaError.message}`);
+  const ventaId = Number((cuenta as Record<string, unknown> | null)?.['id_venta']);
+  if (!Number.isSafeInteger(ventaId) || ventaId <= 0) return null;
+
+  const { data: ventaParticipante, error: ventaError } = await supabase
+    .from('venta')
+    .select('id_venta, total')
+    .eq('id_venta', ventaId)
+    .eq('estado', 'A')
+    .eq('anulada', 'N')
+    .in('tipodocumento', ['01', '03'])
+    .maybeSingle();
+  if (ventaError) throw new Error(`DB_GET_FAIL: ${ventaError.message}`);
+  if (!ventaParticipante) return null;
+
+  const venta = ventaParticipante as Record<string, unknown>;
+  return {
+    idVenta: Number(venta['id_venta']),
+    total: Number(venta['total'] ?? 0),
+  };
+}
+
+export function listarComprobantesTurno(
+  aperturaId: number,
+  offset: number,
+  limit: number,
+): Promise<ComprobanteHistorialPagina> {
+  return listarComprobantesVenta({ aperturaId }, offset, limit);
+}
+
 export async function getComprobante(ventaId: number): Promise<ComprobanteData> {
   const { data: venta, error: errVenta } = await supabase
     .from('venta')
@@ -1027,7 +1371,7 @@ export async function getComprobante(ventaId: number): Promise<ComprobanteData> 
 
   const { data: cliente } = await supabase
     .from('cliente')
-    .select('*')
+    .select('*, empresa:empresa!fk_cliente_empresa(ruc, razon_social, direccion, telefono), persona:persona!fk_cliente_persona(n_documento, nombre, ap_paterno, ap_materno, direccion, celular)')
     .eq('id_cliente', venta.id_cliente)
     .maybeSingle();
 
@@ -1037,11 +1381,60 @@ export async function getComprobante(ventaId: number): Promise<ComprobanteData> 
     .eq('id_venta', ventaId)
     .maybeSingle();
 
-  const { data: detalles } = await supabase
-    .from('detalle_pedido')
-    .select('*')
-    .eq('id_cuenta', cuenta?.id)
+  const { data: detalleVenta, error: errDetalleVenta } = await supabase
+    .from('detalle_venta')
+    .select('id_detalle, id_producto, cantidad, precio, descuento, sub_total, id_pedido_combo, id_combo, nombre_combo, es_combo_principal, producto:producto(n_producto)')
+    .eq('id_venta', ventaId)
+    .eq('estado', 'A')
+    .order('id_detalle', { ascending: true });
+  if (errDetalleVenta) throw new Error(`DB_GET_FAIL: ${errDetalleVenta.message}`);
+
+  const { data: combosPedido, error: errCombosPedido } = await supabase
+    .from('pedido_combo')
+    .select('id_pedido_combo, cantidad')
+    .eq('id_pedido', venta.id_pedido)
     .eq('estado', 'A');
+  if (errCombosPedido) throw new Error(`DB_GET_FAIL: ${errCombosPedido.message}`);
+
+  const cantidadesComponentesLegado = new Map<number, number>();
+  const combosPedidoActivos = combosPedido ?? [];
+  if (combosPedidoActivos.length > 0) {
+    const { data: componentesCombo, error: errComponentesCombo } = await supabase
+      .from('pedido_combo_componente')
+      .select('id_pedido_combo, id_producto, cantidad')
+      .in('id_pedido_combo', combosPedidoActivos.map((combo) => combo.id_pedido_combo))
+      .eq('estado', 'A');
+    if (errComponentesCombo) throw new Error(`DB_GET_FAIL: ${errComponentesCombo.message}`);
+
+    const cantidadComboPorId = new Map(
+      combosPedidoActivos.map((combo) => [
+        Number(combo.id_pedido_combo),
+        Number(combo.cantidad),
+      ]),
+    );
+    for (const componente of componentesCombo ?? []) {
+      const productoId = Number(componente.id_producto);
+      const cantidadCombo = cantidadComboPorId.get(Number(componente.id_pedido_combo)) ?? 0;
+      const cantidadEsperada = Number(componente.cantidad) * cantidadCombo;
+      if (Number.isSafeInteger(productoId) && cantidadEsperada > 0) {
+        cantidadesComponentesLegado.set(
+          productoId,
+          (cantidadesComponentesLegado.get(productoId) ?? 0) + cantidadEsperada,
+        );
+      }
+    }
+  }
+
+  const detalles = agruparCombosComprobante((detalleVenta ?? []).map((detalle) => {
+    const producto = Array.isArray(detalle.producto) ? detalle.producto[0] : detalle.producto;
+    return {
+      ...detalle,
+      producto: detalle.es_combo_principal === 'S'
+        ? detalle.nombre_combo ?? `Combo ${detalle.id_combo ?? ''}`
+        : (producto?.n_producto ?? `Producto ${detalle.id_producto}`),
+      precio_unitario: detalle.precio,
+    };
+  }), cantidadesComponentesLegado);
 
   const { data: boleta } = await supabase
     .from('boleta')
@@ -1064,21 +1457,36 @@ export async function getComprobante(ventaId: number): Promise<ComprobanteData> 
     .limit(1)
     .maybeSingle();
 
-  const { data: pagos } = await supabase
+  const { data: pagos, error: errPagos } = await supabase
     .from('pago_venta')
-    .select('*')
-    .eq('id_venta', ventaId);
+    .select('id_pago, monto, referencia, metodo_pago(n_metodopago)')
+    .eq('id_venta', ventaId)
+    .eq('estado', 'A')
+    .order('id_pago', { ascending: true });
+  if (errPagos) throw new Error(`DB_GET_FAIL: ${errPagos.message}`);
 
   return {
     venta,
     pedido,
     cliente,
     cuenta,
-    detalles: detalles || [],
+    detalles,
     comprobante,
     emisor,
     pagos: pagos || []
   };
+}
+
+export async function clienteTieneCuentaVenta(ventaId: number, clienteId: number): Promise<boolean> {
+  const { data, error } = await supabase
+    .from('cuenta_participante')
+    .select('id')
+    .eq('id_venta', ventaId)
+    .eq('id_cliente', clienteId)
+    .limit(1)
+    .maybeSingle();
+  if (error) throw new Error(`DB_GET_FAIL: ${error.message}`);
+  return data !== null;
 }
 
 /** S5: solicita cierre con arqueo por denominaciones y niveles (T15a2). */
@@ -1217,6 +1625,67 @@ export async function cobrarParticipanteAtomic(args: {
   }
   const row = (Array.isArray(data) ? data[0] : data) as Record<string, unknown> | null;
   if (!row) throw new Error('COBRO_SIN_RESULTADO');
+  const idVenta = Number(row['id_venta']);
+
+  const { data: cuentaData, error: cuentaError } = await supabase
+    .from('cuenta_participante')
+    .select('id')
+    .eq('id_pedido', args.pedidoId)
+    .eq('id_cliente', args.clienteId)
+    .eq('id_venta', idVenta)
+    .maybeSingle();
+  if (cuentaError) throw new Error(`DB_CUENTA_FAIL: ${cuentaError.message}`);
+
+  if (cuentaData?.id) {
+    const { data: detalles, error: detallesError } = await supabase
+      .from('detalle_pedido')
+      .select('id_producto, cantidad, precio_unitario, descuento')
+      .eq('id_pedido', args.pedidoId)
+      .eq('id_cuenta', cuentaData.id)
+      .is('id_pedido_combo', null)
+      .neq('estado_preparacion', 'A')
+      .eq('estado', 'A')
+      .eq('es_cortesia', 'N');
+    if (detallesError) throw new Error(`DB_DETALLE_COBRO_FAIL: ${detallesError.message}`);
+    if (detalles && detalles.length > 0) {
+      const { error } = await supabase.from('detalle_venta').insert(
+        detalles.map((detalle) => ({
+          id_venta: idVenta,
+          id_producto: detalle.id_producto,
+          cantidad: detalle.cantidad,
+          precio: detalle.precio_unitario,
+          descuento: detalle.descuento,
+        })),
+      );
+      if (error) throw new Error(`DB_DETALLE_COBRO_FAIL: ${error.message}`);
+    }
+
+    const { data: pedidosCombo, error: combosError } = await supabase
+      .from('pedido_combo')
+      .select('id_pedido_combo, id_combo, nombre_combo, cantidad, precio_unitario, subtotal')
+      .eq('id_pedido', args.pedidoId)
+      .eq('id_cliente', args.clienteId)
+      .eq('id_cuenta', cuentaData.id)
+      .eq('estado', 'A');
+    if (combosError) throw new Error(`DB_COMBO_COBRO_FAIL: ${combosError.message}`);
+    if (pedidosCombo && pedidosCombo.length > 0) {
+      const { error } = await supabase.from('detalle_venta').insert(
+        pedidosCombo.map((combo) => ({
+          id_venta: idVenta,
+          id_producto: null,
+          cantidad: combo.cantidad,
+          precio: combo.precio_unitario,
+          descuento: 0,
+          id_pedido_combo: combo.id_pedido_combo,
+          id_combo: combo.id_combo,
+          nombre_combo: combo.nombre_combo,
+          es_combo_principal: 'S',
+        })),
+      );
+      if (error) throw new Error(`DB_COMBO_COBRO_FAIL: ${error.message}`);
+    }
+  }
+
   return {
     idCuenta: Number(row['id_cuenta']),
     idVenta: Number(row['id_venta']),

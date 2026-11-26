@@ -165,6 +165,34 @@ describe('Caja blanca - pedidos-controller', () => {
       await patchAnular(mockReq, mockRes);
       expect(mockRes.body).toEqual({ ok: true });
     });
+
+    it('expone el motivo de negocio cuando cocina ya inició la preparación', async () => {
+      mockReq.body = { motivo: 'Cliente se fue' };
+      mockReq.params = { id: '1' };
+      mockReq.user = makeMockUser();
+      vi.spyOn(pedidosService, 'anularService').mockRejectedValue(
+        new Error('DB_ANULAR_FAIL: DELIVERY_PREPARACION_INICIADA'),
+      );
+
+      await patchAnular(mockReq, mockRes);
+
+      expect(mockRes.status).toHaveBeenCalledWith(409);
+      expect(mockRes.body).toEqual({ error: 'DELIVERY_PREPARACION_INICIADA' });
+    });
+
+    it('devuelve un conflicto específico cuando el delivery ya no es cancelable', async () => {
+      mockReq.body = { motivo: 'Cliente se fue' };
+      mockReq.params = { id: '1' };
+      mockReq.user = makeMockUser();
+      vi.spyOn(pedidosService, 'anularService').mockRejectedValue(
+        new Error('DB_ANULAR_FAIL: DELIVERY_NO_CANCELABLE'),
+      );
+
+      await patchAnular(mockReq, mockRes);
+
+      expect(mockRes.status).toHaveBeenCalledWith(409);
+      expect(mockRes.body).toEqual({ error: 'DELIVERY_NO_CANCELABLE' });
+    });
   });
 
   describe('postRecalcular', () => {

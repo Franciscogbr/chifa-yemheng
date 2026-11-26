@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-const estadoSchema = z.enum(['P', 'C', 'A', 'X']);
+const estadoSchema = z.enum(['P', 'C', 'A', 'X', 'N']);
 
 export const reservaQuerySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
@@ -37,6 +37,10 @@ export const reservaReprogramarSchema = z.object({
 
 export const reservaAtencionSchema = z.object({}).strict();
 
+export const configuracionReservasSchema = z.object({
+  toleranciaLlegadaMinutos: z.number().int().min(0).max(60),
+}).strict();
+
 export const disponibilidadQuerySchema = z.object({
   fecha: z.string().min(1),
   hora: z.string().min(1),
@@ -49,4 +53,5 @@ export type ReservaCreate = z.infer<typeof reservaCreateSchema>;
 export type ReservaConfirmar = z.infer<typeof reservaConfirmarSchema>;
 export type ReservaReprogramar = z.infer<typeof reservaReprogramarSchema>;
 export type ReservaAtencion = z.infer<typeof reservaAtencionSchema>;
+export type ConfiguracionReservasInput = z.infer<typeof configuracionReservasSchema>;
 export type DisponibilidadQuery = z.infer<typeof disponibilidadQuerySchema>;

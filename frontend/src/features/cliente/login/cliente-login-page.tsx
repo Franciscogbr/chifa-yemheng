@@ -135,8 +135,9 @@ export function ClienteLoginPage() {
     }
     setCargandoCorreo(true);
     try {
-      await clienteSolicitarRestablecimiento(correo.trim().toLowerCase());
-      setMensajeCorreo('Si el correo está registrado, recibirás un enlace para cambiar tu contraseña.');
+      const email = correo.trim().toLowerCase();
+      await clienteSolicitarRestablecimiento(email);
+      navigate(`/cliente/restablecer?email=${encodeURIComponent(email)}`);
     } catch (error) {
       setErrorCorreo(error instanceof Error ? error.message : 'No se pudo solicitar el cambio de contraseña.');
     } finally {
@@ -186,6 +187,8 @@ export function ClienteLoginPage() {
     const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined;
     if (!clientId) return;
     let cancelado = false;
+    let anchoBotonGoogle = 0;
+    let observadorBotonGoogle: ResizeObserver | null = null;
     googleClienteCallbackActual = async (resp) => {
       if (!resp.credential) {
         setErrorGoogle('No se pudo obtener la credencial de Google.');
@@ -204,6 +207,25 @@ export function ClienteLoginPage() {
       }
     };
 
+    function renderizarBotonGoogle() {
+      const contenedor = googleBtnRef.current;
+      if (cancelado || !window.google?.accounts?.id || !contenedor) return;
+      const anchoContenedor = Math.floor(contenedor.getBoundingClientRect().width);
+      if (anchoContenedor < 1) return;
+      const ancho = Math.max(200, Math.min(400, anchoContenedor));
+      if (ancho === anchoBotonGoogle && contenedor.childElementCount > 0) return;
+      anchoBotonGoogle = ancho;
+      contenedor.replaceChildren();
+      window.google.accounts.id.renderButton(contenedor, {
+        type: 'standard',
+        theme: 'outline',
+        size: 'large',
+        text: 'continue_with',
+        shape: 'rectangular',
+        width: ancho,
+      });
+    }
+
     function init() {
       if (cancelado || !window.google?.accounts?.id || !googleBtnRef.current) return;
       if (googleClienteClientIdInicializado !== clientId) {
@@ -216,14 +238,11 @@ export function ClienteLoginPage() {
         });
         googleClienteClientIdInicializado = clientId!;
       }
-      window.google.accounts.id.renderButton(googleBtnRef.current, {
-        type: 'standard',
-        theme: 'outline',
-        size: 'large',
-        text: 'continue_with',
-        shape: 'rectangular',
-        width: 360,
-      });
+      renderizarBotonGoogle();
+      if (!observadorBotonGoogle && typeof ResizeObserver !== 'undefined') {
+        observadorBotonGoogle = new ResizeObserver(renderizarBotonGoogle);
+        observadorBotonGoogle.observe(googleBtnRef.current);
+      }
     }
 
     if (window.google?.accounts?.id) {
@@ -244,6 +263,7 @@ export function ClienteLoginPage() {
     }
     return () => {
       cancelado = true;
+      observadorBotonGoogle?.disconnect();
       googleClienteCallbackActual = null;
     };
   }, []);
@@ -412,13 +432,13 @@ export function ClienteLoginPage() {
               <>
                 <div className="space-y-3">
                   <h1 className="font-[Epilogue] text-4xl font-bold tracking-tight text-[#fff2e0] xl:text-5xl">
-                    Delivery, reservas y <br />
+                    Delivery, tus reservas y <br />
                     <span className="font-[Newsreader] font-normal text-[#ffb77d] italic drop-shadow-[0_2px_12px_rgba(217,119,7,0.35)]">
                       tus pedidos
                     </span>
                   </h1>
                   <p className="max-w-lg text-sm leading-relaxed text-[#e4beb9]/90 sm:text-base">
-                    Pide delivery a domicilio,y  reserva tu mesa .
+                    Pide delivery a domicilio y consulta tus reservas.
                   </p>
                 </div>
                 <div className="grid max-w-lg grid-cols-1 gap-3 sm:grid-cols-2">
@@ -436,8 +456,8 @@ export function ClienteLoginPage() {
                       table_restaurant
                     </span>
                     <div>
-                      <div className="text-xs font-semibold tracking-wide text-[#ffdcc3] uppercase">Reserva tu mesa</div>
-                      <div className="text-[11px] text-[#e4beb9]/70">Presencial, telefónica u online</div>
+                      <div className="text-xs font-semibold tracking-wide text-[#ffdcc3] uppercase">Mis reservas</div>
+                      <div className="text-[11px] text-[#e4beb9]/70">Consulta su estado desde tu cuenta</div>
                     </div>
                   </div>
                 </div>
@@ -510,7 +530,7 @@ export function ClienteLoginPage() {
                 <div className="space-y-3">
                   {import.meta.env.VITE_GOOGLE_CLIENT_ID ? (
                     <div className="space-y-2">
-                      <div ref={googleBtnRef} className="flex w-full justify-center" />
+                      <div ref={googleBtnRef} className="flex w-full min-w-0 justify-center" />
                       {cargandoGoogle && (
                         <p className="text-center text-xs text-white/80">Validando con Google…</p>
                       )}

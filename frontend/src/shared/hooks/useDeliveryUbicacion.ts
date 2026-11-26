@@ -10,9 +10,13 @@ export interface DeliveryUbicacion {
   id_distrito: number | null;
   distrito: string | null;
   direccion_entrega: string;
+  referencia: string | null;
+  telefono: string | null;
   costo_envio: number;
   costo_envio_confirmado: boolean;
   situacion: DeliverySituacion;
+  estado_solicitud: 'P' | 'A' | 'R';
+  platos_listos?: boolean;
   f_salida: string | null;
   f_entrega: string | null;
   lat_cliente: number | null;

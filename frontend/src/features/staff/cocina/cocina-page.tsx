@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { NumericInput } from '../../../components/numeric-input';
 import { ErrorBox, Loading, PageHeader } from '../../../components/ui';
 import { Ico } from '../../../components/Icon';
 import { timeAgo } from '../../../lib/format';
@@ -19,7 +20,6 @@ const RETRASO_HISTORIAL_DEFAULT_SEGUNDOS = 10;
 const RETRASO_HISTORIAL_MIN_SEGUNDOS = 1;
 const RETRASO_HISTORIAL_MAX_SEGUNDOS = 600;
 const TAMANO_PAGINA_HISTORIAL = 10;
-type GrupoCocina = 'P' | 'L';
 
 const TONE: Record<string, string> = { P: '#f59e0b', L: '#22c55e', H: '#64748b', A: '#ef4444' };
 
@@ -31,6 +31,8 @@ function describirErrorCocina(error: unknown, fallback: string): string {
     VALIDATION_ERROR: 'No se pudo aplicar ese cambio. Actualiza el tablero e inténtalo nuevamente.',
     NETWORK_ERROR: 'No se pudo conectar. Revisa la conexión e inténtalo nuevamente.',
     TRANSICION_ESTADO_INVALIDA: 'El estado del producto cambió en otro dispositivo. Actualiza el tablero.',
+    STOCK_INSUFICIENTE: 'No hay stock suficiente del producto o de sus insumos. No se marcó como listo.',
+    INSUMO_INVALIDO: 'La receta tiene un insumo inactivo o inválido. Revisa la receta antes de continuar.',
   };
   if (known[code]) return known[code];
   if (code.startsWith('DB_') || /failed to fetch|networkerror/i.test(raw)) {
@@ -70,16 +72,6 @@ function esHistorialListo(detalle: TicketLinea, ahora: number, retrasoHistorialM
     && ahora - timestamp >= retrasoHistorialMs;
 }
 
-function perteneceAlGrupo(
-  detalle: TicketLinea,
-  grupo: GrupoCocina,
-  ahora: number,
-  retrasoHistorialMs: number,
-): boolean {
-  if (grupo === 'P') return detalle.estadoPreparacion === 'P';
-  return detalle.estadoPreparacion === 'L' && !esHistorialListo(detalle, ahora, retrasoHistorialMs);
-}
-
 export function StaffCocinaPage() {
   const [tickets, setTickets] = useState<Ticket[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -91,6 +83,8 @@ export function StaffCocinaPage() {
   const [errorConfiguracion, setErrorConfiguracion] = useState<string | null>(null);
   const [paginaHistorial, setPaginaHistorial] = useState(1);
   const [ahora, setAhora] = useState(Date.now);
+  const hoyISO = new Date().toISOString().slice(0, 10);
+  const [pantallaCompletaAbierta, setPantallaCompletaAbierta] = useState(false);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const previousTicketsRef = useRef<Ticket[] | null>(null);
   const retrasoHistorialMs = retrasoHistorialSegundos * 1000;
@@ -217,22 +211,45 @@ export function StaffCocinaPage() {
   }, [proximoTraslado]);
 
   const conteo = useMemo(() => {
-    const p = tickets?.filter((t) => t.detalles.some((d) => d.estadoPreparacion === 'P')).length ?? 0;
-    const l = tickets?.filter((t) => t.detalles.some(
-      (d) => d.estadoPreparacion === 'L' && !esHistorialListo(d, ahora, retrasoHistorialMs),
-    )).length ?? 0;
+    const detalles = tickets?.flatMap((ticket) => ticket.detalles) ?? [];
+    const p = detalles.filter((detalle) => detalle.estadoPreparacion === 'P').length;
+    const l = detalles.filter(
+      (detalle) => detalle.estadoPreparacion === 'L' && !esHistorialListo(detalle, ahora, retrasoHistorialMs),
+    ).length;
     return { p, l };
   }, [tickets, ahora, retrasoHistorialMs]);
 
+  const productosPorEstado = useMemo(() => (tickets ?? [])
+    .flatMap((ticket) => ticket.detalles
+      .filter((detalle) =>
+        detalle.estadoPreparacion === 'P' ||
+        (detalle.estadoPreparacion === 'L' && !esHistorialListo(detalle, ahora, retrasoHistorialMs)),
+      )
+      .map((detalle) => ({
+        ticket,
+        detalle,
+        timestamp: timestampFecha(detalle.fechaSolicitud) ?? 0,
+      })))
+    .sort((a, b) => a.timestamp - b.timestamp || a.detalle.id - b.detalle.id),
+  [tickets, ahora, retrasoHistorialMs]);
+  const productosPendientes = useMemo(
+    () => productosPorEstado.filter(({ detalle }) => detalle.estadoPreparacion === 'P'),
+    [productosPorEstado],
+  );
+  const productosListos = useMemo(
+    () => productosPorEstado.filter(({ detalle }) => detalle.estadoPreparacion === 'L'),
+    [productosPorEstado],
+  );
+
   const historialListos = useMemo(() => (tickets ?? [])
     .flatMap((ticket) => ticket.detalles
-      .filter((detalle) => esHistorialListo(detalle, ahora, retrasoHistorialMs))
+      .filter((detalle) => esHistorialListo(detalle, ahora, retrasoHistorialMs) && detalle.fechaAtencion?.slice(0, 10) === hoyISO)
       .map((detalle) => ({
         ticket,
         detalle,
         timestamp: timestampAtencion(detalle) ?? 0,
       })))
-    .sort((a, b) => b.timestamp - a.timestamp), [tickets, ahora, retrasoHistorialMs]);
+    .sort((a, b) => b.timestamp - a.timestamp), [tickets, ahora, retrasoHistorialMs, hoyISO]);
   const totalPaginasHistorial = Math.max(1, Math.ceil(historialListos.length / TAMANO_PAGINA_HISTORIAL));
   const historialListosPagina = useMemo(() => {
     const inicio = (paginaHistorial - 1) * TAMANO_PAGINA_HISTORIAL;
@@ -243,16 +260,98 @@ export function StaffCocinaPage() {
     setPaginaHistorial((paginaActual) => Math.min(paginaActual, totalPaginasHistorial));
   }, [totalPaginasHistorial]);
 
-  const grupos: { clave: GrupoCocina; titulo: string }[] = [
-    { clave: 'P', titulo: 'Pendientes' },
-    { clave: 'L', titulo: 'Listos' },
-  ];
+  const renderPantallaCompleta = () => {
+    if (!pantallaCompletaAbierta) return null;
+    const todas: Array<{ ticket: Ticket; detalle: TicketLinea; timestamp: number }> = [];
+    (tickets ?? []).forEach((ticket) => {
+      ticket.detalles.forEach((detalle) => {
+        if (esHistorialListo(detalle, ahora, retrasoHistorialMs) && detalle.fechaAtencion?.slice(0, 10) === hoyISO) {
+          todas.push({ ticket, detalle, timestamp: timestampAtencion(detalle) ?? 0 });
+        }
+      });
+    });
+    todas.sort((a, b) => b.timestamp - a.timestamp);
+    return (
+      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+        <div
+          className="w-full max-w-5xl max-h-[90vh] rounded-2xl bg-white shadow-2xl flex flex-col"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div className="flex items-center justify-between bg-gray-50 px-6 py-4 rounded-t-2xl border-b shrink-0 z-10">
+            <h2 className="text-xl font-bold text-gray-900">Historial de Cocina — Pantalla Completa</h2>
+            <div className="flex items-center gap-2 text-sm text-gray-500">
+              <span>Hoy: {hoyISO}</span>
+              <span className="text-gray-300">·</span>
+              <span>{todas.length} plato(s)</span>
+            </div>
+            <button
+              onClick={() => setPantallaCompletaAbierta(false)}
+              className="rounded-lg p-2 text-gray-500 hover:bg-gray-100 hover:text-gray-900 transition-colors"
+            >
+              <span className="material-symbols-outlined text-[24px]">close</span>
+            </button>
+          </div>
+          <div className="flex-1 min-h-0 overflow-y-auto p-6">
+            {todas.length === 0 ? (
+              <div className="text-center py-12 text-gray-500">
+                <p>No hay platos hoy ({hoyISO}).</p>
+              </div>
+            ) : (
+              <>
+                <div className="overflow-x-auto mb-6">
+                  <table className="w-full text-sm border-collapse">
+                    <thead className="bg-gray-50">
+                      <tr>
+                        <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Fecha y hora</th>
+                        <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Plato</th>
+                        <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Cantidad</th>
+                        <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Mesa / Canal</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-gray-200">
+                      {todas.map(({ ticket, detalle, timestamp }) => (
+                        <tr key={detalle.id} className="hover:bg-gray-50">
+                          <td className="px-4 py-3 text-sm whitespace-nowrap">
+                            {new Date(timestamp).toLocaleString('es-PE', {
+                              day: '2-digit', month: '2-digit', year: 'numeric',
+                              hour: '2-digit', minute: '2-digit', second: '2-digit',
+                            })}
+                          </td>
+                          <td className="px-4 py-3 text-sm">{detalle.producto}</td>
+                          <td className="px-4 py-3 text-sm">{detalle.cantidad}</td>
+                          <td className="px-4 py-3 text-sm">
+                            {ticket.mesaId !== null ? `Mesa ${ticket.mesaNumero ?? ticket.mesaId}` : 'Delivery'}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <div className="flex items-center justify-between border-t pt-4">
+                  <p className="text-sm text-gray-500">
+                    {todas.length} plato(s) hoy ({hoyISO})
+                  </p>
+                  <button
+                    onClick={() => setPantallaCompletaAbierta(false)}
+                    className="rounded-lg px-4 py-2 text-sm font-semibold text-gray-600 bg-gray-100 hover:bg-gray-200 transition-colors"
+                  >
+                    Cerrar
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+        <div className="fixed inset-0 z-40" onClick={() => setPantallaCompletaAbierta(false)} />
+      </div>
+    );
+  };
 
   return (
     <div className="y-shell" style={{ padding: '24px 16px 140px', maxWidth: 1240, margin: '0 auto' }}>
       <PageHeader
         title="Cocina (KDS)"
-        sub="Tablero de comandas en preparación."
+        sub="Productos separados y ordenados desde el que llegó primero."
         right={(
           <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
             <EstadoChip estado="P" texto={`${conteo.p} pend`} />
@@ -274,6 +373,12 @@ export function StaffCocinaPage() {
               Configurar tiempo
             </button>
             <button className="btn btn-ghost" onClick={() => void cargar()}>Refrescar</button>
+            <button
+              className="btn btn-ghost"
+              onClick={() => setPantallaCompletaAbierta(true)}
+            >
+              Ver pantalla completa
+            </button>
           </div>
         )}
       />
@@ -294,9 +399,8 @@ export function StaffCocinaPage() {
           >
             <label style={{ display: 'grid', gap: 6, fontSize: 13 }}>
               Segundos antes de mover a historial
-              <input
+              <NumericInput
                 className="input"
-                type="number"
                 min={RETRASO_HISTORIAL_MIN_SEGUNDOS}
                 max={RETRASO_HISTORIAL_MAX_SEGUNDOS}
                 step={1}
@@ -321,39 +425,41 @@ export function StaffCocinaPage() {
       {tickets?.length === 0 && !error && (
         <div className="card" style={{ padding: 32, textAlign: 'center' }}>
           <Ico n="chef" size={40} />
-          <h3 style={{ margin: '8px 0 0' }}>No hay comandas activas</h3>
+          <h3 style={{ margin: '8px 0 0' }}>No hay productos activos</h3>
           <p style={{ color: 'var(--text-muted)' }}>Cuando lleguen pedidos, se verán aquí.</p>
         </div>
       )}
       {tickets && tickets.length > 0 && !error && (
-        <div>
-          <div className="ys-board">
-            {grupos.map((g) => (
-              <div key={g.clave} className="ys-col card">
-                <h3 style={{ color: TONE[g.clave] }}>{g.titulo}</h3>
-                {tickets
-                  .filter((t) => t.detalles.some((d) => perteneceAlGrupo(d, g.clave, ahora, retrasoHistorialMs)))
-                  .map((t) => (
-                    <div key={`${g.clave}-${t.id}`} className="ys-ticket" style={{ ['--tone' as string]: TONE[g.clave] }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, fontWeight: 700 }}>
-                        <span>{t.numero}</span>
-                        <span style={{ color: 'var(--text-muted)', fontWeight: 400, fontSize: 11 }}>{timeAgo(t.fecha)}</span>
-                      </div>
-                      <p style={{ margin: '2px 0 8px', fontSize: 12, color: 'var(--text-muted)' }}>
-                        {t.mesaId ? `Mesa ${t.mesaId} · ` : 'Delivery · '}
-                        {t.comensales || 1} pax · S/ {(t.total ?? 0).toFixed(2)}
-                      </p>
-                      {t.detalles
-                        .filter((d) => perteneceAlGrupo(d, g.clave, ahora, retrasoHistorialMs))
-                        .map((d) => (
-                          <DetalleLinea key={d.id} ticket={t} d={d} busy={busy === d.id} onMove={mover} />
-                        ))}
-                    </div>
-                  ))}
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          <section className="ys-col card" aria-label="Productos pendientes" style={{ minWidth: 0, padding: 12 }}>
+            <h3 style={{ color: TONE.P }}>Pendientes ({productosPendientes.length})</h3>
+            {productosPendientes.length === 0 ? (
+              <p style={{ color: 'var(--text-muted)', margin: '8px 4px' }}>No hay productos pendientes.</p>
+            ) : (
+              <div style={{ display: 'grid', gap: 8 }}>
+                {productosPendientes.map(({ ticket, detalle }) => (
+                  <div key={detalle.id} className="ys-ticket" style={{ ['--tone' as string]: TONE.P }}>
+                    <DetalleLinea ticket={ticket} d={detalle} busy={busy === detalle.id} onMove={mover} />
+                  </div>
+                ))}
               </div>
-            ))}
-          </div>
-          <section className="ys-col card" style={{ marginTop: 16, padding: 12 }}>
+            )}
+          </section>
+          <section className="ys-col card" aria-label="Productos listos" style={{ minWidth: 0, padding: 12 }}>
+            <h3 style={{ color: TONE.L }}>Listos ({productosListos.length})</h3>
+            {productosListos.length === 0 ? (
+              <p style={{ color: 'var(--text-muted)', margin: '8px 4px' }}>Aún no hay productos listos.</p>
+            ) : (
+              <div style={{ display: 'grid', gap: 8 }}>
+                {productosListos.map(({ ticket, detalle }) => (
+                  <div key={detalle.id} className="ys-ticket" style={{ ['--tone' as string]: TONE.L }}>
+                    <DetalleLinea ticket={ticket} d={detalle} busy={busy === detalle.id} onMove={mover} />
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+          <section className="ys-col card md:col-span-2" style={{ padding: 12 }}>
             <h3 style={{ color: TONE.H }}>Historial de listos ({historialListos.length})</h3>
             {historialListos.length === 0 ? (
               <p style={{ color: 'var(--text-muted)', margin: '8px 4px' }}>Aún no hay platos listos en el historial.</p>
@@ -362,7 +468,7 @@ export function StaffCocinaPage() {
                 <table aria-label="Historial de platos listos" style={{ width: '100%', minWidth: 560, borderCollapse: 'collapse' }}>
                   <thead>
                     <tr>
-                      {['Fecha y hora de listo', 'Comanda', 'Plato', 'Cantidad', 'Mesa / canal'].map((columna) => (
+                      {['Fecha y hora de listo', 'Plato', 'Cantidad', 'Mesa / canal'].map((columna) => (
                         <th
                           key={columna}
                           scope="col"
@@ -386,7 +492,6 @@ export function StaffCocinaPage() {
                             second: '2-digit',
                           })}
                         </td>
-                        <td style={{ borderBottom: '1px solid var(--line2)', padding: 10 }}>{ticket.numero}</td>
                         <td style={{ borderBottom: '1px solid var(--line2)', padding: 10 }}>{detalle.producto}</td>
                         <td style={{ borderBottom: '1px solid var(--line2)', padding: 10 }}>{detalle.cantidad}</td>
                         <td style={{ borderBottom: '1px solid var(--line2)', padding: 10 }}>
@@ -435,6 +540,7 @@ export function StaffCocinaPage() {
           actionLabel="Actualizar tablero"
         />
       )}
+      {renderPantallaCompleta()}
     </div>
   );
 }
@@ -463,17 +569,34 @@ function DetalleLinea({
   const minutos = minutosEspera(d.fechaSolicitud);
   const tonoUrgencia = colorUrgencia(minutos);
   return (
-    <div style={{ display: 'grid', gap: 6, padding: '8px 0', borderTop: '1px solid var(--line2)' }}>
+    <div style={{ display: 'grid', gap: 6, padding: '4px 0' }}>
       <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
         <EstadoBadge estado={estado} size="lg" />
         <b style={{ minWidth: 22 }}>{d.cantidad}x</b>
         <span style={{ flex: 1 }}>{d.producto}</span>
-        {estado === 'P' && (
-          <span style={{ fontSize: 11, color: tonoUrgencia, fontWeight: 700, whiteSpace: 'nowrap' }}>
-            {minutos} min
-          </span>
-        )}
       </div>
+      <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', color: 'var(--text-muted)', fontSize: 12 }}>
+        <span>{ticket.mesaId !== null ? `Mesa ${ticket.mesaNumero ?? ticket.mesaId}` : 'Delivery'}</span>
+        <span style={estado === 'P' ? { color: tonoUrgencia, fontWeight: 700 } : undefined}>
+          Recibido {d.fechaSolicitud ? timeAgo(d.fechaSolicitud) : 'sin hora registrada'}
+          {estado === 'P' ? ` · ${minutos} min esperando` : ''}
+        </span>
+      </div>
+      {d.nombreComboSnapshot && (
+        <div style={{
+          display: 'inline-flex',
+          alignSelf: 'flex-start',
+          borderRadius: 8,
+          background: 'var(--surface-low)',
+          border: '1px solid var(--line2)',
+          padding: '3px 7px',
+          fontSize: 11,
+          fontWeight: 800,
+        }}>
+          Combo: {d.nombreComboSnapshot}
+          {d.comboNumeroUnidad ? ` · Unidad ${d.comboNumeroUnidad}` : ''}
+        </div>
+      )}
       {d.notaCocina && <p style={{ margin: 0, fontSize: 12, color: 'var(--gold-light)' }}>{d.notaCocina}</p>}
       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
         {estado === 'P' && (

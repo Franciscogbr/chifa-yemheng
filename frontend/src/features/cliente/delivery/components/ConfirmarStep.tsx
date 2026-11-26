@@ -3,6 +3,13 @@ import { MapPin, Phone, ReceiptText } from 'lucide-react';
 
 interface ConfirmarStepProps {
   items: Array<{ productoId: number; cantidad: number; precioUnit: number; nombre?: string; nota?: string }>;
+  combos?: Array<{
+    comboId: number;
+    nombre: string;
+    precio: number;
+    cantidad: number;
+    componentes: Array<{ idProducto: number; producto: string; cantidad: number; nota: string | null }>;
+  }>;
   direccion: string;
   referencia: string;
   telefono: string;
@@ -14,6 +21,7 @@ interface ConfirmarStepProps {
 
 export function ConfirmarStep({
   items,
+  combos = [],
   direccion,
   referencia,
   telefono,
@@ -22,8 +30,9 @@ export function ConfirmarStep({
   onPrev,
   loading,
 }: ConfirmarStepProps) {
-  const subtotal = items.reduce((sum, item) => sum + item.precioUnit * item.cantidad, 0);
-  const total = subtotal + costoEnvio;
+  const bruto = items.reduce((sum, item) => sum + item.precioUnit * item.cantidad, 0)
+    + combos.reduce((sum, combo) => sum + combo.precio * combo.cantidad, 0);
+  const total = bruto + costoEnvio;
 
   return (
     <div className="y-delivery-confirm">
@@ -45,16 +54,34 @@ export function ConfirmarStep({
             </div>
           </div>
           <div className="y-delivery-confirm__items">
-            {items.map((item) => (
-              <div key={item.productoId} className="y-delivery-confirm__item">
-                <span><b>{item.cantidad}×</b> {item.nombre ?? `Producto #${item.productoId}`}</span>
-                <strong>S/ {(item.precioUnit * item.cantidad).toFixed(2)}</strong>
+            {items.map((item, index) => {
+              const importe = item.precioUnit * item.cantidad;
+              return (
+                <div key={`${item.productoId}-${index}`} className="y-delivery-confirm__item">
+                  <span>
+                    <b>{item.cantidad}×</b> {item.nombre ?? `Producto #${item.productoId}`}
+                  </span>
+                  <strong>
+                    S/ {importe.toFixed(2)}
+                  </strong>
+                </div>
+              );
+            })}
+            {combos.map((combo) => (
+              <div key={`combo-${combo.comboId}`} className="y-delivery-confirm__item">
+                <span>
+                  <b>{combo.cantidad}×</b> {combo.nombre}
+                  <small className="block text-gray-500">
+                    {combo.componentes.map((item) => `${item.cantidad}× ${item.producto}`).join(' · ')}
+                  </small>
+                </span>
+                <strong>S/ {(combo.precio * combo.cantidad).toFixed(2)}</strong>
               </div>
             ))}
           </div>
 
           <div className="y-delivery-total">
-            <div><span>Subtotal</span><strong>S/ {subtotal.toFixed(2)}</strong></div>
+            <div><span>Subtotal</span><strong>S/ {bruto.toFixed(2)}</strong></div>
             <div><span>Envío estimado</span><strong>S/ {costoEnvio.toFixed(2)}</strong></div>
             <div className="y-delivery-total__grand"><span>Total estimado</span><strong>S/ {total.toFixed(2)}</strong></div>
           </div>
@@ -68,9 +95,32 @@ export function ConfirmarStep({
             </div>
             <MapPin size={20} aria-hidden="true" />
           </div>
-          <p className="y-delivery-address-summary__address">{direccion}</p>
-          {referencia && <p className="y-delivery-address-summary__detail">Referencia: {referencia}</p>}
-          <p className="y-delivery-address-summary__detail"><Phone size={15} aria-hidden="true" /> {telefono}</p>
+          <div className="y-delivery-address-summary__content">
+            <div className="y-delivery-address-summary__row">
+              <span className="y-delivery-address-summary__icon" aria-hidden="true">
+                <MapPin size={16} />
+              </span>
+              <div>
+                <span className="y-delivery-address-summary__label">Dirección</span>
+                <p className="y-delivery-address-summary__address">{direccion}</p>
+              </div>
+            </div>
+            {referencia && (
+              <div className="y-delivery-address-summary__row y-delivery-address-summary__row--reference">
+                <span className="y-delivery-address-summary__label">Referencia</span>
+                <p className="y-delivery-address-summary__detail">{referencia}</p>
+              </div>
+            )}
+            <div className="y-delivery-address-summary__row y-delivery-address-summary__row--compact">
+              <span className="y-delivery-address-summary__icon" aria-hidden="true">
+                <Phone size={15} />
+              </span>
+              <div>
+                <span className="y-delivery-address-summary__label">Teléfono</span>
+                <p className="y-delivery-address-summary__detail y-delivery-address-summary__phone">{telefono}</p>
+              </div>
+            </div>
+          </div>
         </section>
       </div>
 

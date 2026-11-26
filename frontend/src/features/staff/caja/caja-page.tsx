@@ -1,40 +1,32 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { NumericInput } from '../../../components/numeric-input';
 import { ErrorBox, Loading } from '../../../components/ui';
 import { Ico } from '../../../components/Icon';
 import { PageHero } from '../../../components/PageHero';
 import { fmtPEN } from '../../../lib/format';
 import { API_URL } from '../../../lib/api-url';
 import { useToast } from '../../../shared/ui/use-toast';
-import { leerPermisos, leerToken, leerUsuario } from '../../auth/login/auth-service';
+import { leerPermisos, leerToken } from '../../auth/login/auth-service';
 import { StaffFeedbackModal, type StaffFeedback } from '../staff-feedback-modal';
 import { CajaArqueo } from './CajaArqueo';
-import { CajaIncidencias } from './CajaIncidencias';
-import { CajaActa } from './CajaActa';
 import { ComprobanteFactura } from './ComprobanteFactura';
 import { ComprobanteTicket } from './ComprobanteTicket';
 
 
 import {
   aperturarCaja,
-  confirmarCierreCaja,
-  listarCierresPendientes,
   listarCajaMaestros,
   listarCajaPendientes,
-  listarMovimientosTurno,
   registrarCobro,
+  registrarCobroParticipante,
   registrarMovimientoCaja,
-  historialCajaService,
   type CajaInfo,
   type CajaMaestros,
-  type CierrePendiente,
   type ConceptoCajaInfo,
-  type HistorialTurno,
-  type MovimientoCajaTurno,
   type MetodoPagoInfo,
   type Ticket,
+  type TicketCombo,
 } from '../staff-service';
-
-const HISTORIAL_Z_POR_PAGINA = 10;
 
 function mensajeCaja(codigo: string): string {
   const mensajes: Record<string, string> = {
@@ -42,7 +34,9 @@ function mensajeCaja(codigo: string): string {
     REFERENCIA_REQUERIDA: 'Ingresa el número de operación para este método de pago.',
     PEDIDO_NO_POR_COBRAR: 'La cuenta todavía no fue solicitada por la mesa.',
     PEDIDO_FACTURADO: 'Este pedido ya fue cobrado.',
-    NO_CAJA_ABIERTA: 'No hay un turno abierto para esta caja.',
+    PEDIDO_NO_COBRABLE: 'Este pedido ya fue cobrado o anulado. Actualiza la caja y verifica los comprobantes antes de intentar nuevamente.',
+    PEDIDOS_POR_COBRAR: 'Hay pedidos esperando cobro. Cóbralos todos antes de realizar el arqueo y cerrar la caja.',
+    NO_CAJA_ABIERTA: 'No hay ninguna caja con un turno abierto disponible para cobrar.',
     TURNO_NO_ABIERTO: 'El turno ya no está disponible para cierre.',
     CIERRE_NO_PENDIENTE: 'Este arqueo ya fue atendido.',
     SOLO_CAJERO_APERTURA: 'Solo quien aperturó el turno puede solicitar su cierre.',
@@ -50,6 +44,7 @@ function mensajeCaja(codigo: string): string {
     RUC_INVALIDO: 'El RUC asociado al cliente no es válido.',
     FACTURA_REQUIERE_EMPRESA: 'Selecciona un cliente asociado a una empresa con RUC.',
     FACTURA_CLIENTE_REQUERIDO: 'Busca y selecciona un cliente empresa registrado para emitir la factura.',
+    DIRECCION_EMPRESA_INVALIDA: 'La dirección fiscal debe tener como máximo 150 caracteres.',
     MONTO_INVALIDO: 'Ingresa un monto válido.',
     APORTES_PENDIENTES: 'Asigna a cada participante pagos que cubran exactamente su consumo.',
     PAGOS_NO_CUBREN_TOTAL: 'La suma de los medios de pago debe cubrir exactamente la cuenta.',
@@ -69,8 +64,6 @@ function mensajeCaja(codigo: string): string {
 
 export function StaffCajaPage() {
   const [pendientes, setPendientes] = useState<Ticket[] | null>(null);
-  const [movimientosTurno, setMovimientosTurno] = useState<MovimientoCajaTurno[]>([]);
-  const [cargandoMovimientosTurno, setCargandoMovimientosTurno] = useState(false);
   const [maestros, setMaestros] = useState<CajaMaestros | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [seleccion, setSeleccion] = useState<Ticket | null>(null);
@@ -83,32 +76,19 @@ export function StaffCajaPage() {
   const [aperturaAbierta, setAperturaAbierta] = useState(false);
   const [movimientoAbierto, setMovimientoAbierto] = useState(false);
   const [arqueoAbierto, setArqueoAbierto] = useState(false);
-  const [actaAbierta, setActaAbierta] = useState<number | null>(null);
-  const [validandoCierre, setValidandoCierre] = useState<number | null>(null);
   const [comprobanteAbierto, setComprobanteAbierto] = useState<{ idVenta: number; tipoDocumento: string } | null>(null);
-  const [ticketAbierto, setTicketAbierto] = useState<boolean>(false);
-  const [cierres, setCierres] = useState<CierrePendiente[]>([]);
-  const [cierresCerrados, setCierresCerrados] = useState<HistorialTurno[]>([]);
-  const [paginaHistorialZ, setPaginaHistorialZ] = useState(1);
   const { toast } = useToast();
   const permisos = leerPermisos();
-  const tipoUsuario = leerUsuario()?.tipo.toUpperCase();
   const puedeCerrar = permisos.includes('CAJ_CERRAR');
-  const puedeValidarCierre =
-    permisos.includes('CAJ_VALIDAR_CIERRE') &&
-    (tipoUsuario === 'ADMINISTRADOR' || tipoUsuario === 'SUPERVISOR');
 
   const cargar = useCallback(async () => {
     try {
-      const [pend, mast, solicitudes] = await Promise.all([
+      const [pend, mast] = await Promise.all([
         listarCajaPendientes(),
         listarCajaMaestros(),
-        puedeValidarCierre ? listarCierresPendientes() : Promise.resolve([]),
       ]);
       setPendientes(pend.filter((p) => p.anulado === 'N' && p.facturado === 'N'));
       setMaestros(mast);
-      setCierres(solicitudes);
-      setCierresCerrados(await historialCajaService());
       setCajaTurno(
         (prev) =>
           prev ||
@@ -120,7 +100,7 @@ export function StaffCajaPage() {
     } catch (e) {
       setError(e instanceof Error ? mensajeCaja(e.message) : 'No se pudo cargar la caja. Intenta actualizar.');
     }
-  }, [puedeValidarCierre]);
+  }, []);
 
   useEffect(() => {
     void cargar();
@@ -129,74 +109,21 @@ export function StaffCajaPage() {
   }, [cargar]);
 
   const cajaSel = maestros?.cajas.find((c) => c.id === cajaTurno) ?? null;
-  useEffect(() => {
-    const aperturaId = cajaSel?.turnoId;
-    if (!aperturaId) {
-      setMovimientosTurno([]);
-      setCargandoMovimientosTurno(false);
-      return;
-    }
-
-    let vigente = true;
-    setCargandoMovimientosTurno(true);
-    listarMovimientosTurno(aperturaId)
-      .then((items) => {
-        if (vigente) setMovimientosTurno(items);
-      })
-      .catch(() => {
-        if (vigente) setMovimientosTurno([]);
-      })
-      .finally(() => {
-        if (vigente) setCargandoMovimientosTurno(false);
-      });
-
-    const timer = window.setInterval(() => {
-      void listarMovimientosTurno(aperturaId)
-        .then((items) => {
-          if (vigente) setMovimientosTurno(items);
-        })
-        .catch(() => undefined);
-    }, 15000);
-
-    return () => {
-      vigente = false;
-      window.clearInterval(timer);
-    };
-  }, [cajaSel?.turnoId]);
   const totalPendienteCobro = useMemo(
     () => (pendientes ?? []).reduce((total, pedido) => total + Number(pedido.total ?? 0), 0),
     [pendientes],
   );
-  const historialZOrdenado = useMemo(
-    () => [...cierresCerrados].sort((a, b) => {
-      const fechaB = Date.parse(b.fCierre ?? b.fApertura);
-      const fechaA = Date.parse(a.fCierre ?? a.fApertura);
-      return (Number.isFinite(fechaB) ? fechaB : 0) - (Number.isFinite(fechaA) ? fechaA : 0);
-    }),
-    [cierresCerrados],
-  );
-  const paginasHistorialZ = Math.max(1, Math.ceil(historialZOrdenado.length / HISTORIAL_Z_POR_PAGINA));
-  const historialZPagina = historialZOrdenado.slice(
-    (paginaHistorialZ - 1) * HISTORIAL_Z_POR_PAGINA,
-    paginaHistorialZ * HISTORIAL_Z_POR_PAGINA,
-  );
-
   useEffect(() => {
-    if (paginaHistorialZ > paginasHistorialZ) setPaginaHistorialZ(paginasHistorialZ);
-  }, [paginaHistorialZ, paginasHistorialZ]);
-
-  useEffect(() => {
-    if (!aperturaAbierta && !movimientoAbierto && !arqueoAbierto && actaAbierta === null) return;
+    if (!aperturaAbierta && !movimientoAbierto && !arqueoAbierto) return;
     const cerrarConEscape = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
       setAperturaAbierta(false);
       setMovimientoAbierto(false);
       setArqueoAbierto(false);
-      setActaAbierta(null);
     };
     window.addEventListener('keydown', cerrarConEscape);
     return () => window.removeEventListener('keydown', cerrarConEscape);
-  }, [aperturaAbierta, movimientoAbierto, arqueoAbierto, actaAbierta]);
+  }, [aperturaAbierta, movimientoAbierto, arqueoAbierto]);
 
   const aperturar = useCallback(async () => {
     if (!cajaSel) return;
@@ -219,25 +146,6 @@ export function StaffCajaPage() {
       setAperturando(false);
     }
   }, [cajaSel, montoInicial, observacionApertura, cargar]);
-
-  const validarCierre = useCallback(async (cierre: CierrePendiente) => {
-    setValidandoCierre(cierre.id);
-    try {
-      const result = await confirmarCierreCaja(cierre.id);
-      setMensaje(`Cierre de ${cierre.cajaNombre} validado: ${result.resultado.toLowerCase()}.`);
-      toast({ title: 'Cierre validado', description: `Cierre de ${cierre.cajaNombre} validado: ${result.resultado.toLowerCase()}.`, variant: 'success' });
-      setPaginaHistorialZ(1);
-      await cargar();
-    } catch (e) {
-      setFeedback({
-        kind: 'error',
-        title: 'No se pudo validar el cierre',
-        description: e instanceof Error ? mensajeCaja(e.message) : 'Inténtalo nuevamente.',
-      });
-    } finally {
-      setValidandoCierre(null);
-    }
-  }, [cargar]);
 
   return (
     <div className="y-shell" style={{ padding: '24px 16px 140px', maxWidth: 1240, margin: '0 auto' }}>
@@ -296,7 +204,31 @@ export function StaffCajaPage() {
                         <button className="btn btn-ghost" onClick={() => setMovimientoAbierto(true)}>Registrar movimiento</button>
                       )}
                       {puedeCerrar && cajaSel.turnoId && (
-                        <button className="btn btn-primary" style={{ background: '#A61E22', borderColor: '#A61E22', color: '#fff' }} onClick={() => setArqueoAbierto(true)}>Arqueo y solicitar cierre</button>
+                        <button
+                          className="btn btn-primary"
+                          style={{ background: '#A61E22', borderColor: '#A61E22', color: '#fff' }}
+                          onClick={() => {
+                            if (pendientes === null) {
+                              setFeedback({
+                                kind: 'warning',
+                                title: 'No se puede verificar el cierre',
+                                description: 'No se pudo cargar la lista de pedidos por cobrar. Actualiza Caja e inténtalo nuevamente.',
+                              });
+                              return;
+                            }
+                            if (pendientes.length > 0) {
+                              setFeedback({
+                                kind: 'warning',
+                                title: 'No se puede realizar el arqueo',
+                                description: `Hay ${pendientes.length} pedido(s) esperando cobro (${fmtPEN(totalPendienteCobro)}). Cóbralos todos antes de solicitar el cierre.`,
+                              });
+                              return;
+                            }
+                            setArqueoAbierto(true);
+                          }}
+                        >
+                          Arqueo y solicitar cierre
+                        </button>
                       )}
                     </div>
                   </>
@@ -374,213 +306,6 @@ export function StaffCajaPage() {
               </div>
             )}
           </section>
-          {cajaSel?.turnoId && (
-          <section className="y-section" aria-label="Movimientos registrados en el turno actual">
-            <div className="y-section-header">
-              <span className="y-section-eyebrow">Turno actual</span>
-              <h2 className="y-section-title">Movimientos de caja</h2>
-              <p style={{ margin: '4px 0 0', color: 'var(--text-muted)', fontSize: 13 }}>
-                Ventas, ingresos y egresos registrados durante este turno.
-              </p>
-            </div>
-            <div className="card" style={{ padding: 16, border: '1px solid var(--border)' }}>
-              {cargandoMovimientosTurno ? (
-                <Loading text="Cargando movimientos del turno…" />
-              ) : movimientosTurno.length === 0 ? (
-                <p style={{ margin: 0, color: 'var(--text-muted)', textAlign: 'center', padding: '20px 0' }}>
-                  Todavía no hay movimientos registrados en este turno.
-                </p>
-              ) : (
-                <div style={{ overflowX: 'auto' }}>
-                  <table aria-label={`Movimientos del turno ${cajaSel.nombre}`} style={{ width: '100%', minWidth: 850, borderCollapse: 'collapse', fontSize: 13 }}>
-                    <thead>
-                      <tr style={{ textAlign: 'left', color: 'var(--text-muted)', borderBottom: '1px solid var(--border)' }}>
-                        {['Fecha y hora', 'Tipo', 'Concepto / detalle', 'Método', 'Referencia', 'Responsable', 'Monto'].map((columna) => (
-                          <th key={columna} scope="col" style={{ padding: 10, whiteSpace: 'nowrap' }}>{columna}</th>
-                        ))}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {movimientosTurno.map((movimiento) => {
-                        const esIngreso = movimiento.tipoMovimiento.toUpperCase().includes('INGRESO');
-                        return (
-                          <tr key={movimiento.id} style={{ borderBottom: '1px solid var(--border)' }}>
-                            <td style={{ padding: 10, whiteSpace: 'nowrap' }}>{new Date(movimiento.fecha).toLocaleString('es-PE')}</td>
-                            <td style={{ padding: 10 }}>
-                              <span className="ys-status" style={{
-                                color: esIngreso ? '#166534' : '#991b1b',
-                                background: esIngreso ? '#dcfce7' : '#fee2e2',
-                                padding: '4px 8px',
-                                borderRadius: 999,
-                                whiteSpace: 'nowrap',
-                              }}>
-                                {movimiento.tipoMovimiento}
-                              </span>
-                            </td>
-                            <td style={{ padding: 10 }}>
-                              <b>{movimiento.concepto}</b>
-                              {movimiento.descripcion && <span style={{ display: 'block', color: 'var(--text-muted)', marginTop: 2 }}>{movimiento.descripcion}</span>}
-                            </td>
-                            <td style={{ padding: 10, whiteSpace: 'nowrap' }}>{movimiento.metodoPago}</td>
-                            <td style={{ padding: 10 }}>{movimiento.referencia ?? movimiento.documento ?? '—'}</td>
-                            <td style={{ padding: 10 }}>{movimiento.usuario}</td>
-                            <td style={{ padding: 10, textAlign: 'right', whiteSpace: 'nowrap', fontWeight: 700, color: esIngreso ? '#166534' : '#991b1b' }}>
-                              {esIngreso ? '+' : '−'}{fmtPEN(movimiento.monto)}
-                              {!movimiento.afectaEfectivo && <small style={{ display: 'block', color: 'var(--text-muted)', fontWeight: 400 }}>No efectivo</small>}
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                  <p style={{ color: 'var(--text-muted)', fontSize: 12, margin: '10px 0 0' }}>
-                    {movimientosTurno.length} movimientos · Más recientes primero
-                  </p>
-                </div>
-              )}
-            </div>
-          </section>
-          )}
-          <section className="y-section" aria-label="Historial de actas Z">
-              <div className="y-section-header">
-                <span className="y-section-eyebrow">Historial</span>
-                <h2 className="y-section-title">Actas Z generadas</h2>
-              </div>
-              <div className="card" style={{ padding: 20, border: '1px solid var(--border)' }}>
-                {historialZOrdenado.length === 0 ? (
-                  <p style={{ margin: 0, color: 'var(--text-muted)', textAlign: 'center', padding: '24px 0' }}>
-                    Aún no hay actas Z generadas.
-                  </p>
-                ) : (
-                  <>
-                    <div style={{ overflowX: 'auto' }}>
-                      <table aria-label="Actas Z, más recientes primero" style={{ width: '100%', minWidth: 900, borderCollapse: 'collapse', fontSize: 13 }}>
-                        <thead>
-                          <tr style={{ textAlign: 'left', color: 'var(--text-muted)', borderBottom: '1px solid var(--border)' }}>
-                            {['Cierre', 'N.º turno', 'Caja', 'Cajero', 'Sistema', 'Declarado', 'Diferencia', 'Resultado', 'Acta'].map((columna) => (
-                              <th key={columna} scope="col" style={{ padding: 10, whiteSpace: 'nowrap' }}>{columna}</th>
-                            ))}
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {historialZPagina.map((cierre) => (
-                            <tr key={cierre.id} style={{ borderBottom: '1px solid var(--border)' }}>
-                              <td style={{ padding: 10, whiteSpace: 'nowrap' }}>
-                                {cierre.fCierre ? new Date(cierre.fCierre).toLocaleString('es-PE') : '—'}
-                              </td>
-                              <td style={{ padding: 10 }}>{cierre.numeroTurno || '—'}</td>
-                              <td style={{ padding: 10 }}>{cierre.cajaNombre}</td>
-                              <td style={{ padding: 10 }}>{cierre.cajero || '—'}</td>
-                              <td style={{ padding: 10, textAlign: 'right' }}>{fmtPEN(cierre.montoSistema)}</td>
-                              <td style={{ padding: 10, textAlign: 'right' }}>{fmtPEN(cierre.montoDeclarado)}</td>
-                              <td style={{ padding: 10, textAlign: 'right', color: cierre.diferencia >= 0 ? 'var(--success)' : '#dc2626' }}>
-                                {fmtPEN(cierre.diferencia)}
-                              </td>
-                              <td style={{ padding: 10, whiteSpace: 'nowrap' }}>{cierre.resultado ?? '—'}</td>
-                              <td style={{ padding: 10 }}>
-                                <button className="btn btn-ghost" onClick={() => setActaAbierta(cierre.id)}>
-                                  Ver Z
-                                </button>
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginTop: 14 }}>
-                      <span style={{ color: 'var(--text-muted)', fontSize: 12 }}>
-                        Página {paginaHistorialZ} de {paginasHistorialZ} · {historialZOrdenado.length} actas, más recientes primero
-                      </span>
-                      <div style={{ display: 'flex', gap: 8 }}>
-                        <button
-                          className="btn btn-ghost"
-                          disabled={paginaHistorialZ <= 1}
-                          onClick={() => setPaginaHistorialZ((pagina) => Math.max(1, pagina - 1))}
-                        >
-                          Anterior
-                        </button>
-                        <button
-                          className="btn btn-ghost"
-                          disabled={paginaHistorialZ >= paginasHistorialZ}
-                          onClick={() => setPaginaHistorialZ((pagina) => Math.min(paginasHistorialZ, pagina + 1))}
-                        >
-                          Siguiente
-                        </button>
-                      </div>
-                    </div>
-                  </>
-                )}
-              </div>
-            </section>
-                    {puedeValidarCierre && (
-            <section className="y-section" aria-label="Cierres pendientes de validación">
-              <div className="y-section-header">
-                <span className="y-section-eyebrow">Supervisión</span>
-                <h2 className="y-section-title">Arqueos por validar</h2>
-              </div>
-              <div className="card" style={{ padding: 20, border: '1px solid var(--border)' }}>
-                {cierres.length === 0 ? (
-                  <p style={{ color: 'var(--text-muted)', textAlign: 'center', padding: '24px 0', margin: 0 }}>No hay cierres pendientes de aprobación.</p>
-                ) : (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                    {cierres.map((cierre) => (
-                      <article key={cierre.id} style={{ padding: 16, border: '1px solid var(--border)', borderRadius: 8, background: '#fff', display: 'flex', flexDirection: 'column', gap: 10 }}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'start', gap: 10 }}>
-                          <div style={{ flex: 1, minWidth: 0 }}>
-                            <b style={{ color: 'var(--text)' }}>{cierre.cajaNombre}</b>
-                            <span style={{ color: 'var(--text-muted)', fontSize: 13, display: 'block', marginTop: 2 }}>
-                              Cajero: {cierre.cajero} · {new Date(cierre.fechaSolicitud).toLocaleString('es-PE')}
-                            </span>
-                            {cierre.observacion && (
-                              <small style={{ color: 'var(--text-muted)', display: 'block', marginTop: 4 }}>{cierre.observacion}</small>
-                            )}
-                          </div>
-                          <span style={{ fontSize: 13, fontWeight: 600, whiteSpace: 'nowrap' }}>{fmtPEN(cierre.diferencia)}</span>
-                        </div>
-                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8, paddingTop: 8, borderTop: '1px solid var(--border)' }}>
-                          <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>Sistema</div>
-                          <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>Declarado</div>
-                          <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>Diferencia</div>
-                          <div style={{ fontSize: 12, fontWeight: 600 }}>{fmtPEN(cierre.montoSistema)}</div>
-                          <div style={{ fontSize: 12, fontWeight: 600 }}>{fmtPEN(cierre.montoDeclarado)}</div>
-                          <div style={{ fontSize: 12, fontWeight: 600, color: cierre.diferencia >= 0 ? 'var(--success)' : '#dc2626' }}>{fmtPEN(cierre.diferencia)}</div>
-                        </div>
-                        <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
-                          <button
-                            className="btn btn-gold"
-                            disabled={validandoCierre !== null}
-                            onClick={() => void validarCierre(cierre)}
-                            style={{ flex: 1, padding: 10, fontWeight: 600 }}
-                          >
-                            {validandoCierre === cierre.id ? 'Validando…' : 'Validar y cerrar'}
-                          </button>
-                          <button className="btn btn-ghost" onClick={() => setActaAbierta(cierre.id)} style={{ padding: 10 }}>
-                            Ver acta Z
-                          </button>
-                        </div>
-                      </article>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </section>
-          )}
-          {puedeValidarCierre && (
-            <section className="y-section" aria-label="Incidencias de caja">
-              <div className="y-section-header">
-                <span className="y-section-eyebrow">Supervisión</span>
-                <h2 className="y-section-title">Incidencias de caja</h2>
-              </div>
-              <CajaIncidencias
-                puedeValidar={true}
-                onChanged={async (msg) => {
-                  setMensaje(msg);
-                  await cargar();
-                }}
-              />
-            </section>
-          )}
-
         </>
       )}
 
@@ -608,9 +333,8 @@ export function StaffCajaPage() {
             >
               <label style={{ display: 'grid', gap: 6, color: 'var(--text-muted)', fontSize: 13 }}>
                 Monto inicial
-                <input
+                <NumericInput
                   className="input"
-                  type="number"
                   inputMode="decimal"
                   min="0"
                   step="0.01"
@@ -698,6 +422,14 @@ export function StaffCajaPage() {
               aperturaId={cajaSel.turnoId}
               cajaNombre={cajaSel.nombre}
               saldoTeorico={cajaSel.montoSistema ?? cajaSel.montoBase}
+              onBlocked={(codigo) => {
+                setArqueoAbierto(false);
+                setFeedback({
+                  kind: 'warning',
+                  title: 'No se puede solicitar el cierre',
+                  description: mensajeCaja(codigo),
+                });
+              }}
               onHecho={async (msg) => {
                 setMensaje(msg);
                 await cargar();
@@ -707,89 +439,105 @@ export function StaffCajaPage() {
           </section>
         </div>
       )}
-      {actaAbierta !== null && (
-        <div
-          className="ys-veil"
-          style={{ position: 'fixed', inset: 0, zIndex: 70, display: 'grid', placeItems: 'center', padding: 16, background: 'rgba(0,0,0,.45)' }}
-          onClick={() => setActaAbierta(null)}
-        >
-          <section
-            className="card"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="acta-z-modal-title"
-            style={{ width: 'min(520px, 100%)', maxHeight: '90vh', overflowY: 'auto', padding: 20 }}
-            onClick={(event) => event.stopPropagation()}
-          >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
-              <h2 id="acta-z-modal-title" style={{ margin: 0 }}>Acta Z · turno {actaAbierta}</h2>
-              <button className="btn btn-ghost" onClick={() => setActaAbierta(null)}>Cerrar</button>
-            </div>
-            <CajaActa aperturaId={actaAbierta} />
-          </section>
-        </div>
-      )}
       {seleccion && maestros && (
         <CobroModal
           ticket={seleccion}
-          cajas={maestros.cajas.filter((c) => c.aperturada === 'S' && !c.cierrePendiente)}
+          cajas={maestros.cajas.filter((c) => c.turnoId !== null && !c.cierrePendiente)}
           metodos={maestros.metodosPago}
           onClose={() => {
             setSeleccion(null);
             setMensaje(null);
           }}
           onCobrar={async (payload) => {
+            const hayCajaAbierta = maestros.cajas.some(
+              (caja) => caja.turnoId !== null && !caja.cierrePendiente,
+            );
+            if (!hayCajaAbierta) {
+              setSeleccion(null);
+              setFeedback({
+                kind: 'error',
+                title: 'No se puede registrar el pago',
+                description: 'No hay ninguna caja abierta. Abre un turno de Caja antes de cobrar.',
+              });
+              return;
+            }
+
+            const participantesIndividuales = (seleccion.participantes ?? [])
+              .filter((participante) => participante.consumoEstimado > 0);
+            const cobroSeparado = seleccion.modoPagoMesa === 'POR_CONSUMO' &&
+              participantesIndividuales.length > 0;
+
+            if (cobroSeparado) {
+              const comprobantes: Array<{ idVenta: number; serie: string; numero: string }> = [];
+              for (const participante of participantesIndividuales) {
+                const pagos = payload.pagos
+                  .filter((pago) => pago.clienteId === participante.clienteId)
+                  .map((pago) => ({
+                    metodoPagoId: pago.metodoPagoId,
+                    monto: pago.monto,
+                    montoRecibido: pago.montoRecibido,
+                    referencia: pago.referencia,
+                    banco: pago.banco,
+                  }));
+                try {
+                  const resultado = await registrarCobroParticipante({
+                    pedidoId: seleccion.id,
+                    clienteId: participante.clienteId,
+                    cajaId: payload.cajaId,
+                    tipoDocumento: '03',
+                    participanteNombre: participante.nombre,
+                    pagos,
+                  });
+                  comprobantes.push(resultado);
+                } catch (error) {
+                  const detalleError = error instanceof Error ? mensajeCaja(error.message) : 'Error desconocido';
+                  setSeleccion(null);
+                  setFeedback({
+                    kind: comprobantes.length > 0 ? 'warning' : 'error',
+                    title: comprobantes.length > 0 ? 'Cobro parcial' : 'No se pudo registrar el cobro',
+                    description: comprobantes.length > 0
+                      ? `Se emitieron ${comprobantes.length} boleta(s). Las demás cuentas siguen pendientes; actualiza Caja antes de continuar. ${detalleError}`
+                      : `${participante.nombre}: ${detalleError}`,
+                  });
+                  await cargar();
+                  return;
+                }
+              }
+
+              const ultimoComprobante = comprobantes[comprobantes.length - 1];
+              if (!ultimoComprobante) {
+                throw new Error('No hay cuentas individuales pendientes de cobro');
+              }
+              const comprobantesEmitidos = comprobantes
+                .map((comprobante) => `${comprobante.serie}-${comprobante.numero}`)
+                .join(', ');
+              setMensaje(`Boletas emitidas: ${comprobantesEmitidos}`);
+              toast({
+                title: 'Cobros registrados',
+                description: `Se emitieron ${comprobantes.length} boletas independientes.`,
+                variant: 'success',
+              });
+              setSeleccion(null);
+              setComprobanteAbierto({ idVenta: ultimoComprobante.idVenta, tipoDocumento: '03' });
+              await cargar();
+              return;
+            }
+
             const res = await registrarCobro(payload);
             setMensaje(`Comprobante ${res.serie}-${res.numero} emitido`);
             toast({ title: 'Pago registrado', description: `Comprobante ${res.serie}-${res.numero} emitido por S/ ${payload.pagos.reduce((s, p) => s + p.monto, 0).toFixed(2)}`, variant: 'success' });
             setSeleccion(null);
             setComprobanteAbierto({ idVenta: res.idVenta, tipoDocumento: payload.tipoDocumento });
-            setTicketAbierto(true);
             await cargar();
           }}
         />
       )}
       {comprobanteAbierto && (
-        <section className="y-panel y-panel-card caja-validaciones" aria-label="Comprobante">
-          <div className="caja-section-heading">
-            <div>
-              <span className="y-flow-hero__eyebrow">Supervisión</span>
-              <h2 style={{ margin: '2px 0 0', fontFamily: 'var(--font-d)', fontSize: 22 }}>Comprobante · venta {comprobanteAbierto.idVenta}</h2>
-            </div>
-            <button className="y-btn line y-btn sm" onClick={() => setComprobanteAbierto(null)}>Cerrar</button>
-          </div>
-          {comprobanteAbierto.tipoDocumento === '01' && (
-            <ComprobanteFactura ventaId={comprobanteAbierto.idVenta} onClose={() => setComprobanteAbierto(null)} />
-          )}
-          {comprobanteAbierto.tipoDocumento === '03' && (
-            <ComprobanteTicket ventaId={comprobanteAbierto.idVenta} onClose={() => setComprobanteAbierto(null)} />
-          )}
-          <button
-            className="y-btn line y-btn sm"
-            style={{ marginTop: 10 }}
-            onClick={() => setTicketAbierto(true)}
-          >
-            Imprimir ticket térmico (80mm)
-          </button>
-        </section>
-      )}
-      {ticketAbierto && (
-        <section className="y-panel y-panel-card caja-validaciones" aria-label="Ticket térmico">
-          <div className="caja-section-heading">
-            <div>
-              <span className="y-flow-hero__eyebrow">Comprobante</span>
-              <h2 style={{ margin: '2px 0 0', fontFamily: 'var(--font-d)', fontSize: 22 }}>
-                Ticket térmico · venta {comprobanteAbierto?.idVenta}
-              </h2>
-            </div>
-            <button className="y-btn line y-btn sm" onClick={() => setTicketAbierto(false)}>
-              Cerrar
-            </button>
-          </div>
-          {comprobanteAbierto && (
-            <ComprobanteTicket ventaId={comprobanteAbierto.idVenta} onClose={() => setTicketAbierto(false)} />
-          )}
-        </section>
+        comprobanteAbierto.tipoDocumento === '01' ? (
+          <ComprobanteFactura ventaId={comprobanteAbierto.idVenta} onClose={() => setComprobanteAbierto(null)} />
+        ) : (
+          <ComprobanteTicket ventaId={comprobanteAbierto.idVenta} onClose={() => setComprobanteAbierto(null)} />
+        )
       )}
       {mensaje && !seleccion && (
         <p className="caja-feedback" role="status">{mensaje}</p>
@@ -851,7 +599,7 @@ function CobroModal({
   });
   const [cajaId, setCaja] = useState<number>(cajas[0]?.id ?? 0);
   const [tipoDocumento, setTipoDocumento] = useState('03');
-  const [clienteTexto, setClienteTexto] = useState('');
+  const [rucEmpresa, setRucEmpresa] = useState('');
   const [factilizaLoading, setFactilizaLoading] = useState(false);
   const [factilizaError, setFactilizaError] = useState<string | null>(null);
   const [datosRuc, setDatosRuc] = useState<{ razonSocial: string; direccion: string | null; ruc: string } | null>(null);
@@ -868,21 +616,53 @@ function CobroModal({
   const cajaCerrada = (cajas.find((c) => c.id === cajaId)?.aperturada ?? 'N') === 'N';
   const participantes = (ticket.participantes ?? []).filter((p) => p.consumoEstimado > 0);
   const pagoPorConsumo = ticket.modoPagoMesa === 'POR_CONSUMO';
+  const clienteIdsCuenta = new Set(participantes.map((participante) => participante.clienteId));
+  const soloBoletasIndividuales = pagoPorConsumo &&
+    participantes.length > 0;
+  const detallesSinCombo = ticket.detalles.filter((detalle) =>
+    !detalle.pedidoComboId &&
+    (!pagoPorConsumo || (detalle.clienteId != null && clienteIdsCuenta.has(detalle.clienteId))),
+  );
+  const combos = (ticket.combos ?? []).filter((combo) =>
+    !pagoPorConsumo || (combo.clienteId != null && clienteIdsCuenta.has(combo.clienteId)),
+  );
+  const cantidadItems = detallesSinCombo.length + combos.length;
   const cents = (value: string | number) => Math.round(Number(value) * 100);
-  const totalPagos = pagos.reduce((sum, pago) => sum + (Number.isFinite(Number(pago.monto)) ? cents(pago.monto) : 0), 0);
+  const pagosCalculados: (Draft & { montoAplicado: number })[] = [];
+  for (const pago of pagos) {
+    const metodo = metodos.find((item) => item.id === pago.metodoPagoId);
+    let montoAplicado = Number(pago.monto);
+    if (metodo?.afectaEfectivo) {
+      const limite = pagoPorConsumo
+        ? participantes.find((participante) => participante.clienteId === pago.clienteId)?.consumoEstimado ?? 0
+        : ticket.total;
+      const asignado = pagosCalculados.reduce((sum, anterior) => {
+        if (pagoPorConsumo && anterior.clienteId !== pago.clienteId) return sum;
+        return sum + (Number.isFinite(anterior.montoAplicado) ? cents(anterior.montoAplicado) : 0);
+      }, 0);
+      const recibido = Number(pago.recibido);
+      const recibidoCentimos = Number.isFinite(recibido) ? Math.max(0, cents(recibido)) : 0;
+      montoAplicado = Math.max(0, Math.min(recibidoCentimos, cents(limite) - asignado)) / 100;
+    }
+    pagosCalculados.push({ ...pago, montoAplicado });
+  }
+  const totalPagos = pagosCalculados.reduce(
+    (sum, pago) => sum + (Number.isFinite(pago.montoAplicado) ? cents(pago.montoAplicado) : 0),
+    0,
+  );
   const pagosCubrenTotal = totalPagos === cents(ticket.total);
   const faltanAportes = pagoPorConsumo && (
     participantes.length === 0 ||
-    participantes.some((participante) => pagos
+    participantes.some((participante) => pagosCalculados
       .filter((pago) => pago.clienteId === participante.clienteId)
-      .reduce((sum, pago) => sum + (Number.isFinite(Number(pago.monto)) ? cents(pago.monto) : 0), 0)
+      .reduce((sum, pago) => sum + (Number.isFinite(pago.montoAplicado) ? cents(pago.montoAplicado) : 0), 0)
       !== cents(participante.consumoEstimado))
   );
-  const lineaInvalida = pagos.some((pago) => {
+  const lineaInvalida = pagosCalculados.some((pago) => {
     const metodo = metodos.find((item) => item.id === pago.metodoPagoId);
-    const monto = Number(pago.monto);
+    const monto = pago.montoAplicado;
     if (!metodo || !Number.isFinite(monto) || monto <= 0) return true;
-    if (metodo.afectaEfectivo && (!Number.isFinite(Number(pago.recibido)) || cents(pago.recibido) < cents(pago.monto))) return true;
+    if (metodo.afectaEfectivo && (!Number.isFinite(Number(pago.recibido)) || cents(pago.recibido) < cents(monto))) return true;
     if (metodo.requiereReferencia && !pago.referencia.trim()) return true;
     return metodo.nombre.toUpperCase().includes('TRANSF') && !pago.banco.trim();
   });
@@ -905,8 +685,21 @@ function CobroModal({
         body: JSON.stringify({ ruc }),
       });
       if (!res.ok) {
-        const body = await res.json().catch(() => ({}));
-        setFactilizaError(body.error || 'Error al consultar RUC');
+        const body = await res.json().catch(() => ({})) as { error?: string };
+        const mensajes: Record<string, string> = {
+          CREDENCIALES_INVALIDAS: 'Tu sesión de caja venció o ya no es válida. Cierra sesión e inicia nuevamente.',
+          SESION_REVOCADA: 'Tu sesión de caja fue revocada. Inicia sesión nuevamente.',
+          FORBIDDEN: 'Tu usuario no tiene permiso para consultar RUC. Solicita el permiso EMP_VER al administrador.',
+          FACTILIZA_NOT_CONFIGURED: 'La consulta de RUC no está configurada en el servidor.',
+          FACTILIZA_CREDENTIALS_INVALID: 'Factiliza rechazó las credenciales configuradas en el servidor.',
+          FACTILIZA_RATE_LIMITED: 'Se alcanzó el límite de consultas de Factiliza. Intenta nuevamente más tarde.',
+          FACTILIZA_TIMEOUT: 'La consulta a Factiliza tardó demasiado. Intenta nuevamente.',
+          FACTILIZA_UNAVAILABLE: 'Factiliza no está disponible en este momento. Intenta nuevamente más tarde.',
+          FACTILIZA_INVALID_RESPONSE: 'Factiliza respondió con datos inesperados. Intenta nuevamente más tarde.',
+          DOCUMENT_NOT_FOUND: 'No se encontraron datos para el RUC ingresado.',
+          RUC_INVALIDO: 'Ingresa un RUC válido de 11 dígitos.',
+        };
+        setFactilizaError(mensajes[body.error ?? ''] ?? 'No se pudo consultar el RUC. Intenta nuevamente.');
         return;
       }
       const data = await res.json();
@@ -926,11 +719,14 @@ function CobroModal({
     setBusy(true);
     setError(null);
     try {
-      if (clienteTexto && !/^\d+$/.test(clienteTexto)) {
-        throw new Error('ID_CLIENTE_INVALIDO');
-      }
-      if (tipoDocumento === '01' && !clienteTexto && !datosRuc) {
+      if (tipoDocumento === '01' && (!datosRuc || datosRuc.ruc !== rucEmpresa)) {
         throw new Error('FACTURA_CLIENTE_REQUERIDO');
+      }
+      if (soloBoletasIndividuales && tipoDocumento !== '03') {
+        throw new Error('Las cuentas individuales de mozo solo admiten boletas');
+      }
+      if (tipoDocumento === '01' && (datosRuc?.direccion?.length ?? 0) > 150) {
+        throw new Error('DIRECCION_EMPRESA_INVALIDA');
       }
       if (!pagosCubrenTotal) throw new Error('PAGOS_NO_CUBREN_TOTAL');
       if (lineaInvalida) throw new Error('PAGO_INCOMPLETO');
@@ -939,17 +735,17 @@ function CobroModal({
         pedidoId: ticket.id,
         cajaId,
         tipoDocumento,
-        clienteId: clienteTexto ? Number(clienteTexto) : null,
+        clienteId: null,
         empresa: tipoDocumento === '01' && datosRuc ? {
           razonSocial: datosRuc.razonSocial,
           direccion: datosRuc.direccion ?? '',
           ruc: datosRuc.ruc,
         } : undefined,
-        pagos: pagos.map((pago) => {
+        pagos: pagosCalculados.map((pago) => {
           const metodo = metodos.find((item) => item.id === pago.metodoPagoId);
           return {
             metodoPagoId: pago.metodoPagoId,
-            monto: Number(pago.monto),
+            monto: pago.montoAplicado,
             montoRecibido: metodo?.afectaEfectivo ? Number(pago.recibido) : null,
             referencia: pago.referencia.trim(),
             banco: pago.banco.trim(),
@@ -960,10 +756,10 @@ function CobroModal({
           ? {
               aportes: participantes.map((participante) => ({
                 clienteId: participante.clienteId,
-                monto: Number((pagos
+                monto: Number((pagosCalculados
                   .filter((pago) => pago.clienteId === participante.clienteId)
-                  .reduce((sum, pago) => sum + Number(pago.monto || 0), 0)).toFixed(2)),
-                referencia: pagos.find((pago) => pago.clienteId === participante.clienteId)?.referencia ?? '',
+                  .reduce((sum, pago) => sum + pago.montoAplicado, 0)).toFixed(2)),
+                referencia: pagosCalculados.find((pago) => pago.clienteId === participante.clienteId)?.referencia ?? '',
               })),
             }
           : {}),
@@ -973,7 +769,7 @@ function CobroModal({
     } finally {
       setBusy(false);
     }
-  }, [onCobrar, ticket, cajaId, tipoDocumento, clienteTexto, datosRuc, pagos, metodos, pagosCubrenTotal, lineaInvalida, pagoPorConsumo, participantes, faltanAportes]);
+  }, [onCobrar, ticket, cajaId, tipoDocumento, rucEmpresa, datosRuc, pagosCalculados, metodos, pagosCubrenTotal, lineaInvalida, pagoPorConsumo, soloBoletasIndividuales, participantes, faltanAportes]);
 
   useEffect(() => {
     const cerrarConEscape = (event: KeyboardEvent) => {
@@ -985,137 +781,147 @@ function CobroModal({
 
   return (
     <div
-      className="ys-veil"
-      style={{ position: 'fixed', inset: 0, zIndex: 70, display: 'grid', placeItems: 'center', background: 'rgba(0,0,0,.35)' }}
+      className="ys-veil caja-cobro-veil"
       onClick={onClose}
     >
       <div
-        className="card"
-        style={{ width: 'min(520px, 94vw)', padding: 22, maxHeight: '88vh', overflow: 'auto' }}
+        className="card caja-cobro-modal"
         onClick={(e) => e.stopPropagation()}
         role="dialog"
         aria-modal="true"
         aria-labelledby="cobro-modal-title"
       >
-        <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
-          <div style={{ flex: 1 }}>
-            <h3 id="cobro-modal-title" style={{ margin: 0 }}>Cobrar {ticket.numero}</h3>
-            <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: 12 }}>
-              {ticket.mesaId ? `Mesa ${ticket.mesaId}` : 'Delivery'} · {fmtPEN(ticket.total)}
-            </p>
-          </div>
-          <button className="btn btn-ghost" onClick={onClose}>Cerrar</button>
-        </div>
-
-        <div style={{ marginTop: 16, display: 'grid', gap: 10 }}>
-          <section style={{ display: 'grid', gap: 8, padding: 12, border: '1px solid var(--border)', borderRadius: 10 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12 }}>
-              <strong>Detalle del pedido</strong>
-              <span style={{ color: 'var(--text-muted)', fontSize: 12 }}>
-                {ticket.detalles.length} {ticket.detalles.length === 1 ? 'ítem' : 'ítems'}
-              </span>
+        <header className="caja-cobro-header">
+          <div className="caja-cobro-heading">
+            <span className="caja-cobro-eyebrow">Registro de cobro</span>
+            <h2 id="cobro-modal-title">Cobrar {ticket.numero}</h2>
+            <div className="caja-cobro-meta">
+              <span>{ticket.mesaId ? `Mesa ${ticket.mesaId}` : 'Delivery'}</span>
+              <span>{cantidadItems} {cantidadItems === 1 ? 'ítem' : 'ítems'}</span>
+              {soloBoletasIndividuales && <span>{participantes.length} cuentas</span>}
             </div>
-            <div style={{ display: 'grid', gap: 6, maxHeight: 180, overflowY: 'auto' }}>
-              {ticket.detalles.map((detalle) => (
-                <div key={detalle.id} style={{ display: 'flex', justifyContent: 'space-between', gap: 12, fontSize: 13 }}>
-                  <span>{detalle.cantidad} × {detalle.producto}</span>
-                  <span style={{ color: 'var(--text-muted)' }}>
+          </div>
+          <div className="caja-cobro-header-total">
+            <span>Total a cobrar</span>
+            <strong>{fmtPEN(ticket.total)}</strong>
+          </div>
+          <button
+            type="button"
+            className="caja-cobro-close"
+            aria-label="Cerrar cobro"
+            onClick={onClose}
+          >
+            ×
+          </button>
+        </header>
+
+        <div className="caja-cobro-body">
+          <div className="caja-cobro-overview-grid">
+            <section className="caja-cobro-section caja-cobro-order">
+              <div className="caja-cobro-section-heading">
+                <strong>Detalle del pedido</strong>
+              </div>
+              <div className="caja-cobro-item-list">
+              {detallesSinCombo.map((detalle) => (
+                <div key={detalle.id} className="caja-cobro-item-row">
+                  <span className="caja-cobro-item-name">{detalle.cantidad} × {detalle.producto}</span>
+                  <span className={`caja-cobro-item-state ${detalle.estadoPreparacion === 'L' ? 'is-ready' : detalle.estadoPreparacion === 'P' ? 'is-pending' : 'is-cancelled'}`}>
                     {detalle.estadoPreparacion === 'P' ? 'Pendiente' :
-                      detalle.estadoPreparacion === 'L' ? 'Listo' :
-                        'Anulado'}
+                      detalle.estadoPreparacion === 'L' ? 'Listo' : 'Anulado'}
                   </span>
                 </div>
               ))}
-              {ticket.detalles.length === 0 && (
-                <span style={{ color: 'var(--text-muted)', fontSize: 13 }}>Este pedido no tiene ítems.</span>
+              {combos.map((combo) => (
+                <LineaComboCobro key={combo.id} combo={combo} />
+              ))}
+              {cantidadItems === 0 && (
+                <span className="caja-cobro-empty">Este pedido no tiene ítems.</span>
+              )}
+              </div>
+              <div className="caja-cobro-order-total">
+                <span>Consumo</span>
+                <strong>{fmtPEN(ticket.total)}</strong>
+              </div>
+            </section>
+
+            <div className="caja-cobro-overview-side">
+              <section className="caja-cobro-section caja-cobro-cashbox">
+                <label htmlFor="caja-cobro-select">Caja de cobro</label>
+                <select id="caja-cobro-select" className="select" value={cajaId} onChange={(e) => setCaja(Number(e.target.value))}>
+                  {cajas.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.nombre}
+                    </option>
+                  ))}
+                </select>
+              </section>
+
+              {pagoPorConsumo && (
+                <section className="caja-cobro-section caja-cobro-participants">
+                  <div className="caja-cobro-section-heading">
+                    <strong>Cuentas independientes</strong>
+                    <span>Boletas separadas</span>
+                  </div>
+                  <div className="caja-cobro-participant-list">
+                    {participantes.map((participante) => {
+                      const asignado = pagosCalculados
+                        .filter((pago) => pago.clienteId === participante.clienteId)
+                        .reduce((sum, pago) => sum + (Number.isFinite(pago.montoAplicado) ? cents(pago.montoAplicado) : 0), 0);
+                      return <div key={participante.clienteId} className="caja-cobro-participant">
+                        <strong>{participante.nombre}{participante.esOrganizador ? ' · Organizador' : ''}</strong>
+                        <span>Consumo {fmtPEN(participante.consumoEstimado)}</span>
+                        <small>Asignado {fmtPEN(asignado / 100)}</small>
+                      </div>;
+                    })}
+                  </div>
+                </section>
               )}
             </div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', borderTop: '1px solid var(--border)', paddingTop: 8 }}>
-              <span>Total a cobrar</span>
-              <strong>{fmtPEN(ticket.total)}</strong>
+          </div>
+
+          <section className="caja-cobro-section caja-cobro-payments">
+            <div className="caja-cobro-section-heading">
+              <div>
+                <strong>Medios de pago</strong>
+                <span>Distribuye el importe entre uno o varios medios.</span>
+              </div>
             </div>
-          </section>
-
-          <label style={{ color: 'var(--text-muted)', fontSize: 12 }}>Caja</label>
-          <select className="select" value={cajaId} onChange={(e) => setCaja(Number(e.target.value))}>
-            {cajas.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.nombre}
-              </option>
-            ))}
-          </select>
-
-          {pagoPorConsumo && (
-            <section style={{ display: 'grid', gap: 8, padding: 12, border: '1px solid var(--border)', borderRadius: 10 }}>
-              <strong>Pagos por consumo de cada integrante</strong>
-              <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: 12 }}>
-                Asigna cada medio a quien paga. Los pagos de cada persona deben cubrir exactamente su consumo.
-              </p>
-              {participantes.map((participante) => {
-                const asignado = pagos.filter((pago) => pago.clienteId === participante.clienteId)
-                  .reduce((sum, pago) => sum + (Number.isFinite(Number(pago.monto)) ? cents(pago.monto) : 0), 0);
-                return <div key={participante.clienteId} style={{ display: 'flex', justifyContent: 'space-between', gap: 10, fontSize: 13 }}>
-                  <span>{participante.nombre}{participante.esOrganizador ? ' · Organizador' : ''}</span>
-                  <span>Consumo {fmtPEN(participante.consumoEstimado)} · Asignado {fmtPEN(asignado / 100)}</span>
-                </div>;
-              })}
-            </section>
-          )}
-
-          <section style={{ display: 'grid', gap: 10 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
-              <strong>Medios de pago</strong>
-              <button
-                type="button"
-                className="btn btn-ghost"
-                disabled={pagos.length >= 20}
-                onClick={() => {
-                  const restante = Math.max(0, (cents(ticket.total) - totalPagos) / 100);
-                  const siguiente = participantes.find((participante) => {
-                    const asignado = pagos
-                      .filter((pago) => pago.clienteId === participante.clienteId)
-                      .reduce((sum, pago) => sum + (Number.isFinite(Number(pago.monto)) ? cents(pago.monto) : 0), 0);
-                    return asignado < cents(participante.consumoEstimado);
-                  });
-                  const asignado = siguiente
-                    ? pagos.filter((pago) => pago.clienteId === siguiente.clienteId)
-                      .reduce((sum, pago) => sum + (Number.isFinite(Number(pago.monto)) ? cents(pago.monto) : 0), 0)
-                    : 0;
-                  const montoSiguiente = pagoPorConsumo && siguiente
-                    ? Math.min(restante, Math.max(0, cents(siguiente.consumoEstimado) - asignado) / 100)
-                    : restante;
-                  setPagos((actuales) => [
-                    ...actuales,
-                    crearLinea(pagoPorConsumo ? siguiente?.clienteId ?? null : null, montoSiguiente),
-                  ]);
-                }}
-              >
-                Agregar medio
-              </button>
-            </div>
-            {pagos.map((pago) => {
+            {pagosCalculados.map((pago) => {
               const metodo = metodos.find((item) => item.id === pago.metodoPagoId);
               const efectivo = metodo?.afectaEfectivo ?? false;
               const transferencia = metodo?.nombre.toUpperCase().includes('TRANSF') ?? false;
-              return <article key={pago.key} style={{ display: 'grid', gap: 8, padding: 12, border: '1px solid var(--border)', borderRadius: 10 }}>
-                <div style={{ display: 'grid', gridTemplateColumns: 'minmax(150px, 1fr) minmax(100px, .7fr) auto', gap: 8 }}>
+              return               <article key={pago.key} className="caja-cobro-payment-line">
+                <div className={`caja-cobro-method-row ${efectivo ? 'is-cash' : ''}`}>
                   <select
                     className="select"
                     value={pago.metodoPagoId}
-                    onChange={(event) => actualizarPago(pago.key, { metodoPagoId: Number(event.target.value) })}
+                    onChange={(event) => {
+                      const metodoNuevoId = Number(event.target.value);
+                      const metodoNuevo = metodos.find((item) => item.id === metodoNuevoId);
+                      const cambio: Partial<Draft> = { metodoPagoId: metodoNuevoId };
+                      if (efectivo && !metodoNuevo?.afectaEfectivo) {
+                        cambio.monto = pago.montoAplicado.toFixed(2);
+                      } else if (!efectivo && metodoNuevo?.afectaEfectivo) {
+                        const montoActual = Number(pago.monto);
+                        cambio.recibido = Number.isFinite(montoActual) ? Math.max(0, montoActual).toFixed(2) : '';
+                      }
+                      actualizarPago(pago.key, cambio);
+                    }}
                   >
                     {metodos.map((m) => <option key={m.id} value={m.id}>{m.nombre}</option>)}
                   </select>
-                  <input
-                    className="input"
-                    aria-label="Importe de este medio de pago"
-                    inputMode="decimal"
-                    value={pago.monto}
-                    onChange={(event) => actualizarPago(pago.key, { monto: event.target.value })}
-                  />
+                  {!efectivo && (
+                    <input
+                      className="input"
+                      aria-label="Importe de este medio de pago"
+                      inputMode="decimal"
+                      value={pago.monto}
+                      onChange={(event) => actualizarPago(pago.key, { monto: event.target.value })}
+                    />
+                  )}
                   <button
                     type="button"
-                    className="btn btn-ghost"
+                    className="btn btn-ghost caja-cobro-remove-payment"
                     aria-label="Eliminar medio de pago"
                     disabled={pagos.length === 1}
                     onClick={() => setPagos((actuales) => actuales.filter((item) => item.key !== pago.key))}
@@ -1135,18 +941,24 @@ function CobroModal({
                   </select>
                 )}
                 {efectivo && (
-                  <label style={{ display: 'grid', gap: 4, color: 'var(--text-muted)', fontSize: 12 }}>
-                    Efectivo recibido
-                    <input
-                      className="input"
-                      inputMode="decimal"
-                      value={pago.recibido}
-                      onChange={(event) => actualizarPago(pago.key, { recibido: event.target.value })}
-                    />
-                  </label>
+                  <>
+                    <span className="caja-cobro-applied">
+                      Aplicado a la cuenta <b>{fmtPEN(pago.montoAplicado)}</b>
+                    </span>
+                    <label className="caja-cobro-field">
+                      Efectivo recibido
+                      <input
+                        className="input"
+                        aria-label="Efectivo recibido"
+                        inputMode="decimal"
+                        value={pago.recibido}
+                        onChange={(event) => actualizarPago(pago.key, { recibido: event.target.value })}
+                      />
+                    </label>
+                  </>
                 )}
                 {!efectivo && (
-                  <label style={{ display: 'grid', gap: 4, color: 'var(--text-muted)', fontSize: 12 }}>
+                  <label className="caja-cobro-field">
                     Número de operación{metodo?.requiereReferencia ? '' : ' (opcional)'}
                     <input
                       className="input"
@@ -1157,7 +969,7 @@ function CobroModal({
                   </label>
                 )}
                 {transferencia && (
-                  <label style={{ display: 'grid', gap: 4, color: 'var(--text-muted)', fontSize: 12 }}>
+                  <label className="caja-cobro-field">
                     Banco
                     <input
                       className="input"
@@ -1169,78 +981,118 @@ function CobroModal({
                 )}
               </article>;
             })}
-            <div className="caja-vuelto">
-              <span>Cuenta <b>{fmtPEN(ticket.total)}</b></span>
-              <span>Distribuido <b>{fmtPEN(totalPagos / 100)}</b></span>
-              <span>Pendiente <b>{fmtPEN((cents(ticket.total) - totalPagos) / 100)}</b></span>
+          </section>
+
+          <section className="caja-cobro-section caja-cobro-document">
+            <div className="caja-cobro-section-heading">
+              <div>
+                <strong>Comprobante</strong>
+                <span>{soloBoletasIndividuales ? 'Cada cuenta genera su propia boleta.' : 'Elige el documento que solicita el cliente.'}</span>
+              </div>
+              {!soloBoletasIndividuales && (
+                <select className="select" value={tipoDocumento} onChange={(e) => setTipoDocumento(e.target.value)}>
+                  <option value="03">Boleta</option>
+                  <option value="01">Factura</option>
+                </select>
+              )}
             </div>
           </section>
 
-          <label style={{ color: 'var(--text-muted)', fontSize: 12 }}>Comprobante</label>
-          <select className="select" value={tipoDocumento} onChange={(e) => setTipoDocumento(e.target.value)}>
-            <option value="03">Boleta</option>
-            <option value="01">Factura (cliente empresa)</option>
-          </select>
-
           {tipoDocumento === '01' && (
-            <>
-              <label style={{ color: 'var(--text-muted)', fontSize: 12 }}>ID cliente (empresa)</label>
-              <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+            <section className="caja-cobro-section caja-cobro-ruc">
+              <label htmlFor="caja-cobro-ruc">RUC de la empresa</label>
+              <div className="caja-cobro-ruc-search">
                 <input
+                  id="caja-cobro-ruc"
                   className="input"
                   placeholder="RUC (11 dígitos)"
-                  value={clienteTexto}
+                  inputMode="numeric"
+                  maxLength={11}
+                  value={rucEmpresa}
                   onChange={(e) => {
-                    setClienteTexto(e.target.value);
+                    setRucEmpresa(e.target.value.replace(/\D/g, '').slice(0, 11));
                     setDatosRuc(null);
                     setFactilizaError(null);
                   }}
                 />
                 <button
+                  type="button"
                   className="btn btn-ghost"
-                  disabled={factilizaLoading || !/^\d{11}$/.test(clienteTexto)}
-                  onClick={() => void consultarRucFactiliza(clienteTexto)}
+                  disabled={factilizaLoading || !/^\d{11}$/.test(rucEmpresa)}
+                  onClick={() => void consultarRucFactiliza(rucEmpresa)}
                 >
                   {factilizaLoading ? 'Buscando…' : 'Buscar'}
                 </button>
               </div>
               {factilizaError && (
-                <p style={{ color: '#fca5a5', fontSize: 12, marginTop: 4 }}>{factilizaError}</p>
+                <p className="caja-cobro-inline-error" role="alert">{factilizaError}</p>
               )}
               {datosRuc && (
-                <div style={{ marginTop: 8, padding: 8, background: '#ecfdf5', borderRadius: 6, border: '1px solid #bbf7d0' }}>
-                  <p style={{ margin: 0, fontSize: 12, fontWeight: 600 }}>{datosRuc.razonSocial}</p>
-                  {datosRuc.direccion && (
-                    <p style={{ margin: 2, fontSize: 11, color: 'var(--text-muted)' }}>{datosRuc.direccion}</p>
+                <div className="caja-cobro-company">
+                  <p>{datosRuc.razonSocial}</p>
+                  <label className="caja-cobro-field">
+                    Dirección fiscal (opcional)
+                    <input
+                      className="input"
+                      maxLength={150}
+                      value={datosRuc.direccion ?? ''}
+                      onChange={(event) => setDatosRuc((actual) => actual
+                        ? { ...actual, direccion: event.target.value }
+                        : actual)}
+                    />
+                  </label>
+                  {(datosRuc.direccion?.length ?? 0) > 150 && (
+                    <p className="caja-cobro-inline-error" role="alert">
+                      La dirección supera los 150 caracteres permitidos. Ajústala para continuar.
+                    </p>
                   )}
                 </div>
               )}
-            </>
+            </section>
           )}
-
         </div>
 
-        {error && (
-          <p style={{ marginTop: 10, color: '#fca5a5' }}>{error}</p>
-        )}
-        {cajaCerrada && !error && (
-          <p style={{ marginTop: 10, color: '#fcd34d' }}>
-            La caja seleccionada está cerrada: apertura el turno primero.
-          </p>
-        )}
-
-        <button
-          className="btn btn-gold"
-          style={{ marginTop: 14 }}
-          disabled={busy || cajaCerrada || lineaInvalida || !pagosCubrenTotal || faltanAportes || pagos.length === 0}
-          onClick={() => void enviar()}
-        >
-          {busy ? 'Procesando cobro…' : 'Confirmar cobro'}
-        </button>
-        <p style={{ marginTop: 8, color: 'var(--text-muted)', fontSize: 12 }}>
-          Se emitirá una venta y un comprobante. Los medios se registran individualmente y solo el efectivo aumenta el arqueo físico.
-        </p>
+        <footer className="caja-cobro-footer">
+          {error && <p className="caja-cobro-error" role="alert">{error}</p>}
+          {cajaCerrada && !error && (
+            <p className="caja-cobro-warning" role="status">
+              La caja seleccionada está cerrada: apertura el turno primero.
+            </p>
+          )}
+          <div className="caja-cobro-footer-actions">
+            <p>
+              {soloBoletasIndividuales
+                ? 'Se emitirá una boleta independiente por cada cuenta.'
+                : 'Se emitirá una venta y un comprobante.'} Los medios se registran individualmente y solo el efectivo aumenta el arqueo físico.
+            </p>
+            <div>
+              <button type="button" className="btn btn-ghost" onClick={onClose}>Cancelar</button>
+              <button
+                type="button"
+                className="btn btn-gold"
+                disabled={busy || cajaCerrada || lineaInvalida || !pagosCubrenTotal || faltanAportes || pagos.length === 0}
+                onClick={() => void enviar()}
+              >
+                {busy ? 'Procesando cobro…' : 'Confirmar cobro'}
+              </button>
+            </div>
+          </div>
+        </footer>
       </div>
+    </div>
+  );
+}
+
+function LineaComboCobro({ combo }: { combo: TicketCombo }) {
+  return (
+    <div className="caja-cobro-item-row caja-cobro-combo">
+      <div className="caja-cobro-item-name">
+        <strong>{combo.cantidad} × {combo.nombre}</strong>
+        <div>
+          Precio promocional: {fmtPEN(combo.precioUnitario)} c/u
+        </div>
+      </div>
+      <strong>{fmtPEN(combo.subTotal)}</strong>
     </div>
   );
 }
@@ -1308,7 +1160,7 @@ function CajaMovimientoForm({
         <select className="select" value={metodoPagoId} onChange={(event) => setMetodoPagoId(Number(event.target.value))} aria-label="Medio del movimiento">
           {metodos.map((item) => <option key={item.id} value={item.id}>{item.nombre}</option>)}
         </select>
-        <input className="input" type="number" min="0.01" step="0.01" placeholder="Monto" value={monto} onChange={(event) => setMonto(event.target.value)} />
+        <NumericInput className="input" min="0.01" step="0.01" placeholder="Monto" value={monto} onChange={(event) => setMonto(event.target.value)} />
         <input className="input" maxLength={200} placeholder="Descripción" value={descripcion} onChange={(event) => setDescripcion(event.target.value)} />
         {metodo?.requiereReferencia && (
           <input className="input" maxLength={30} placeholder="Operación / referencia" value={referencia} onChange={(event) => setReferencia(event.target.value)} />

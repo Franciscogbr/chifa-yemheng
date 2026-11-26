@@ -4,16 +4,10 @@ import { CalendarDays, MapPin, QrCode, Truck, UtensilsCrossed } from 'lucide-rea
 import { PageHero } from '../../../components/PageHero';
 import { QrScannerModal } from '../../../components/QrScannerModal';
 import { useCart } from '../../../contexts/CartContext';
-import { guardarModoCliente, limpiarModoCliente, useModoCliente } from '../auth/cliente-mode';
-
-const MESA_QR_VALIDADO_KEY = 'chifa.cliente.mesa.qr-validado';
-
-function marcarQrValidado(): void {
-  sessionStorage.setItem(MESA_QR_VALIDADO_KEY, '1');
-}
+import { guardarModoCliente, useModoCliente } from '../auth/cliente-mode';
 
 function limpiarQrValidado(): void {
-  sessionStorage.removeItem(MESA_QR_VALIDADO_KEY);
+  sessionStorage.removeItem('chifa.cliente.mesa.qr-validado');
 }
 
 export function ClienteHubPage() {
@@ -27,13 +21,6 @@ export function ClienteHubPage() {
     clear();
     limpiarQrValidado();
     guardarModoCliente('casa');
-  }
-
-  function volverASeleccion() {
-    limpiarModoCliente();
-    setMesaId('');
-    limpiarQrValidado();
-    clear();
   }
 
   /**
@@ -58,7 +45,7 @@ export function ClienteHubPage() {
 
   return (
     <div className="y-shell">
-      <main className="y-cliente-page">
+      <main className={`y-cliente-page${!modo ? ' y-cliente-page--selector' : ''}`}>
         {modo && (
           <PageHero
             className="y-cliente-flow-hero"
@@ -74,13 +61,13 @@ export function ClienteHubPage() {
                 ? mesaId
                   ? 'Consulta el menú, arma tu pedido y revisa la comanda de esta mesa.'
                   : 'Escanea el QR de tu mesa para continuar.'
-                : 'Pide delivery o gestiona una reserva desde casa.'
+                : 'Pide delivery desde casa o consulta tus reservas.'
             }
           />
         )}
 
         {!modo && (
-          <section aria-labelledby="cliente-secciones-title">
+          <section className="y-cliente-selector" aria-labelledby="cliente-secciones-title">
             <PageHero
               className="y-cliente-flow-hero"
               image="/img/fachada-yemheng.webp"
@@ -89,10 +76,10 @@ export function ClienteHubPage() {
               title="¿Dónde estás hoy?"
               description="Cuéntanos si estás en el local o en casa y te mostramos lo que puedes hacer."
             />
-            <div className="y-tiles y-cliente-tiles">
+            <div className="y-tiles y-cliente-tiles y-cliente-selector__tiles">
               <button
                 type="button"
-                className="y-tile"
+                className="y-tile y-cliente-selector__tile"
                 onClick={elegirLocal}
                 style={{ color: 'inherit', textAlign: 'left', cursor: 'pointer' }}
               >
@@ -104,14 +91,14 @@ export function ClienteHubPage() {
               </button>
               <button
                 type="button"
-                className="y-tile"
+                className="y-tile y-cliente-selector__tile"
                 onClick={elegirCasa}
                 style={{ color: 'inherit', textAlign: 'left', cursor: 'pointer' }}
               >
                 <div className="ic"><MapPin size={20} /></div>
                 <b>No estoy en el local</b>
                 <span>
-                  Pide delivery desde casa o consulta y realiza una reserva.
+                  Pide delivery desde casa o consulta tus reservas.
                 </span>
               </button>
             </div>
@@ -147,38 +134,34 @@ export function ClienteHubPage() {
                 </Link>
               )}
             </div>
-            <button type="button" className="y-btn line" onClick={volverASeleccion}>
-              Cambiar opción
-            </button>
           </section>
         )}
 
         {modo === 'casa' && (
           <section aria-labelledby="cliente-casa-title">
-            <div className="y-cliente-section-heading">
-              <div>
-                <span className="y-cliente-kicker">No estoy en el local</span>
+            <div className="y-cliente-section-heading" style={{ flexWrap: 'wrap', alignItems: 'center' }}>
+              <div style={{ minWidth: 0, flex: '1 1 240px' }}>
+                <span className="y-cliente-kicker">Chifa Yemheng</span>
                 <h2 id="cliente-casa-title" className="font-d">
-                  ¿Qué te gustaría hacer?
+                  ¡Qué gusto tenerte por aquí!
                 </h2>
               </div>
             </div>
-            <p>Haz tu pedido para recibirlo en casa o reserva una mesa para tu próxima visita.</p>
-            <div className="y-tiles y-cliente-tiles">
-              <Link to="/cliente/delivery" className="y-tile">
+            <p>Disfruta el sabor de Yemheng desde casa o ven a compartir con nosotros. ¿Cómo te gustaría disfrutarlo hoy?</p>
+            <div className="y-tiles y-cliente-tiles y-cliente-casa-options" aria-label="Opciones disponibles">
+              <article className="y-tile y-cliente-info-card y-cliente-home-info-card y-cliente-home-info-card--delivery">
                 <div className="ic"><Truck size={20} /></div>
-                <b>Pedir delivery</b>
-                <span>Elige tus platos e indica dónde quieres recibirlos.</span>
-              </Link>
-              <Link to="/cliente/reservas" className="y-tile">
+                <b>Delivery a tu ritmo</b>
+                <span>Explora la carta, elige tus platos favoritos y recibe tu pedido en la dirección que indiques.</span>
+                <small>El estado de tu pedido estará disponible para seguimiento.</small>
+              </article>
+              <article className="y-tile y-cliente-info-card y-cliente-home-info-card y-cliente-home-info-card--reservation">
                 <div className="ic"><CalendarDays size={20} /></div>
-                <b>Hacer una reserva</b>
-                <span>Solicita una mesa y consulta tus reservas.</span>
-              </Link>
+                <b>Tu próxima visita</b>
+                <span>Consulta las reservas asociadas a tu cuenta y revisa el estado de tu visita.</span>
+                <small>Accede a Mis reservas desde el menú.</small>
+              </article>
             </div>
-            <button type="button" className="y-btn line" onClick={volverASeleccion}>
-              Cambiar opción
-            </button>
           </section>
         )}
       </main>
@@ -187,13 +170,10 @@ export function ClienteHubPage() {
       <QrScannerModal
         open={scannerOpen}
         onClose={() => setScannerOpen(false)}
-        onScan={(mesaId) => {
+        onScan={(_mesaId, _ambiente, codigoQr) => {
           clear();
-          setMesaId(mesaId);
-          marcarQrValidado();
-          guardarModoCliente('local');
           setScannerOpen(false);
-          navigate('/cliente/menu');
+          navigate(`/cliente/mesa/${encodeURIComponent(codigoQr)}`);
         }}
       />
     </div>

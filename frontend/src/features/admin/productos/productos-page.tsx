@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react';
+import { NumericInput } from '../../../components/numeric-input';
+import { Loading } from '../../../components/ui';
 import {
   actualizarProducto,
   cambiarEstadoProducto,
@@ -307,11 +309,7 @@ export function ProductosPage() {
       </div>
 
       {cargando ? (
-        <div className="rounded-xl bg-white p-6 shadow-sm">
-          <div className="h-8 animate-pulse rounded bg-[#F5F5F5]" />
-          <div className="mt-3 h-8 animate-pulse rounded bg-[#F5F5F5]" />
-          <div className="mt-3 h-8 animate-pulse rounded bg-[#F5F5F5]" />
-        </div>
+        <Loading text="Cargando productos…" />
       ) : error ? (
         <div className="rounded-xl bg-white p-6 text-center shadow-sm">
           <p>{error}</p>
@@ -599,8 +597,7 @@ export function ProductosPage() {
                   <span className="text-[11px] font-bold tracking-wider uppercase opacity-60">
                     Precio (S/.) <span className="text-[#A61E22]">*</span>
                   </span>
-                  <input
-                    type="number"
+                  <NumericInput
                     min={0}
                     step={0.5}
                     value={form.precio}
@@ -624,8 +621,7 @@ export function ProductosPage() {
                 </label>
                 <label className="flex flex-col gap-1.5">
                   <span className="text-[11px] font-bold tracking-wider uppercase opacity-60">Stock</span>
-                  <input
-                    type="number"
+                  <NumericInput
                     min={0}
                     value={form.stock}
                     onChange={(e) => setForm({ ...form, stock: Number(e.target.value) })}
@@ -634,8 +630,7 @@ export function ProductosPage() {
                 </label>
                 <label className="flex flex-col gap-1.5">
                   <span className="text-[11px] font-bold tracking-wider uppercase opacity-60">Stock mínimo</span>
-                  <input
-                    type="number"
+                  <NumericInput
                     min={0}
                     value={form.stockMin}
                     onChange={(e) => setForm({ ...form, stockMin: Number(e.target.value) })}
@@ -646,8 +641,7 @@ export function ProductosPage() {
                   <span className="text-[11px] font-bold tracking-wider uppercase opacity-60">
                     Tiempo cocción (min)
                   </span>
-                  <input
-                    type="number"
+                  <NumericInput
                     min={0}
                     value={form.tiempo}
                     disabled={!requiereTiempo(form.tipo)}
@@ -683,8 +677,7 @@ export function ProductosPage() {
                 </label>
                 <label className="flex flex-col gap-1.5">
                   <span className="text-[11px] font-bold tracking-wider uppercase opacity-60">Costo (S/.)</span>
-                  <input
-                    type="number"
+                  <NumericInput
                     min={0}
                     step={0.5}
                     value={form.costo}

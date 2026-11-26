@@ -1,5 +1,5 @@
 import type { DeliveryAsignar, DeliveryCreate, DeliveryQuery, ParametrosNegocioUpdate, SugerirCostoQuery, TarifaUpsert } from '../schemas/delivery.js';
-import { asignarRepartidor, crearDelivery, despacharDelivery, entregarDelivery, listarDelivery, sugerirCosto, getParametrosNegocio, upsertParametrosNegocio, listarTarifasDistrito, upsertTarifaDistrito } from '../repositories/delivery-repository.js';
+import { asignarRepartidor, crearDelivery, despacharDelivery, entregarDelivery, listarDelivery, listarRepartidoresDisponibles, revisarSolicitudDelivery, sugerirCosto, getParametrosNegocio, upsertParametrosNegocio, listarTarifasDistrito, upsertTarifaDistrito } from '../repositories/delivery-repository.js';
 import { DeliveryError } from '../models/delivery.js';
 import { pushService } from './push-service.js';
 import { supabase } from '../config/supabase.js';
@@ -32,7 +32,7 @@ export async function crearDeliveryService(input: DeliveryCreate, usuarioId: num
 }
 export async function asignarRepartidorService(id: number, input: DeliveryAsignar, usumod: string, pc?: string) {
   const r = await asignarRepartidor(id, input.repartidorId, usumod, pc, input.costoEnvio);
-  if (!r) throw new DeliveryError('NOT_FOUND');
+  if (!r) throw new DeliveryError('INVALID_STATE');
   try {
     const info = await getDeliveryInfoForPush(id);
     if (info) {
@@ -45,6 +45,20 @@ export async function asignarRepartidorService(id: number, input: DeliveryAsigna
     }
   } catch (e) { console.error('[Push] Error en asignar:', e); }
   return r;
+}
+export async function listarRepartidoresDisponiblesService() {
+  return listarRepartidoresDisponibles();
+}
+export async function revisarSolicitudDeliveryService(
+  id: number,
+  decision: 'ACEPTAR' | 'RECHAZAR',
+  usumod: string,
+  pc?: string,
+) {
+  const estadoSolicitud = decision === 'ACEPTAR' ? 'A' : 'R';
+  const actualizada = await revisarSolicitudDelivery(id, estadoSolicitud, usumod, pc);
+  if (!actualizada) throw new DeliveryError('INVALID_STATE');
+  return { id, estadoSolicitud };
 }
 export async function despacharService(id: number, usumod: string, pc?: string) {
   const r = await despacharDelivery(id, usumod, pc);

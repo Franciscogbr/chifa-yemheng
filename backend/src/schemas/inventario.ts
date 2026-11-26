@@ -1,6 +1,10 @@
 import { z } from 'zod';
 
 const tipoMovimientoSchema = z.enum(['E', 'S', 'A', 'M']);
+const recetaCantidadSchema = z.number().positive().max(9_999_999.999).refine(
+  (cantidad) => Math.abs(cantidad * 1000 - Math.round(cantidad * 1000)) < 0.000001,
+  { message: 'La cantidad admite hasta tres decimales.' },
+);
 
 export const movimientoQuerySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
@@ -34,14 +38,22 @@ export const recetaQuerySchema = z.object({
 
 export const recetaCreateSchema = z.object({
   productoId: z.number().int().positive(),
-  insumoId: z.number().int().positive(),
-  cantidad: z.number().positive(),
+  insumos: z.array(z.object({
+    insumoId: z.number().int().positive(),
+    cantidad: recetaCantidadSchema,
+  })).min(1).max(100).refine(
+    (insumos) => new Set(insumos.map((insumo) => insumo.insumoId)).size === insumos.length,
+    { message: 'No se permiten insumos duplicados.' },
+  ),
 });
 
-export const recetaUpdateSchema = z.object({
-  cantidad: z.number().positive().optional(),
-  estado: z.enum(['A', 'I']).optional(),
-}).refine((value) => value.cantidad !== undefined || value.estado !== undefined);
+export const recetaReplaceSchema = z.object({
+  insumos: recetaCreateSchema.shape.insumos,
+});
+
+export const recetaEstadoSchema = z.object({
+  estado: z.enum(['A', 'I']),
+});
 
 export const stockQuerySchema = z.object({
   productoId: z.coerce.number().int().positive().optional(),
@@ -65,6 +77,7 @@ export type MovimientoQuery = z.infer<typeof movimientoQuerySchema>;
 export type MovimientoCreate = z.infer<typeof movimientoCreateSchema>;
 export type RecetaQuery = z.infer<typeof recetaQuerySchema>;
 export type RecetaCreate = z.infer<typeof recetaCreateSchema>;
-export type RecetaUpdate = z.infer<typeof recetaUpdateSchema>;
+export type RecetaReplace = z.infer<typeof recetaReplaceSchema>;
+export type RecetaEstado = z.infer<typeof recetaEstadoSchema>;
 export type StockQuery = z.infer<typeof stockQuerySchema>;
 export type RecetaCostoQuery = z.infer<typeof recetaCostoQuerySchema>;

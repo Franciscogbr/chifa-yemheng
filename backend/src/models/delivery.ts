@@ -1,5 +1,6 @@
 ﻿/** Tipos del mÃ³dulo delivery (PEDIDO_DELIVERY). */
 export type EstadoDelivery = 'P' | 'R' | 'E' | 'C';
+export type EstadoSolicitudDelivery = 'P' | 'A' | 'R';
 
 export interface PedidoItem {
   idProducto: number;
@@ -24,6 +25,8 @@ export interface Delivery {
   costo: number;
   costoConfirmado?: boolean;
   estado: EstadoDelivery;
+  estadoSolicitud?: EstadoSolicitudDelivery;
+  platosListos?: boolean;
   fechaCreacion: string;
   fechaSalida?: string | null;
   fechaEntrega?: string | null;
@@ -57,7 +60,9 @@ export type DeliveryErrorCode =
   | 'DISTRITO_NOT_FOUND'
   | 'PRODUCTO_NO_DISPONIBLE'
   | 'AUTOSERVICIO_USER_NOT_READY'
+  | 'DELIVERY_ACTIVE_EXISTS'
   | 'INVALID_STATE'
+  | 'DISHES_NOT_READY'
   | 'MONTO_INVALIDO'
   | 'VENTA_YA_EXISTE'
   | 'CAJA_NO_ABIERTA'

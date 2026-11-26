@@ -29,6 +29,7 @@ import {
   solicitarCierreCajaService,
   registrarMovimientoCajaService,
   listarMovimientosTurnoService,
+  comprobantesTurnoService,
 } from '../services/caja-service.js';
 import { getMovimientosResumenService } from '../services/caja-resumen-service.js';
 import type { AuthenticatedRequest } from '../middlewares/auth-guard.js';
@@ -457,6 +458,25 @@ export async function getCajaMovimientosTurno(req: Request, res: Response): Prom
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     res.status(500).json({ error: 'INTERNAL_ERROR', detalle: msg });
+  }
+}
+
+export async function getCajaComprobantesTurno(req: Request, res: Response): Promise<void> {
+  const aperturaId = Number(req.params['aperturaId']);
+  const offset = req.query['offset'] == null ? 0 : Number(req.query['offset']);
+  const limit = req.query['limit'] == null ? 20 : Number(req.query['limit']);
+  if (
+    !Number.isInteger(aperturaId) || aperturaId <= 0 ||
+    !Number.isSafeInteger(offset) || offset < 0 ||
+    !Number.isSafeInteger(limit) || limit < 1 || limit > 100
+  ) {
+    res.status(400).json({ error: 'VALIDATION_ERROR' });
+    return;
+  }
+  try {
+    res.json(await comprobantesTurnoService(aperturaId, offset, limit));
+  } catch (err) {
+    errorCaja(res, err);
   }
 }
 

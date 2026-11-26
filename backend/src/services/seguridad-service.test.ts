@@ -3,11 +3,15 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   crearUsuario: vi.fn(),
   actualizarUsuario: vi.fn(),
+  desbloquearUsuario: vi.fn(),
+  restablecerClaveUsuario: vi.fn(),
   guardarRol: vi.fn(),
 }));
 
 vi.mock('../repositories/seguridad-repository.js', () => ({
   actualizarUsuario: mocks.actualizarUsuario,
+  desbloquearUsuario: mocks.desbloquearUsuario,
+  restablecerClaveUsuario: mocks.restablecerClaveUsuario,
   asignarPermisosRol: vi.fn(),
   guardarRol: mocks.guardarRol,
   crearUsuario: mocks.crearUsuario,

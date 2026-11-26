@@ -2,6 +2,7 @@ import type { Request, Response } from 'express';
 import { PedidoError } from '../models/pedido.js';
 import {
   detalleAddSchema,
+  comboPedidoAddSchema,
   pedidoAbrirSchema,
   pedidoAnularSchema,
   pedidoQuerySchema,
@@ -9,13 +10,18 @@ import {
 } from '../schemas/pedido.js';
 import {
   agregarDetalleService,
+  agregarComboService,
   anularService,
+  cancelarAperturaMesaVaciaService,
+  cerrarMesaCuentasPagadasService,
   cambiarPreparacionService,
   cocinaService,
   listarService,
   obtenerService,
+  listarCuentasMesaMozoService,
   abrirService,
   pedirCuentaStaffService,
+  solicitarCuentaParticipanteMozoService,
   recalcularService,
   entregasPendientesMozoService,
   confirmarEntregaMozoService,
@@ -39,13 +45,31 @@ function errorPedido(res: Response, err: unknown): void {
         : err.code === 'PEDIDO_FACTURADO' ||
             err.code === 'PEDIDO_ANULADO' ||
             err.code === 'MESA_OCUPADA' ||
+            err.code === 'MESA_CON_PEDIDO' ||
+            err.code === 'CANCELACION_MESA_NO_DISPONIBLE' ||
+            err.code === 'CIERRE_MESA_NO_DISPONIBLE' ||
+            err.code === 'CUENTA_NO_SOLICITADA' ||
+            err.code === 'CUENTA_NO_DISPONIBLE' ||
             err.code === 'YA_POR_COBRAR' ||
             err.code === 'MESA_POR_COBRAR' ||
             err.code === 'MOZO_PEDIDO_DIGITAL' ||
             err.code === 'RESERVA_NO_ESPERA_MOZO' ||
-            err.code === 'ENTREGA_NO_DISPONIBLE'
+            err.code === 'ENTREGA_NO_DISPONIBLE' ||
+            err.code === 'COMBO_CLIENTE_REQUERIDO' ||
+            err.code === 'NO_PARTICIPANTE' ||
+            err.code === 'COMBO_NO_ENCONTRADO' ||
+            err.code === 'COMBO_INACTIVO' ||
+            err.code === 'COMBO_NO_INICIADO' ||
+            err.code === 'COMBO_FINALIZADO' ||
+            err.code === 'COMBO_SIN_COMPONENTES' ||
+            err.code === 'COMBO_COMPONENTE_NO_DISPONIBLE' ||
+            err.code === 'STOCK_INSUFICIENTE' ||
+            err.code === 'INSUMO_INVALIDO'
           ? 409
-          : err.code === 'PRODUCTO_NO_DISPONIBLE' || err.code === 'TIPO_INVALIDO'
+          : err.code === 'PRODUCTO_NO_DISPONIBLE' ||
+              err.code === 'TIPO_INVALIDO' ||
+              err.code === 'CAPACIDAD_INSUFICIENTE' ||
+              err.code === 'COMENSALES_INVALIDOS'
             ? 422
             : 400;
     res.status(status).json({ error: err.code });
@@ -55,6 +79,22 @@ function errorPedido(res: Response, err: unknown): void {
   // Manejar errores de base de datos genéricos con mensaje útil en lugar de 500
   const msg = err instanceof Error ? err.message : String(err);
 
+  if (msg.includes('DELIVERY_PREPARACION_INICIADA')) {
+    res.status(409).json({ error: 'DELIVERY_PREPARACION_INICIADA' });
+    return;
+  }
+  if (msg.includes('DELIVERY_NO_CANCELABLE')) {
+    res.status(409).json({ error: 'DELIVERY_NO_CANCELABLE' });
+    return;
+  }
+  if (msg.includes('PEDIDO_FACTURADO')) {
+    res.status(409).json({ error: 'PEDIDO_FACTURADO' });
+    return;
+  }
+  if (msg.includes('PEDIDO_ANULADO')) {
+    res.status(409).json({ error: 'PEDIDO_ANULADO' });
+    return;
+  }
   if (msg.includes('DB_ANULAR_FAIL') || msg.includes('fn_anular_pedido_rpc') || msg.includes('usp_anular_pedido')) {
     res.status(409).json({ error: 'ANULAR_FAIL', detail: msg });
     return;
@@ -124,6 +164,29 @@ export async function postDetalle(req: Request, res: Response): Promise<void> {
       `Detalle agregado al pedido ${req.params['id']}`,
       'pedidos',
       { pedidoId: Number(req.params['id']), producto: parsed.data.producto, cantidad: parsed.data.cantidad },
+      'info',
+    );
+    res.json(pedido);
+  } catch (err) {
+    errorPedido(res, err);
+  }
+}
+
+export async function postCombo(req: Request, res: Response): Promise<void> {
+  const parsed = comboPedidoAddSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'VALIDATION_ERROR', details: parsed.error.flatten() });
+    return;
+  }
+  try {
+    const s = sesion(req);
+    const pedido = await agregarComboService(Number(req.params['id']), parsed.data, s.id);
+    crearLogAuditoria(
+      req,
+      AuditAction.PEDIDO_DETALLE_AGREGAR,
+      `Combo ${parsed.data.combo} agregado al pedido ${req.params['id']}`,
+      'pedidos',
+      { pedidoId: Number(req.params['id']), comboId: parsed.data.combo, cantidad: parsed.data.cantidad },
       'info',
     );
     res.json(pedido);
@@ -202,7 +265,7 @@ export async function patchAnular(req: Request, res: Response): Promise<void> {
     await anularService(Number(req.params['id']), s.id, parsed.data.motivo, s.pc, s.roles);
     crearLogAuditoria(
       req,
-      AuditAction.PEDIDO_ANULAR,
+      AuditAction.PEDIDO_PEDIR_CUENTA,
       `Pedido ${req.params['id']} anulado`,
       'pedidos',
       { pedidoId: Number(req.params['id']), motivo: parsed.data.motivo },
@@ -236,6 +299,73 @@ export async function patchPedirCuenta(req: Request, res: Response): Promise<voi
     const s = sesion(req);
     const result = await pedirCuentaStaffService(Number(req.params['id']), s.id, s.logeo, s.pc, s.roles);
     res.json(result);
+  } catch (err) {
+    errorPedido(res, err);
+  }
+}
+
+export async function patchCancelarAperturaMesaVacia(req: Request, res: Response): Promise<void> {
+  try {
+    const s = sesion(req);
+    await cancelarAperturaMesaVaciaService(Number(req.params['id']), s.id);
+    crearLogAuditoria(
+      req,
+      AuditAction.PEDIDO_ANULAR,
+      `Mesa cerrada sin pedido · comanda ${req.params['id']}`,
+      'pedidos',
+      { pedidoId: Number(req.params['id']) },
+      'warn',
+    );
+    res.json({ ok: true });
+  } catch (err) {
+    errorPedido(res, err);
+  }
+}
+
+export async function getCuentasMesaMozo(req: Request, res: Response): Promise<void> {
+  try {
+    const cuentas = await listarCuentasMesaMozoService(Number(req.params['id']));
+    res.json(cuentas);
+  } catch (err) {
+    errorPedido(res, err);
+  }
+}
+
+export async function patchSolicitarCuentaParticipante(req: Request, res: Response): Promise<void> {
+  try {
+    const s = sesion(req);
+    await solicitarCuentaParticipanteMozoService(
+      Number(req.params['id']),
+      Number(req.params['cuentaId']),
+      s.id,
+    );
+    crearLogAuditoria(
+      req,
+      AuditAction.PEDIDO_PEDIR_CUENTA,
+      `Cuenta ${req.params['cuentaId']} solicitada · comanda ${req.params['id']}`,
+      'pedidos',
+      { pedidoId: Number(req.params['id']), cuentaId: Number(req.params['cuentaId']) },
+      'info',
+    );
+    res.json({ ok: true });
+  } catch (err) {
+    errorPedido(res, err);
+  }
+}
+
+export async function patchCerrarMesaCuentasPagadas(req: Request, res: Response): Promise<void> {
+  try {
+    const s = sesion(req);
+    await cerrarMesaCuentasPagadasService(Number(req.params['id']), s.id);
+    crearLogAuditoria(
+      req,
+      AuditAction.PEDIDO_CERRAR_MESA,
+      `Mesa cerrada después de cobrar todas las cuentas · comanda ${req.params['id']}`,
+      'pedidos',
+      { pedidoId: Number(req.params['id']) },
+      'info',
+    );
+    res.json({ ok: true });
   } catch (err) {
     errorPedido(res, err);
   }

@@ -14,6 +14,7 @@ describe('parámetros del ranking de productos', () => {
   describe('parámetros de reportes operativos', () => {
     it('valida estados de reservas y delivery', () => {
       expect(reportesReservasQuerySchema.safeParse({ estado: 'X' }).success).toBe(true);
+      expect(reportesReservasQuerySchema.safeParse({ estado: 'N' }).success).toBe(true);
       expect(reportesReservasQuerySchema.safeParse({ estado: 'R' }).success).toBe(false);
       expect(reportesDeliveryQuerySchema.safeParse({ estado: 'R' }).success).toBe(true);
       expect(reportesDeliveryQuerySchema.safeParse({ estado: 'X' }).success).toBe(false);

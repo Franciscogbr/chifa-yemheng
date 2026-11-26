@@ -8,7 +8,6 @@ interface CategoriaRow {
   n_categoriaproducto: string;
   descripcion: string | null;
   area_despacho: string;
-  orden_carta: number;
   f_creacion: string;
   estado: string;
 }
@@ -19,7 +18,6 @@ function mapRow(row: CategoriaRow, productosAsociados: number): Categoria {
     nombre: row.n_categoriaproducto,
     descripcion: row.descripcion,
     area: (row.area_despacho ?? 'COCINA') as Categoria['area'],
-    orden: row.orden_carta ?? 0,
     estado: (row.estado ?? 'A') as Categoria['estado'],
     productosAsociados,
     fCreacion: row.f_creacion,
@@ -44,10 +42,10 @@ export async function listarCategorias(q: CategoriaQuery): Promise<CategoriaList
   let query = supabase
     .from('categoria_producto')
     .select(
-      'id_categoriaproducto, n_categoriaproducto, descripcion, area_despacho, orden_carta, f_creacion, estado',
+      'id_categoriaproducto, n_categoriaproducto, descripcion, area_despacho, f_creacion, estado',
       { count: 'exact' },
     )
-    .order('orden_carta', { ascending: true })
+    .order('n_categoriaproducto', { ascending: true })
     .range(desde, hasta);
 
   if (q.nombre) {
@@ -73,7 +71,7 @@ export async function obtenerCategoria(id: number): Promise<Categoria | null> {
   const { data, error } = await supabase
     .from('categoria_producto')
     .select(
-      'id_categoriaproducto, n_categoriaproducto, descripcion, area_despacho, orden_carta, f_creacion, estado',
+      'id_categoriaproducto, n_categoriaproducto, descripcion, area_despacho, f_creacion, estado',
     )
     .eq('id_categoriaproducto', id)
     .maybeSingle();
@@ -102,38 +100,22 @@ export async function existeNombre(nombre: string, excluirId?: number): Promise<
   return (count ?? 0) > 0;
 }
 
-export async function maxOrden(): Promise<number> {
-  const { data, error } = await supabase
-    .from('categoria_producto')
-    .select('orden_carta')
-    .order('orden_carta', { ascending: false })
-    .limit(1)
-    .maybeSingle();
-  if (error) {
-    throw new Error(`DB_MAX_FAIL: ${error.message}`);
-  }
-  const row = data as { orden_carta: number } | null;
-  return row?.orden_carta ?? 0;
-}
-
 export async function crearCategoria(
   input: CategoriaCreate,
   usucre: string,
   pc = '',
 ): Promise<Categoria> {
-  const orden = input.orden ?? (await maxOrden()) + 1;
   const { data, error } = await supabase
     .from('categoria_producto')
     .insert({
       n_categoriaproducto: input.nombre,
       descripcion: input.descripcion ?? '',
       area_despacho: input.area,
-      orden_carta: orden,
       estado: input.estado,
       ...createAudit(usucre, pc),
     })
     .select(
-      'id_categoriaproducto, n_categoriaproducto, descripcion, area_despacho, orden_carta, f_creacion, estado',
+      'id_categoriaproducto, n_categoriaproducto, descripcion, area_despacho, f_creacion, estado',
     )
     .single();
   if (error) {
@@ -159,9 +141,6 @@ export async function actualizarCategoria(
   if (input.area !== undefined) {
     patch['area_despacho'] = input.area;
   }
-  if (input.orden !== undefined) {
-    patch['orden_carta'] = input.orden;
-  }
   if (input.estado !== undefined) {
     patch['estado'] = input.estado;
   }
@@ -170,7 +149,7 @@ export async function actualizarCategoria(
     .update(patch)
     .eq('id_categoriaproducto', id)
     .select(
-      'id_categoriaproducto, n_categoriaproducto, descripcion, area_despacho, orden_carta, f_creacion, estado',
+      'id_categoriaproducto, n_categoriaproducto, descripcion, area_despacho, f_creacion, estado',
     )
     .maybeSingle();
   if (error) {

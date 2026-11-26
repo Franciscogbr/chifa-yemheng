@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Loading } from '../../../components/ui';
 import type { Maestro } from '../../../services/maestros';
 import type { UbigeoNombres } from '../../../services/maestros';
 import { UbigeoPicker } from '../../../components/ubigeo-picker';
@@ -426,11 +427,7 @@ export function ClientesPage() {
       </div>
 
       {cargando ? (
-        <div className="rounded-xl bg-white p-6 shadow-sm">
-          <div className="h-8 animate-pulse rounded bg-[#F5F5F5]" />
-          <div className="mt-3 h-8 animate-pulse rounded bg-[#F5F5F5]" />
-          <div className="mt-3 h-8 animate-pulse rounded bg-[#F5F5F5]" />
-        </div>
+        <Loading text="Cargando clientes…" />
       ) : error ? (
         <div className="rounded-xl bg-white p-6 text-center shadow-sm">
           <p>{error}</p>

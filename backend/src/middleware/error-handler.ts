@@ -18,6 +18,9 @@ export const errorHandler = (
   const isOperational = err.isOperational ?? true;
 
   const errorLog = {
+    reqId: _req.id,
+    method: _req.method,
+    url: _req.originalUrl,
     message: err.message,
     stack: err.stack,
     code: err.code,

@@ -24,6 +24,9 @@ describe('Caja blanca - caja-service', () => {
         cajaId: 1, usuarioId: 5, montoInicial: 100,
         numeroTurno: expect.any(String), observacion: 'Apertura',
       });
+      const numeroTurno = vi.mocked(cajaRepo.abrirCaja).mock.calls[0]?.[0].numeroTurno;
+      expect(numeroTurno).toMatch(/^\d{2}\/\d{2}\/\d{2} \d{2}:\d{2}$/);
+      expect(numeroTurno?.length).toBeLessThanOrEqual(20);
     });
   });
 

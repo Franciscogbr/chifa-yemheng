@@ -1,8 +1,16 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useParams, Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useCart } from '../../../contexts/CartContext';
+import { Loading } from '../../../components/ui';
+import { QrScannerModal } from '../../../components/QrScannerModal';
 import { useClienteAuth } from '../auth/cliente-auth-context';
-import { guardarModoCliente, marcarQrValidado } from '../auth/cliente-mode';
+import {
+  guardarModoCliente,
+  limpiarModoCliente,
+  limpiarQrValidado,
+  marcarQrValidado,
+} from '../auth/cliente-mode';
+import { guardarQrMesa, limpiarVisitaSesion } from '../consumo/visita-session';
 import { mensajeError } from '../../../shared/errors';
 
 import { API_URL } from '../../../lib/api-url';
@@ -15,6 +23,7 @@ interface MesaInfo {
   estadoOperativo: string;
   qr: string | null;
   comensales?: number;
+  tieneReservaActivaHoy?: boolean;
 }
 
 type EstadoAtencion =
@@ -37,19 +46,32 @@ export default function MesaQrPage() {
   const { setMesaId, setReservaId } = useCart();
   const { cliente, token } = useClienteAuth();
   const navigate = useNavigate();
-  const [searchParams, setSearchParams] = useSearchParams();
+  const [searchParams] = useSearchParams();
   const reservaAtencionId = Number(searchParams.get('reserva'));
   const reservaAtencionValida = Number.isSafeInteger(reservaAtencionId) && reservaAtencionId > 0;
   const [mesa, setMesa] = useState<MesaInfo | null>(null);
   const [err, setErr] = useState<string>('');
   const [loading, setLoading] = useState(true);
-  const [mostrarDecision, setMostrarDecision] = useState(false);
-  const [procesandoAtencion, setProcesandoAtencion] = useState(false);
+  const [mesaReservada, setMesaReservada] = useState(false);
+  const [mensajeMesaReservada, setMensajeMesaReservada] = useState<string | null>(null);
+  const [scannerMesaAbierto, setScannerMesaAbierto] = useState(false);
   const [errorAtencion, setErrorAtencion] = useState<string | null>(null);
   const [estadoAtencion, setEstadoAtencion] = useState<EstadoAtencion>('ESPERANDO_MOZO');
   const [mesaAtencionId, setMesaAtencionId] = useState<number | null>(null);
   const [cargandoAtencion, setCargandoAtencion] = useState(false);
   const [reintentoAtencion, setReintentoAtencion] = useState(0);
+
+  const abrirMenuMesa = useCallback((mesaEscaneada: MesaInfo, reservaSeleccionada: number | null = null) => {
+    limpiarVisitaSesion(cliente?.id);
+    if (cliente?.id != null && mesaEscaneada.qr) {
+      guardarQrMesa(cliente.id, String(mesaEscaneada.id), mesaEscaneada.qr);
+    }
+    setMesaId(String(mesaEscaneada.id));
+    setReservaId(reservaSeleccionada);
+    marcarQrValidado();
+    guardarModoCliente('local');
+    navigate('/cliente/menu');
+  }, [cliente?.id, navigate, setMesaId, setReservaId]);
 
   useEffect(() => {
     if (!id) {
@@ -60,6 +82,8 @@ export default function MesaQrPage() {
     let cancelado = false;
     setLoading(true);
     setErr('');
+    setMesaReservada(false);
+    setMensajeMesaReservada(null);
 
     fetch(`${API_URL}/mesas/by-qr?codigo=${encodeURIComponent(id)}`)
       .then(async (res) => {
@@ -72,16 +96,128 @@ export default function MesaQrPage() {
         if (cancelado) return;
 
         setMesa(data);
-        setMesaId(String(data.id));
-        marcarQrValidado();
-        guardarModoCliente('local');
 
         if (reservaAtencionValida) {
-          setMostrarDecision(false);
-        } else if (data?.comensales > 0 && !cancelado) {
-          navigate('/cliente/mi-consumo?mesa=' + (data.qr ?? id ?? ''));
+          limpiarVisitaSesion(cliente?.id);
+          setMesaId(String(data.id));
+          marcarQrValidado();
+          guardarModoCliente('local');
+        } else if (data.tieneReservaActivaHoy === true) {
+          if (!cliente || !token) {
+            setMesaId('');
+            limpiarModoCliente();
+            limpiarQrValidado();
+            setMensajeMesaReservada('Inicia sesión para unirte a la comanda de esta reserva.');
+            setMesaReservada(true);
+          } else {
+            const unirseComanda = async () => {
+              const joinResponse = await fetch(`${API_URL}/cliente/pedidos/reserva/unirse-qr`, {
+                method: 'POST',
+                headers: {
+                  'Content-Type': 'application/json',
+                  Authorization: `Bearer ${token}`,
+                },
+                body: JSON.stringify({ mesaId: data.id }),
+              });
+              const joinBody = await joinResponse.json().catch(() => ({})) as {
+                error?: string;
+                reservaId?: number;
+              };
+              if (cancelado) return;
+              if (!joinResponse.ok || !joinBody.reservaId) {
+                if (
+                  joinBody.error === 'RESERVA_COMANDA_NO_DISPONIBLE' &&
+                  data.estadoOperativo === 'LIBRE'
+                ) {
+                  abrirMenuMesa(data);
+                  return;
+                }
+                setMesaId('');
+                limpiarModoCliente();
+                limpiarQrValidado();
+                setMensajeMesaReservada(
+                  joinBody.error === 'RESERVA_COMANDA_NO_DISPONIBLE'
+                    ? 'Si esta es tu reserva, entra desde “Mis reservas” para continuar. Si quieres usar otra mesa, escanea su código QR.'
+                    : 'No pudimos unirte a la comanda. Vuelve a intentarlo o pide ayuda al personal.',
+                );
+                setMesaReservada(true);
+                return;
+              }
+              abrirMenuMesa(data, joinBody.reservaId);
+            };
+
+            const reservasResponse = await fetch(`${API_URL}/cliente/reservas`, {
+              headers: { Authorization: `Bearer ${token}` },
+              cache: 'no-store',
+            });
+            if (cancelado) return;
+            const reservasBody = reservasResponse.ok
+              ? await reservasResponse.json() as
+                | { data?: Array<{
+                    id_reserva: number;
+                    id_mesa?: number | null;
+                    situacion?: string | null;
+                    canal_atencion?: string | null;
+                    pedido_id?: number | null;
+                    pedido_cerrado?: boolean;
+                  }> }
+                | Array<{
+                    id_reserva: number;
+                    id_mesa?: number | null;
+                    situacion?: string | null;
+                    canal_atencion?: string | null;
+                    pedido_id?: number | null;
+                    pedido_cerrado?: boolean;
+                  }>
+              : [];
+            const reservas = Array.isArray(reservasBody) ? reservasBody : (reservasBody.data ?? []);
+            const reservaPropia = reservas.find((reserva) =>
+              Number(reserva.id_mesa) === Number(data.id) &&
+              ['C', 'A'].includes(String(reserva.situacion)) &&
+              reserva.pedido_cerrado !== true,
+            );
+            if (!reservaPropia) {
+              await unirseComanda();
+            } else if (reservaPropia.situacion === 'C') {
+              setMesaId('');
+              limpiarModoCliente();
+              limpiarQrValidado();
+              setMensajeMesaReservada('El personal debe registrar tu llegada antes de continuar. Luego vuelve a escanear el QR.');
+              setMesaReservada(true);
+            } else if (reservaPropia.canal_atencion === 'QR' && reservaPropia.pedido_id) {
+              await unirseComanda();
+            } else {
+              const atencionResponse = await fetch(`${API_URL}/cliente/pedidos/reserva/atencion`, {
+                method: 'POST',
+                headers: {
+                  'Content-Type': 'application/json',
+                  Authorization: `Bearer ${token}`,
+                },
+                body: JSON.stringify({
+                  mesaId: data.id,
+                  reservaId: reservaPropia.id_reserva,
+                  canal: 'QR',
+                }),
+              });
+              const atencionBody = await atencionResponse.json().catch(() => ({})) as RespuestaAtencion;
+              if (cancelado) return;
+              if (!atencionResponse.ok || !atencionBody.reservaId) {
+                setMesaId('');
+                limpiarModoCliente();
+                limpiarQrValidado();
+                setMensajeMesaReservada(
+                  atencionBody.error === 'RESERVA_CANAL_YA_ELEGIDO'
+                    ? 'Esta reserva ya tiene otro canal de atención seleccionado. Continúa desde Mis reservas o consulta al personal.'
+                    : 'No se pudo continuar con esta reserva. Consulta a nuestro personal.',
+                );
+                setMesaReservada(true);
+                return;
+              }
+              abrirMenuMesa(data, atencionBody.reservaId);
+            }
+          }
         } else {
-          setMostrarDecision(true);
+          abrirMenuMesa(data);
         }
       })
       .catch((err) => {
@@ -93,7 +229,7 @@ export default function MesaQrPage() {
     return () => {
       cancelado = true;
     };
-  }, [id, cliente, navigate, reservaAtencionValida, setMesaId]);
+  }, [abrirMenuMesa, id, cliente, navigate, reservaAtencionValida, setMesaId, setReservaId, token]);
 
   useEffect(() => {
     if (!reservaAtencionValida) return;
@@ -156,63 +292,8 @@ export default function MesaQrPage() {
     };
   }, [cliente, navigate, reintentoAtencion, reservaAtencionId, reservaAtencionValida, token]);
 
-  const elegirAtencion = async (canal: 'QR' | 'MOZO') => {
-    if (!mesa) return;
-    const codigoMesa = mesa?.qr ?? id ?? '';
-    if (!cliente || !token) {
-      navigate(`/cliente/login?mesa=${encodeURIComponent(codigoMesa)}&modo=${canal.toLowerCase()}`);
-      return;
-    }
-
-    setProcesandoAtencion(true);
-    setErrorAtencion(null);
-    try {
-      const response = await fetch(`${API_URL}/cliente/pedidos/reserva/atencion`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({ mesaId: mesa.id, canal }),
-      });
-      const body = await response.json().catch(() => ({})) as RespuestaAtencion;
-      if (!response.ok) {
-        if (body.error === 'RESERVA_NO_ATENDIDA') {
-          throw new Error('El personal debe registrar la llegada antes de continuar con esta reserva.');
-        }
-        if (body.error === 'RESERVA_NO_ESPERA_MOZO') {
-          throw new Error('No encontramos una reserva confirmada para esta mesa y tu cuenta. Pide ayuda al personal.');
-        }
-        throw new Error('No se pudo registrar la opción de atención. Inténtalo nuevamente o avisa al personal.');
-      }
-
-      if (canal === 'QR') {
-        setMesaId(String(mesa.id));
-        if (body.reservaId) setReservaId(body.reservaId);
-        setMostrarDecision(false);
-        navigate('/cliente/menu');
-      } else {
-        if (!Number.isSafeInteger(body.reservaId) || !body.reservaId) {
-          throw new Error('No se pudo identificar la reserva para seguir la solicitud.');
-        }
-        setEstadoAtencion('ESPERANDO_MOZO');
-        setMesaAtencionId(mesa.id);
-        setMostrarDecision(false);
-        setSearchParams({ reserva: String(body.reservaId) }, { replace: true });
-      }
-    } catch (error) {
-      setErrorAtencion(error instanceof Error ? error.message : 'No se pudo enviar la solicitud.');
-    } finally {
-      setProcesandoAtencion(false);
-    }
-  };
-
   if (loading) {
-    return (
-      <div style={{padding: 24, display: 'grid', placeItems: 'center', minHeight: '60vh'}}>
-        <p>Identificando tu mesa…</p>
-      </div>
-    );
+    return <Loading text="Identificando tu mesa…" />;
   }
   if (reservaAtencionValida) {
     return (
@@ -258,107 +339,61 @@ export default function MesaQrPage() {
     );
   }
 
-  // Tarjeta de decisión para primera vez en la mesa
-  if (mostrarDecision) {
+  if (mesaReservada) {
     return (
-      <div style={{padding: '24px 16px 140px', maxWidth: 420, margin: '0 auto'}}>
-        <div style={{padding: 26, textAlign: 'center', background: 'radial-gradient(300px 200px at 50% 0,rgba(166,30,34,0.12),transparent),var(--surface-lowest)'}}>
-          <h1 style={{fontSize: 32, margin: '0 0 12px'}}>¿Cómo quieres pedir?</h1>
-          <p style={{color: 'var(--muted)', fontSize: 14, margin: '0 0 24px'}}>
-            Selecciona cómo quieres gestionar tu pedido en la mesa {mesa.numero}.
-          </p>
-          <div style={{display: 'flex', flexDirection: 'column', gap: 12, marginBottom: 24}}>
-            {cliente ? (
-              <>
-                <button
-                  type="button"
-                  disabled={procesandoAtencion}
-                  onClick={() => void elegirAtencion('QR')}
-                  className="w-full flex items-center justify-center gap-8 rounded-lg border border-amber-500/30 bg-amber-500/10 px-4 py-4 text-lg font-bold text-[#7F1518] shadow-sm transition hover:bg-amber-500/20 disabled:opacity-60"
-                >
-                  <span style={{fontSize: 24}}>📱</span>
-                  <span>Pedir por QR</span>
-                </button>
-                <button
-                  type="button"
-                  disabled={procesandoAtencion}
-                  onClick={() => void elegirAtencion('MOZO')}
-                  className="w-full flex items-center justify-center gap-8 rounded-lg border border-gray-300 bg-white px-4 py-4 text-lg font-bold text-gray-700 shadow-sm transition hover:bg-gray-50 disabled:opacity-60"
-                >
-                  <span style={{fontSize: 24}}>🙋</span>
-                  <span>Que un mozo tome mi pedido</span>
-                </button>
-              </>
-            ) : (
-              <>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMesaId(String(mesa.id));
-                    setMostrarDecision(false);
-                    navigate('/cliente/menu');
-                  }}
-                  className="w-full flex items-center justify-center gap-8 rounded-lg border border-amber-500/30 bg-amber-500/10 px-4 py-4 text-lg font-bold text-[#7F1518] shadow-sm transition hover:bg-amber-500/20"
-                >
-                  <span style={{fontSize: 24}}>🍽️</span>
-                  <span>Pedir yo por toda la mesa</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    navigate('/cliente/login?mesa=' + encodeURIComponent(mesa.qr ?? id ?? ''));
-                    setMostrarDecision(false);
-                  }}
-                  className="w-full flex items-center justify-center gap-8 rounded-lg border border-gray-300 bg-white px-4 py-4 text-lg font-bold text-gray-700 shadow-sm transition hover:bg-gray-50"
-                >
-                  <span style={{fontSize: 24}}>👤</span>
-                  <span>Cada uno pide lo suyo</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void elegirAtencion('MOZO')}
-                  className="w-full flex items-center justify-center gap-8 rounded-lg border border-gray-300 bg-white px-4 py-4 text-lg font-bold text-gray-700 shadow-sm transition hover:bg-gray-50"
-                >
-                  <span style={{fontSize: 24}}>🙋</span>
-                  <span>Que un mozo tome mi pedido</span>
-                </button>
-              </>
-            )}
-          </div>
-          {procesandoAtencion && <p role="status">Registrando tu opción…</p>}
-          {errorAtencion && <p role="alert" style={{color: '#b42318'}}>{errorAtencion}</p>}
-          <p style={{color: 'var(--muted)', fontSize: 12, marginTop: 16}}>
-            Para solicitar un mozo desde aquí, inicia sesión con la cuenta asociada a tu reserva. También puedes avisar directamente al personal.
-          </p>
+      <>
+        <div
+          className="fixed inset-0 z-40 flex items-center justify-center bg-black/60 p-4"
+          role="presentation"
+        >
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="mesa-reservada-title"
+            className="w-full max-w-md rounded-2xl bg-white p-6 text-center shadow-2xl"
+          >
+            <h1 id="mesa-reservada-title" className="font-d text-2xl font-bold text-[#7F1518]">
+              Mesa {mesa.numero} reservada
+            </h1>
+            <p className="my-4 text-sm text-gray-600">
+              {mensajeMesaReservada ?? 'Si esta es tu reserva, entra desde “Mis reservas” para continuar. Para usar otra mesa, escanea su código QR.'}
+            </p>
+            <div className="flex flex-col justify-center gap-2 sm:flex-row">
+              <Link
+                to="/cliente/reservas"
+                className="rounded-lg bg-[#7F1518] px-4 py-2 font-semibold text-white"
+              >
+                Ir a mis reservas
+              </Link>
+              <button
+                type="button"
+                className="rounded-lg border border-gray-300 px-4 py-2 font-semibold text-gray-700"
+                onClick={() => setScannerMesaAbierto(true)}
+              >
+                Escanear otra mesa
+              </button>
+            </div>
+          </section>
         </div>
-      </div>
+        <QrScannerModal
+          open={scannerMesaAbierto}
+          onClose={() => setScannerMesaAbierto(false)}
+          onScan={(_mesaId, _ambiente, codigoQr) => {
+            setScannerMesaAbierto(false);
+            navigate(`/cliente/mesa/${encodeURIComponent(codigoQr)}`);
+          }}
+        />
+      </>
     );
   }
 
   return (
     <div style={{padding: '24px 16px 140px', maxWidth: 420, margin: '0 auto'}}>
       <div style={{padding: 26, textAlign: 'center', background: 'radial-gradient(300px 200px at 50% 0,rgba(166,30,34,0.12),transparent),var(--surface-lowest)'}}>
-        <h1 style={{fontSize: 34, margin: '0 0 4px'}}>Mesa {mesa?.numero}</h1>
-        <p style={{color: 'var(--muted)', fontSize: 12, margin: 0}}>
-          {mesa?.ambiente} · Capacidad {mesa?.capacidad} · {mesa?.estadoOperativo}
+        <h1 style={{fontSize: 24, margin: '0 0 8px'}}>Abriendo el menú de {mesa.numero}…</h1>
+        <p role="status" style={{color: 'var(--muted)', fontSize: 13, margin: 0}}>
+          Ya identificamos tu mesa.
         </p>
-        <p style={{color: 'var(--muted)', fontSize: 12, margin: '14px 0'}}>
-          Mesa identificada. Tus acompañantes pueden compartir la comanda desde sus teléfonos.
-        </p>
-        <div style={{margin: '16px 0'}}>
-          <Link
-            style={{display: 'inline-block', background: '#7F1518', color: 'white', padding: '10px 16px', borderRadius: '6px', textDecoration: 'none'}}
-            to={cliente ? '/cliente/menu' : '/cliente/login?mesa=' + (mesa?.qr ?? id ?? '')}
-          >
-            Ver carta y pedir
-          </Link>
-          <Link
-            style={{display: 'inline-block', background: 'var(--line2)', color: 'var(--text)', padding: '10px 16px', borderRadius: '6px', textDecoration: 'none', marginLeft: '10px'}}
-            to={cliente ? '/cliente/mi-consumo' : '/cliente/login?mesa=' + (mesa?.qr ?? id ?? '')}
-          >
-            Mi comanda
-          </Link>
-        </div>
       </div>
     </div>
   );

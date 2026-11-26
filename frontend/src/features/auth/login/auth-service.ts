@@ -6,6 +6,16 @@ const TOKEN_KEY = 'chifa.token';
 const USER_KEY = 'chifa.user';
 const PERMISOS_KEY = 'chifa.permisos';
 
+export class AuthRequestError extends Error {
+  constructor(
+    message: string,
+    readonly requestId: string,
+  ) {
+    super(message);
+    this.name = 'AuthRequestError';
+  }
+}
+
 export async function loginRequest(input: LoginForm): Promise<LoginResponse> {
   let res: Response;
   try {
@@ -26,19 +36,65 @@ export async function loginRequest(input: LoginForm): Promise<LoginResponse> {
 }
 
 export async function cambiarClaveRequest(actual: string, nueva: string): Promise<void> {
-  const   res = await fetch(`${API_URL}/auth/clave`, {
-    method: 'PATCH',
+  const requestId = crypto.randomUUID();
+  const controller = new AbortController();
+  const timeout = window.setTimeout(() => controller.abort(), 20_000);
+  try {
+    let res: Response;
+    try {
+      res = await fetch(`${API_URL}/auth/clave`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${leerToken() ?? ''}`,
+          'X-Request-ID': requestId,
+        },
+        body: JSON.stringify({ actual, nueva }),
+        signal: controller.signal,
+      });
+    } catch {
+      throw new AuthRequestError(controller.signal.aborted ? 'REQUEST_TIMEOUT' : 'NETWORK_ERROR', requestId);
+    }
+    if (!res.ok) {
+      const body = (await res.json().catch(() => ({}))) as { error?: string };
+      throw new AuthRequestError(body.error ?? 'NETWORK_ERROR', requestId);
+    }
+  } finally {
+    window.clearTimeout(timeout);
+  }
+}
+
+async function passwordCodeRequest(path: string, payload: Record<string, string>): Promise<void> {
+  const res = await fetch(`${API_URL}${path}`, {
+    method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      Authorization: `Bearer ${leerToken() ?? ''}`,
+      ...(leerToken() ? { Authorization: `Bearer ${leerToken()}` } : {}),
     },
-    body: JSON.stringify({ actual, nueva }),
+    body: JSON.stringify(payload),
   });
   if (!res.ok) {
     const body = (await res.json().catch(() => ({}))) as { error?: string };
     throw new Error(body.error ?? 'NETWORK_ERROR');
   }
 }
+
+export function solicitarRecuperacionClave(logeo: string): Promise<void> {
+  return passwordCodeRequest('/auth/password-recovery/request', { logeo });
+}
+
+export function completarRecuperacionClave(logeo: string, token: string, nueva: string): Promise<void> {
+  return passwordCodeRequest('/auth/password-recovery/complete', { logeo, token, nueva });
+}
+
+export function solicitarCambioClavePorCodigo(logeo: string): Promise<void> {
+  return passwordCodeRequest('/auth/password-change/request', { logeo });
+}
+
+export function completarCambioClavePorCodigo(token: string, nueva: string): Promise<void> {
+  return passwordCodeRequest('/auth/password-change/complete', { token, nueva });
+}
+
 export function guardarSesion(data: LoginResponse): void {
   localStorage.setItem(TOKEN_KEY, data.token);
   localStorage.setItem(USER_KEY, JSON.stringify(data.usuario));

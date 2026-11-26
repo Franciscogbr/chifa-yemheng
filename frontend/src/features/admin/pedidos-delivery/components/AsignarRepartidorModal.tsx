@@ -1,38 +1,17 @@
 import { useState, useEffect } from 'react';
+import { Bike, MapPin, UsersRound } from 'lucide-react';
 import { api } from '@/shared/services/api-client';
 import { Button } from '@/shared/ui/Button';
-import { Badge } from '@/shared/ui/Badge';
 import { useToast } from '@/shared/ui/use-toast';
 
 interface Repartidor {
   id: number;
   nombre: string;
-  tieneRutaActiva: boolean;
-  disponibilidadNoVerificada?: boolean;
-}
-
-interface Cargo {
-  id: number;
-  nombre: string;
-}
-
-interface Personal {
-  id: number;
-  nombres: string;
-  apPaterno: string;
-}
-
-interface PersonalLista {
-  data: Personal[];
-}
-
-interface DeliveryLista {
-  data: unknown[];
 }
 
 interface AsignarRepartidorModalProps {
   abierto: boolean;
-  delivery: { id: number; direccion: string; repartidor: string | null; costo: number; costoConfirmado: boolean } | null;
+  delivery: { id: number; pedidoId: number; direccion: string; costo: number } | null;
   onCerrar: () => void;
   onExito: () => void;
 }
@@ -43,43 +22,14 @@ export function AsignarRepartidorModal({ abierto, delivery, onCerrar, onExito }:
   const [repartidorId, setRepartidorId] = useState<number | null>(null);
   const [loading, setLoading] = useState(false);
   const [cargando, setCargando] = useState(true);
-  const [costoEnvio, setCostoEnvio] = useState('0');
   const [errorCarga, setErrorCarga] = useState<string | null>(null);
 
   const cargarRepartidores = async () => {
+    setCargando(true);
+    setErrorCarga(null);
     try {
-      const cargos = await api.request<Cargo[]>('/maestros/cargos');
-      const cargoRepartidor = cargos.find((cargo) => cargo.nombre.trim().toLocaleUpperCase() === 'REPARTIDOR');
-      if (!cargoRepartidor) {
-        throw new Error('No se encontró el cargo REPARTIDOR en los cargos activos.');
-      }
-
-      const personal = await api.request<PersonalLista>(`/personal?cargo=${cargoRepartidor.id}&estado=A&limit=100`);
-      const conRuta = await Promise.all(
-        personal.data.map(async (r) => {
-          try {
-            const entregas = await api.request<DeliveryLista>(`/delivery?estado=R&repartidorId=${r.id}`);
-            return {
-              id: r.id,
-              nombre: `${r.nombres} ${r.apPaterno}`.trim(),
-              tieneRutaActiva: entregas.data.length > 0,
-            };
-          } catch {
-            console.error(`No se pudo verificar la ruta activa del repartidor ${r.id}.`);
-            return {
-              id: r.id,
-              nombre: `${r.nombres} ${r.apPaterno}`.trim(),
-              tieneRutaActiva: true,
-              disponibilidadNoVerificada: true,
-            };
-          }
-        })
-      );
-      setRepartidores(conRuta);
-      setRepartidorId(conRuta.find((r) => !r.tieneRutaActiva && !r.disponibilidadNoVerificada)?.id ?? null);
-      if (conRuta.some((r) => r.disponibilidadNoVerificada)) {
-        setErrorCarga('No se pudo verificar la disponibilidad de todos los repartidores; los no verificados no se pueden asignar.');
-      }
+      const resultado = await api.getRepartidoresDisponibles();
+      setRepartidores(resultado.data);
     } catch (error) {
       console.error('Error cargando repartidores:', error);
       setErrorCarga('No se pudo cargar la lista de repartidores. Intenta nuevamente.');
@@ -90,26 +40,28 @@ export function AsignarRepartidorModal({ abierto, delivery, onCerrar, onExito }:
 
   useEffect(() => {
     if (!abierto || !delivery) return;
-    setCargando(true);
-    setErrorCarga(null);
-    setCostoEnvio(String(delivery.costo));
+    setRepartidorId(null);
     void cargarRepartidores();
   }, [abierto, delivery?.id]);
 
   const handleAsignar = async () => {
-    const costo = Number(costoEnvio);
-    if (!delivery || !repartidorId || !costoEnvio.trim() || !Number.isFinite(costo) || costo < 0) return;
+    if (!delivery || repartidorId === null) return;
     setLoading(true);
     try {
-      await api.request(`/delivery/${delivery.id}/asignar`, {
-        method: 'PATCH',
-        body: JSON.stringify({ repartidorId, costoEnvio: costo }),
+      await api.asignarRepartidorDelivery(delivery.id, repartidorId);
+      toast({
+        title: 'Repartidor designado',
+        description: 'El pedido queda asignado; el repartidor iniciará la ruta cuando recoja el pedido.',
+        variant: 'success',
       });
-      toast({ title: 'Repartidor asignado', description: 'El pedido permanece pendiente hasta iniciar la ruta.', variant: 'success' });
       onExito();
       onCerrar();
-    } catch (error: any) {
-      toast({ title: 'Error asignando repartidor', description: error.message, variant: 'destructive' });
+    } catch (error) {
+      toast({
+        title: 'No se pudo designar al repartidor',
+        description: error instanceof Error ? error.message : 'Intenta nuevamente.',
+        variant: 'destructive',
+      });
     } finally {
       setLoading(false);
     }
@@ -117,94 +69,100 @@ export function AsignarRepartidorModal({ abierto, delivery, onCerrar, onExito }:
 
   if (!abierto || !delivery) return null;
 
-  const disponible = repartidores.filter(r => !r.tieneRutaActiva);
-  const sugerido = disponible[0] || repartidores[0];
-
-  let listaContent: React.ReactNode;
-  if (cargando) {
-    listaContent = <div className="text-center py-4">Cargando repartidores...</div>;
-  } else if (errorCarga && repartidores.length === 0) {
-    listaContent = <div className="text-center py-4 text-red-600" role="alert">{errorCarga}</div>;
-  } else if (repartidores.length === 0) {
-    listaContent = <div className="text-center py-4 text-red-600">No hay repartidores disponibles</div>;
-  } else {
-    listaContent = (
-      <div className="space-y-2 max-h-64 overflow-y-auto">
-        {repartidores.map(r => (
-          <label key={r.id} className="flex items-center gap-3 p-3 border rounded-lg cursor-pointer hover:bg-gray-50 transition-colors">
-            <input
-              type="radio"
-              name="repartidor"
-              value={String(r.id)}
-              checked={repartidorId === r.id}
-              onChange={() => setRepartidorId(r.id)}
-              className="w-4 h-4 text-blue-600"
-              disabled={r.tieneRutaActiva}
-            />
-            <div className="flex-1">
-              <p className="font-medium">{r.nombre}</p>
-              <p className="text-xs text-gray-500">
-                {r.disponibilidadNoVerificada ? 'No se pudo verificar' : r.tieneRutaActiva ? 'Tiene ruta activa' : 'Disponible'}
-              </p>
-            </div>
-            {r.id === sugerido?.id && !r.tieneRutaActiva && (
-              <Badge variant="success" size="sm">Sugerido</Badge>
-            )}
-          </label>
-        ))}
-      </div>
-    );
-  }
-
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-      <div className="bg-white rounded-xl max-w-md w-full">
-        <div className="p-4 border-b flex items-center justify-between">
-          <h2 className="text-xl font-bold">Asignar Repartidor</h2>
-          <Button variant="ghost" onClick={onCerrar} disabled={loading}>✕</Button>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 p-4 backdrop-blur-[2px]">
+      <section role="dialog" aria-modal="true" aria-labelledby="delivery-assign-title" className="w-full max-w-lg overflow-hidden rounded-2xl bg-white shadow-2xl">
+        <header className="flex items-start gap-3 border-b border-slate-100 px-5 py-4">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-700">
+            <Bike size={21} aria-hidden="true" />
+          </span>
+          <div className="min-w-0 flex-1">
+            <h2 id="delivery-assign-title" className="m-0 text-lg font-bold text-slate-900">Designar repartidor</h2>
+            <p className="mt-1 text-sm text-slate-500">Pedido #{delivery.pedidoId}</p>
+          </div>
+          <Button variant="ghost" onClick={onCerrar} disabled={loading} aria-label="Cerrar">✕</Button>
+        </header>
+
+        <div className="space-y-4 p-5">
+          <div className="flex items-start gap-2 rounded-xl bg-slate-50 p-3 text-sm text-slate-600">
+            <MapPin size={17} className="mt-0.5 shrink-0 text-slate-400" aria-hidden="true" />
+            <span>{delivery.direccion}</span>
+          </div>
+
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <h3 className="m-0 flex items-center gap-2 text-sm font-semibold text-slate-800">
+                <UsersRound size={17} aria-hidden="true" /> Repartidores disponibles
+              </h3>
+              <p className="mb-0 mt-1 text-xs text-slate-500">Selecciona quién llevará este pedido.</p>
+            </div>
+            {!cargando && (
+              <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700">
+                {repartidores.length} disponible{repartidores.length === 1 ? '' : 's'}
+              </span>
+            )}
+          </div>
+
+          {cargando ? (
+            <div className="rounded-xl border border-slate-200 p-6 text-center text-sm text-slate-500" role="status">
+              Consultando disponibilidad…
+            </div>
+          ) : errorCarga ? (
+            <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700" role="alert">
+              {errorCarga}
+              <button type="button" className="ml-2 font-semibold underline" onClick={() => void cargarRepartidores()}>
+                Reintentar
+              </button>
+            </div>
+          ) : repartidores.length === 0 ? (
+            <div className="rounded-xl border border-amber-200 bg-amber-50 p-5 text-center">
+              <UsersRound size={24} className="mx-auto text-amber-700" aria-hidden="true" />
+              <p className="mb-0 mt-2 text-sm font-semibold text-amber-900">No hay repartidores disponibles</p>
+              <p className="mb-0 mt-1 text-xs text-amber-800">Todos tienen una entrega pendiente o en ruta.</p>
+            </div>
+          ) : (
+            <fieldset className="m-0 max-h-72 space-y-2 overflow-y-auto border-0 p-0">
+              <legend className="sr-only">Selecciona un repartidor</legend>
+              {repartidores.map((repartidor) => (
+                <label
+                  key={repartidor.id}
+                  className={`flex cursor-pointer items-center gap-3 rounded-xl border p-3.5 transition-colors ${
+                    repartidorId === repartidor.id
+                      ? 'border-blue-500 bg-blue-50 ring-2 ring-blue-100'
+                      : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50'
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="repartidor"
+                    value={repartidor.id}
+                    checked={repartidorId === repartidor.id}
+                    onChange={() => setRepartidorId(repartidor.id)}
+                    className="h-4 w-4 accent-blue-700"
+                  />
+                  <span className="flex h-9 w-9 items-center justify-center rounded-full bg-white text-blue-700 shadow-sm">
+                    <Bike size={18} aria-hidden="true" />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-semibold text-slate-900">{repartidor.nombre}</span>
+                    <span className="mt-0.5 block text-xs text-emerald-700">Disponible para asignación</span>
+                  </span>
+                </label>
+              ))}
+            </fieldset>
+          )}
         </div>
 
-        <div className="p-4 border-b bg-gray-50">
-          <p className="text-sm font-medium">Pedido: <span className="font-mono">#{delivery.id}</span></p>
-          <p className="text-sm text-gray-600 mt-1">{delivery.direccion}</p>
-          <label className="mt-3 block text-sm font-medium text-gray-700" htmlFor="delivery-costo-final">
-            Costo de envío final (S/)
-          </label>
-          <input
-            id="delivery-costo-final"
-            className="mt-1 w-full rounded-lg border px-3 py-2"
-            type="number"
-            min="0"
-            step="0.01"
-            value={costoEnvio}
-            onChange={(event) => setCostoEnvio(event.target.value)}
-            required
-          />
-          {!delivery.costoConfirmado && (
-            <p className="mt-1 text-xs text-amber-700">Revisa y confirma el costo sugerido antes de asignar.</p>
-          )}
-          {delivery.repartidor && (
-            <p className="text-sm text-green-600 mt-1">Ya asignado a: {delivery.repartidor}</p>
-          )}
-        </div>
-
-        <div className="p-4">
-          {errorCarga && repartidores.length > 0 && (
-            <p className="mb-3 text-sm text-amber-700" role="status">{errorCarga}</p>
-          )}
-          {listaContent}
-        </div>
-
-        <div className="p-4 border-t flex justify-end gap-2">
+        <footer className="flex justify-end gap-2 border-t border-slate-100 bg-slate-50 px-5 py-4">
           <Button variant="secondary" onClick={onCerrar} disabled={loading}>Cancelar</Button>
           <Button
             onClick={handleAsignar}
-            disabled={loading || !repartidorId || !costoEnvio.trim() || !Number.isFinite(Number(costoEnvio)) || Number(costoEnvio) < 0}
+            disabled={loading || cargando || Boolean(errorCarga) || repartidorId === null}
           >
-            {loading ? 'Asignando...' : 'Asignar Repartidor'}
+            {loading ? 'Designando…' : 'Confirmar designación'}
           </Button>
-        </div>
-      </div>
+        </footer>
+      </section>
     </div>
   );
 }

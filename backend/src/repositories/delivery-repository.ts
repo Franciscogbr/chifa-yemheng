@@ -17,6 +17,7 @@ interface DeliveryRow {
   costo_envio: number;
   costo_envio_confirmado: boolean;
   situacion: string;
+  estado_solicitud: string;
   feccre: string;
   f_salida: string | null;
   f_entrega: string | null;
@@ -45,7 +46,7 @@ interface ConfiguracionNegocioRow {
   radio_cobertura_km: number | null;
 }
 
-const SELECT = 'id_pedidodelivery, id_pedido, id_distrito, distrito(d_distrito), direccion_entrega, referencia, telefono_contacto, id_empleado, repartidor:empleado(persona(nombre, ap_paterno)), costo_envio, costo_envio_confirmado, situacion, feccre, f_salida, f_entrega, lat_cliente, lng_cliente, lat_repartidor, lng_repartidor, f_ubicacion, pedido:pedido!inner(total)';
+const SELECT = 'id_pedidodelivery, id_pedido, id_distrito, distrito(d_distrito), direccion_entrega, referencia, telefono_contacto, id_empleado, repartidor:empleado(persona(nombre, ap_paterno)), costo_envio, costo_envio_confirmado, situacion, estado_solicitud, feccre, f_salida, f_entrega, lat_cliente, lng_cliente, lat_repartidor, lng_repartidor, f_ubicacion, pedido:pedido!inner(total)';
 
 function mapRow(row: DeliveryRow): Delivery {
   const pedidoRow = row as unknown as DeliveryRow & { pedido: { total: number } | null };
@@ -64,6 +65,7 @@ function mapRow(row: DeliveryRow): Delivery {
     costo: Number(row.costo_envio ?? 0),
     costoConfirmado: row.costo_envio_confirmado ?? true,
     estado: (row.situacion ?? 'P') as Delivery['estado'],
+    estadoSolicitud: (row.estado_solicitud ?? 'A') as Delivery['estadoSolicitud'],
     fechaCreacion: row.feccre,
     fechaSalida: row.f_salida ?? null,
     fechaEntrega: row.f_entrega ?? null,
@@ -91,8 +93,34 @@ export async function listarDelivery(q: DeliveryQuery): Promise<DeliveryLista> {
 
   const { data, error, count } = await query;
   if (error) throw new Error(`DB_LIST_FAIL: ${error.message}`);
+  const rows = (data ?? []) as unknown as DeliveryRow[];
+  const platosListosPorPedido = new Map<number, boolean>();
+  const pedidoIds = [...new Set(rows.map((row) => row.id_pedido))];
+  if (pedidoIds.length > 0) {
+    const { data: detalles, error: detallesError } = await supabase
+      .from('detalle_pedido')
+      .select('id_pedido, estado_preparacion')
+      .in('id_pedido', pedidoIds)
+      .eq('estado', 'A')
+      .neq('estado_preparacion', 'A');
+    if (detallesError) throw new Error(`DB_DELIVERY_READINESS_FAIL: ${detallesError.message}`);
+    for (const id of pedidoIds) platosListosPorPedido.set(id, false);
+    const detalleRows = (detalles ?? []) as { id_pedido: number; estado_preparacion: string }[];
+    const detallesPorPedido = new Map<number, string[]>();
+    for (const detalle of detalleRows) {
+      const estados = detallesPorPedido.get(Number(detalle.id_pedido)) ?? [];
+      estados.push(detalle.estado_preparacion);
+      detallesPorPedido.set(Number(detalle.id_pedido), estados);
+    }
+    for (const [id, estados] of detallesPorPedido) {
+      platosListosPorPedido.set(id, estados.length > 0 && estados.every((estado) => estado === 'L'));
+    }
+  }
   return {
-    data: ((data ?? []) as unknown as DeliveryRow[]).map(mapRow),
+    data: rows.map((row) => ({
+      ...mapRow(row),
+      platosListos: platosListosPorPedido.get(row.id_pedido) ?? false,
+    })),
     page: q.page,
     limit: q.limit,
     total: count ?? 0,
@@ -158,23 +186,87 @@ export async function asignarRepartidor(
   pc = '',
   costoEnvio?: number,
 ): Promise<Delivery | null> {
-  const changes = {
-    id_empleado: repartidorId,
-    costo_envio_confirmado: true,
-    ...updateAudit(usumod, pc),
-    ...(costoEnvio === undefined ? {} : { costo_envio: costoEnvio }),
-  };
-  const { data, error } = await supabase
+  const { data, error } = await supabase.rpc('fn_designar_repartidor_delivery', {
+    p_delivery: id,
+    p_repartidor: repartidorId,
+    p_costo_envio: costoEnvio ?? null,
+    p_actor: usumod,
+    p_pc: pc || null,
+  });
+  if (error) {
+    if (error.message.includes('DELIVERY_DISHES_NOT_READY')) throw new DeliveryError('DISHES_NOT_READY');
+    if (error.message.includes('REPARTIDOR_NO_DISPONIBLE')) throw new DeliveryError('REPARTIDOR_NO_DISPONIBLE');
+    throw new Error(`DB_ASSIGN_FAIL: ${error.message}`);
+  }
+  if (data !== true) return null;
+
+  const { data: delivery, error: deliveryError } = await supabase
     .from('pedido_delivery')
-    .update(changes)
-    .eq('id_pedidodelivery', id)
-    .eq('situacion', 'P')
-    .eq('estado', 'A')
     .select(SELECT)
+    .eq('id_pedidodelivery', id)
     .maybeSingle();
-  if (error) throw new Error(`DB_UPDATE_FAIL: ${error.message}`);
-  if (!data) return null;
-  return mapRow(data as unknown as DeliveryRow);
+  if (deliveryError) throw new Error(`DB_GET_FAIL: ${deliveryError.message}`);
+  if (!delivery) return null;
+  return { ...mapRow(delivery as unknown as DeliveryRow), platosListos: true };
+}
+
+export async function listarRepartidoresDisponibles(): Promise<Array<{ id: number; nombre: string }>> {
+  const { data: cargo, error: cargoError } = await supabase
+    .from('cargo')
+    .select('id_cargo')
+    .ilike('n_cargo', 'REPARTIDOR')
+    .eq('estado', 'A')
+    .maybeSingle();
+
+  if (cargoError) throw new Error(`DB_DELIVERY_DRIVERS_ROLE_FAIL: ${cargoError.message}`);
+  if (!cargo) return [];
+
+  const { data: empleados, error: empleadosError } = await supabase
+    .from('empleado')
+    .select('id_empleado, persona:persona(nombre, ap_paterno)')
+    .eq('id_cargo', cargo.id_cargo)
+    .eq('estado', 'A')
+    .order('id_empleado', { ascending: true });
+
+  if (empleadosError) throw new Error(`DB_DELIVERY_DRIVERS_FAIL: ${empleadosError.message}`);
+  if (!empleados?.length) return [];
+
+  const ids = empleados.map((empleado) => empleado.id_empleado);
+  const { data: asignaciones, error: asignacionesError } = await supabase
+    .from('pedido_delivery')
+    .select('id_empleado')
+    .in('id_empleado', ids)
+    .eq('estado', 'A')
+    .in('situacion', ['P', 'R']);
+
+  if (asignacionesError) throw new Error(`DB_DELIVERY_DRIVER_AVAILABILITY_FAIL: ${asignacionesError.message}`);
+  const ocupados = new Set((asignaciones ?? []).map((asignacion) => asignacion.id_empleado));
+
+  return empleados
+    .filter((empleado) => !ocupados.has(empleado.id_empleado))
+    .map((empleado) => {
+      const persona = Array.isArray(empleado.persona) ? empleado.persona[0] : empleado.persona;
+      return {
+        id: empleado.id_empleado,
+        nombre: `${persona?.nombre ?? ''} ${persona?.ap_paterno ?? ''}`.trim(),
+      };
+    });
+}
+
+export async function revisarSolicitudDelivery(
+  id: number,
+  estadoSolicitud: 'A' | 'R',
+  usumod: string,
+  pc = '',
+): Promise<boolean> {
+  const { data, error } = await supabase.rpc('fn_revisar_solicitud_delivery', {
+    p_delivery: id,
+    p_estado_solicitud: estadoSolicitud,
+    p_actor: usumod,
+    p_pc: pc || null,
+  });
+  if (error) throw new Error(`DB_APPROVAL_FAIL: ${error.message}`);
+  return data === true;
 }
 
 export async function despacharDelivery(id: number, usumod: string, pc = ''): Promise<Delivery | null> {

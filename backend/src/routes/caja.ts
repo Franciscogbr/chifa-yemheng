@@ -20,6 +20,7 @@ import {
   getCajaComprobante,
   getCajaMovimientosTurno,
   getCajaMovimientosResumen,
+  getCajaComprobantesTurno,
 } from '../controllers/caja-controller.js';
 import { authGuard } from '../middlewares/auth-guard.js';
 import { requirePermisos } from '../middlewares/permission-guard.js';
@@ -118,6 +119,11 @@ cajaRouter.get(
   '/turno/:aperturaId/movimientos',
   requirePermisos('CAJ_VALIDAR_CIERRE', 'VEN_COBRAR', 'CAJ_APERTURAR', 'CAJA_APERTURA'),
   getCajaMovimientosTurno,
+);
+cajaRouter.get(
+  '/turno/:aperturaId/comprobantes',
+  requirePermisos('CAJ_VALIDAR_CIERRE', 'VEN_COBRAR', 'CAJ_APERTURAR', 'CAJA_APERTURA'),
+  getCajaComprobantesTurno,
 );
 cajaRouter.get(
   '/turno/:aperturaId/movimientos-resumen',

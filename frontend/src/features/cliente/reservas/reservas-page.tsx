@@ -1,14 +1,15 @@
 import { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ArrowLeft, CalendarDays, UsersRound, ClipboardCheck, Clock3, ScanLine, Bell, X } from 'lucide-react';
+import { ArrowLeft, CalendarDays, X } from 'lucide-react';
 import { Loading, Empty } from '../../../components/ui';
-import { ReservaForm, ReservaCard } from '../../../components/ReservaParts';
+import { ReservaCard } from '../../../components/ReservaParts';
 import { QrScannerModal } from '../../../components/QrScannerModal';
 import type { Reserva } from '../../../types/db';
 import { useClienteAuth } from '../auth/cliente-auth-context';
 import { useReservasRefresco } from '../../../shared/hooks/useReservasRefresco';
 import { useCart } from '../../../contexts/CartContext';
 import { guardarModoCliente, marcarQrValidado } from '../auth/cliente-mode';
+import { limpiarVisitaSesion } from '../consumo/visita-session';
 
 import { API_URL } from '../../../lib/api-url';
 
@@ -16,7 +17,6 @@ export function ClienteReservasPage() {
   const { cliente, token } = useClienteAuth();
   const { setMesaId, setReservaId, clear } = useCart();
   const navigate = useNavigate();
-  const [tab, setTab] = useState<'mis' | 'nueva'>('mis');
   const [reservasActuales, setReservasActuales] = useState<Reserva[]>([]);
   const [reservasHistorial, setReservasHistorial] = useState<Reserva[]>([]);
   const [loading, setLoading] = useState(false);
@@ -29,7 +29,6 @@ export function ClienteReservasPage() {
   const [reservaSeleccionada, setReservaSeleccionada] = useState<{
     id: number;
     mesaId: number;
-    canalAtencion: 'QR' | null;
   } | null>(null);
   const [scannerReservaAbierto, setScannerReservaAbierto] = useState(false);
 
@@ -41,6 +40,7 @@ export function ClienteReservasPage() {
     try {
       const res = await fetch(`${API_URL}/cliente/reservas`, {
         headers: { Authorization: `Bearer ${token}` },
+        cache: 'no-store',
         signal: controller.signal,
       });
       if (!res.ok) throw new Error('No se pudieron cargar tus reservas.');
@@ -52,9 +52,12 @@ export function ClienteReservasPage() {
         const bFecha = b.f_reserva ? new Date(b.f_reserva).getTime() : -1;
         return bFecha - aFecha;
       });
-      // Atendida sigue activa: el cliente todavía puede elegir/continuar por QR o esperar al mozo.
-      const reservasActivas = reservas.filter((r) => ['P', 'C', 'A'].includes(String(r.situacion)));
-      const reservasHistorial = reservas.filter((r) => !['P', 'C', 'A'].includes(String(r.situacion)));
+      const reservasActivas = reservas.filter(
+        (r) => !r.pedido_cerrado && ['P', 'C', 'A'].includes(String(r.situacion)),
+      );
+      const reservasHistorial = reservas.filter(
+        (r) => r.pedido_cerrado || !['P', 'C', 'A'].includes(String(r.situacion)),
+      );
       setReservasActuales(reservasActivas);
       setReservasHistorial(reservasHistorial);
     } catch (e: unknown) {
@@ -72,11 +75,6 @@ export function ClienteReservasPage() {
     void cargarReservas();
   }, [cliente, token, refreshKey]);
 
-  function onDone() {
-    setTab('mis');
-    setRefreshKey((key) => key + 1);
-  }
-
   async function continuarReserva(reserva: Reserva) {
     if (!token) {
       setMensajeAccion('Tu sesión venció. Inicia sesión nuevamente para continuar.');
@@ -93,7 +91,6 @@ export function ClienteReservasPage() {
         error?: string;
         pedidoId?: number | null;
         mesaId?: number | null;
-        canalAtencion?: 'QR' | 'MOZO' | null;
       };
       if (!response.ok) {
         throw new Error(body.error ?? 'No se pudo continuar con esta reserva.');
@@ -105,17 +102,12 @@ export function ClienteReservasPage() {
       if (!body.mesaId) {
         throw new Error('La reserva no tiene una mesa asignada para continuar.');
       }
-      if (body.canalAtencion === 'MOZO') {
-        setMensajeAccion('Esta reserva ya está esperando la atención del mozo.');
-        return;
-      }
       const seleccion = {
         id: reserva.id_reserva,
         mesaId: body.mesaId,
-        canalAtencion: body.canalAtencion === 'QR' ? 'QR' as const : null,
       };
       setReservaSeleccionada(seleccion);
-      if (seleccion.canalAtencion === 'QR') setScannerReservaAbierto(true);
+      setScannerReservaAbierto(true);
     } catch (error) {
       setMensajeAccion(
         error instanceof Error ? error.message : 'No se pudo continuar con esta reserva.',
@@ -125,26 +117,18 @@ export function ClienteReservasPage() {
     }
   }
 
-  async function elegirAtencionReserva(canal: 'QR' | 'MOZO') {
-    const seleccion = reservaSeleccionada;
-    if (!seleccion || !token) {
-      setMensajeAccion('Tu sesión venció. Inicia sesión nuevamente para continuar.');
-      return;
-    }
-    if (canal === 'QR') {
-      setScannerReservaAbierto(true);
-      return;
-    }
-    await guardarAtencionReserva(seleccion, canal);
-  }
-
   async function guardarAtencionReserva(
-    seleccion: { id: number; mesaId: number; canalAtencion?: 'QR' | null },
-    canal: 'QR' | 'MOZO',
+    seleccion: { id: number; mesaId: number },
   ) {
     if (!token) return;
     setReservaAccionId(seleccion.id);
     setMensajeAccion(null);
+    const controller = new AbortController();
+    let tiempoAgotado = false;
+    const timeout = window.setTimeout(() => {
+      tiempoAgotado = true;
+      controller.abort();
+    }, 15000);
     try {
       const response = await fetch(`${API_URL}/cliente/pedidos/reserva/atencion`, {
         method: 'POST',
@@ -152,10 +136,11 @@ export function ClienteReservasPage() {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`,
         },
+        signal: controller.signal,
         body: JSON.stringify({
           reservaId: seleccion.id,
           mesaId: seleccion.mesaId,
-          canal,
+          canal: 'QR',
         }),
       });
       const body = await response.json().catch(() => ({})) as { error?: string };
@@ -163,27 +148,32 @@ export function ClienteReservasPage() {
         const mensajes: Record<string, string> = {
           RESERVA_NOT_FOUND: 'No encontramos una reserva activa asociada a tu cuenta.',
           RESERVA_MESA_NO_COINCIDE: 'Ese QR no corresponde a la mesa asignada a esta reserva.',
-          RESERVA_CONTINUAR_NO_DISPONIBLE: 'La reserva ya no está disponible para elegir cómo pedir.',
-          RESERVA_CANAL_YA_ELEGIDO: 'Ya elegiste cómo hacer tu pedido para esta reserva.',
+          RESERVA_CONTINUAR_NO_DISPONIBLE: 'La reserva ya no está disponible para continuar.',
+          RESERVA_CANAL_YA_ELEGIDO: 'Esta reserva ya tiene un canal de atención registrado.',
+          RESERVA_NO_ATENDIDA: 'El personal debe registrar tu llegada antes de continuar con esta reserva.',
         };
-        throw new Error(mensajes[body.error ?? ''] ?? body.error ?? 'No se pudo registrar tu opción de atención.');
+        throw new Error(mensajes[body.error ?? ''] ?? 'No se pudo registrar tu opción de atención.');
       }
 
       setReservaSeleccionada(null);
-      if (canal === 'QR') {
-        clear();
-        setMesaId(String(seleccion.mesaId));
-        setReservaId(seleccion.id);
-        guardarModoCliente('local');
-        marcarQrValidado();
-        navigate('/cliente/menu');
-      } else {
-        setMensajeAccion('Listo. Avisamos al mozo que estás esperando atención en tu mesa.');
-        setRefreshKey((key) => key + 1);
-      }
+      limpiarVisitaSesion(cliente?.id);
+      clear();
+      setMesaId(String(seleccion.mesaId));
+      setReservaId(seleccion.id);
+      guardarModoCliente('local');
+      marcarQrValidado();
+      navigate('/cliente/menu');
     } catch (error) {
-      setMensajeAccion(error instanceof Error ? error.message : 'No se pudo registrar tu opción de atención.');
+      const mensaje = tiempoAgotado
+        ? 'El servidor tardó demasiado en responder. Revisa tu conexión e inténtalo nuevamente.'
+        : error instanceof TypeError
+          ? 'No se pudo conectar con el servidor. Revisa tu conexión e inténtalo nuevamente.'
+          : error instanceof Error
+            ? error.message
+            : 'No se pudo registrar tu opción de atención. Inténtalo nuevamente.';
+      setMensajeAccion(mensaje);
     } finally {
+      window.clearTimeout(timeout);
       setReservaAccionId(null);
     }
   }
@@ -195,7 +185,7 @@ export function ClienteReservasPage() {
       setMensajeAccion('Ese QR no corresponde a la mesa asignada a esta reserva. Escanea el QR de tu mesa reservada.');
       return;
     }
-    void guardarAtencionReserva(seleccion, 'QR');
+    void guardarAtencionReserva(seleccion);
   }
 
   async function cancelarReserva(reserva: Reserva) {
@@ -249,46 +239,19 @@ export function ClienteReservasPage() {
           <section className="y-flow-hero y-cliente-flow-hero" aria-labelledby="reservas-guest-title">
             <div className="y-flow-hero__content">
               <span className="y-flow-hero__eyebrow"><CalendarDays size={14} /> Reservas</span>
-              <h1 id="reservas-guest-title" className="y-flow-hero__title">Solicita una mesa.</h1>
+              <h1 id="reservas-guest-title" className="y-flow-hero__title">Consulta tus reservas.</h1>
               <p className="y-flow-hero__description">
-                Cuéntanos cuándo vienes y para cuántas personas. Podrás revisar el estado de tu solicitud desde tu cuenta.
+                Inicia sesión para revisar las reservas asociadas a tu cuenta.
               </p>
             </div>
           </section>
-          <section className="y-guest-content" aria-label="Cómo solicitar una reserva">
+          <section className="y-guest-content" aria-label="Acceso a tus reservas">
             <div className="y-guest-section-heading">
-              <span className="y-cliente-kicker">Una visita para disfrutar</span>
-              <h2>Planea tu momento en Yemheng</h2>
-              <p>Organiza los detalles de tu visita y el equipo revisará tu solicitud.</p>
+              <span className="y-cliente-kicker">Tu cuenta Yemheng</span>
+              <h2>Revisa tus reservas</h2>
+              <p>Accede para consultar el estado de tus reservas y los detalles de tu visita.</p>
             </div>
-            <div className="y-guest-steps">
-              <article className="y-panel y-guest-step">
-                <span className="y-guest-step__icon"><CalendarDays size={23} /></span>
-                <span className="y-guest-step__number">01</span>
-                <h2>Elige cuándo venir</h2>
-                <p>Indica la fecha y hora que prefieres para tu visita.</p>
-              </article>
-              <article className="y-panel y-guest-step">
-                <span className="y-guest-step__icon"><UsersRound size={23} /></span>
-                <span className="y-guest-step__number">02</span>
-                <h2>Cuéntanos cuántos son</h2>
-                <p>Agrega la cantidad de personas y cualquier observación importante.</p>
-              </article>
-              <article className="y-panel y-guest-step">
-                <span className="y-guest-step__icon"><ClipboardCheck size={23} /></span>
-                <span className="y-guest-step__number">03</span>
-                <h2>Envía tu solicitud</h2>
-                <p>El equipo revisará la solicitud y podrás consultar su estado desde tu cuenta.</p>
-              </article>
-            </div>
-            <div className="y-guest-note">
-              <Clock3 size={18} />
-              <p>Enviar una solicitud no confirma automáticamente una mesa; espera la confirmación del local.</p>
-            </div>
-            <div className="y-guest-explore-links">
-              <Link to="/cliente/menu">Descubre la carta antes de venir <span aria-hidden="true">→</span></Link>
-              <Link to="/cliente/delivery">¿Te quedas en casa? Conoce el delivery <span aria-hidden="true">→</span></Link>
-            </div>
+            <Link to="/cliente/login" className="y-btn">Iniciar sesión</Link>
           </section>
         </main>
       </div>
@@ -306,40 +269,17 @@ export function ClienteReservasPage() {
           <div className="y-flow-hero__content">
             <span className="y-flow-hero__eyebrow">Tu cuenta</span>
             <h1 id="reservas-title" className="y-flow-hero__title">Tus reservas, en un solo lugar.</h1>
-            <p className="y-flow-hero__description">Consulta el estado de las solicitudes vinculadas a tu cuenta o envía una nueva.</p>
+            <p className="y-flow-hero__description">Consulta el estado de las reservas vinculadas a tu cuenta.</p>
           </div>
         </section>
-        <div className="y-tabs">
-          <button className={tab === 'mis' ? 'on' : ''} onClick={() => setTab('mis')}>Mis reservas</button>
-          <button className={tab === 'nueva' ? 'on' : ''} onClick={() => setTab('nueva')}>Nueva reserva</button>
-        </div>
         {mensajeAccion && <p className="y-reserva-form__message" role="alert">{mensajeAccion}</p>}
 
-      {tab === 'nueva' ? (
-        <div className={`y-reservas-layout${reservasActuales.length === 0 ? ' y-reservas-layout--single' : ''}`}>
-            <div>
-              <ReservaForm onDone={onDone} baseUrl="/api/v1/cliente/reservas" token={token} />
-            </div>
-          {reservasActuales.length > 0 && (
-            <div>
-              <>
-                <h3 className="font-d" style={{ fontSize: 16, margin: '0 0 10px' }}>Mis reservas</h3>
-                <div style={{ display: 'grid', gap: 10 }}>
-                  {reservasActuales.map((r) => (
-                    <ReservaCard key={r.id_reserva} r={r} nombre={cliente?.nombre} {...accionesReserva} />
-                  ))}
-                </div>
-              </>
-            </div>
-          )}
-        </div>
-      ) : ((loading && reservasActuales.length === 0 && reservasHistorial.length === 0) && !refrescando) ? (
+      {(loading && reservasActuales.length === 0 && reservasHistorial.length === 0) && !refrescando ? (
         <Loading text="Cargando reservas…" />
       ) : error ? (
         <div className="y-panel y-cliente-empty" role="alert">
           <b>No pudimos consultar tus reservas</b>
           <p>{error}</p>
-          <button className="y-btn line sm" onClick={() => setTab('nueva')}>Solicitar una reserva</button>
         </div>
       ) : (
         <section aria-label="Reservas activas">
@@ -365,7 +305,7 @@ export function ClienteReservasPage() {
               ))}
             </div>
           ) : (
-            <Empty title="No tienes reservas activas" sub="Tus reservas atendidas o canceladas están en el historial." />
+            <Empty title="No tienes reservas activas" sub="Tus reservas finalizadas o canceladas están en el historial." />
           )}
         </section>
       )}
@@ -388,7 +328,7 @@ export function ClienteReservasPage() {
                   Historial de reservas
                 </h2>
                 <p className="mt-1 text-sm text-gray-600">
-                  Reservas atendidas y canceladas, de la más reciente a la más antigua.
+                  Reservas finalizadas y canceladas, de la más reciente a la más antigua.
                 </p>
               </div>
               <button
@@ -401,7 +341,7 @@ export function ClienteReservasPage() {
               </button>
             </div>
             {reservasHistorial.length === 0 ? (
-              <Empty title="Historial vacío" sub="Las reservas atendidas o canceladas aparecerán aquí." />
+              <Empty title="Historial vacío" sub="Las reservas finalizadas o canceladas aparecerán aquí." />
             ) : (
               <>
                 <div className="grid max-h-[60vh] gap-3 overflow-y-auto p-1">
@@ -434,69 +374,6 @@ export function ClienteReservasPage() {
                 </div>
               </>
             )}
-          </section>
-        </div>
-      )}
-      {reservaSeleccionada && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <section
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="reserva-atencion-titulo"
-            className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl"
-          >
-            <div className="flex items-start justify-between gap-4">
-              <div>
-                <h2 id="reserva-atencion-titulo" className="text-xl font-bold text-[#7F1518]">
-                  {reservaSeleccionada.canalAtencion === 'QR' ? 'Continúa por QR' : '¿Cómo quieres hacer tu pedido?'}
-                </h2>
-                <p className="mt-2 text-sm text-gray-600">
-                  {reservaSeleccionada.canalAtencion === 'QR'
-                    ? 'Ya elegiste pedir por QR. Escanea el código de la mesa asignada a tu reserva.'
-                    : 'Para pedir por QR, escanea el código de la mesa asignada a tu reserva.'}
-                </p>
-                {mensajeAccion && <p role="alert" className="mt-2 text-sm text-[#A61E22]">{mensajeAccion}</p>}
-              </div>
-              <button
-                type="button"
-                aria-label="Cerrar opciones"
-                onClick={() => setReservaSeleccionada(null)}
-                disabled={reservaAccionId != null}
-                className="rounded-lg p-1 text-gray-500 hover:bg-gray-100"
-              >
-                <X size={18} />
-              </button>
-            </div>
-            <div className="mt-5 grid gap-3">
-              <button
-                type="button"
-                onClick={() => void elegirAtencionReserva('QR')}
-                disabled={reservaAccionId != null}
-                className="flex items-center justify-center gap-2 rounded-xl bg-[#A61E22] px-5 py-3 font-semibold text-white disabled:opacity-60"
-              >
-                <ScanLine size={18} />
-                {reservaSeleccionada.canalAtencion === 'QR' ? 'Volver a escanear QR' : 'Pedir por QR'}
-              </button>
-              {reservaSeleccionada.canalAtencion == null && (
-                <button
-                  type="button"
-                  onClick={() => void elegirAtencionReserva('MOZO')}
-                  disabled={reservaAccionId != null}
-                  className="flex items-center justify-center gap-2 rounded-xl border border-[#A61E22] px-5 py-3 font-semibold text-[#7F1518] disabled:opacity-60"
-                >
-                  <Bell size={18} />
-                  Solicitar atención del mozo
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => setReservaSeleccionada(null)}
-                disabled={reservaAccionId != null}
-                className="rounded-xl px-5 py-2 text-sm text-gray-600 hover:bg-gray-100"
-              >
-                Ahora no
-              </button>
-            </div>
           </section>
         </div>
       )}

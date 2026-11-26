@@ -36,12 +36,13 @@ import { productosRouter } from './routes/productos.js';
 import { tiposMesaRouter } from './routes/tipos-mesa.js';
 import { unidadesRouter } from './routes/unidades.js';
 import { ventasRouter } from './routes/ventas.js';
+import { combosAdminRouter, combosPublicRouter } from './routes/combos.js';
 
 export function createApp() {
   const app = express();
   app.set('trust proxy', env.TRUST_PROXY_HOPS);
 
-  app.use(cors());
+  app.use(cors({ methods: ['GET', 'HEAD', 'PUT', 'POST', 'DELETE', 'OPTIONS', 'PATCH'] }));
   app.use(express.json());
 
   // Sentry request handler (captura requests como breadcrumbs para contexto de errores)
@@ -86,6 +87,8 @@ export function createApp() {
   app.use('/api/v1/unidades', unidadesRouter);
   app.use('/api/v1/tipos-mesa', tiposMesaRouter);
   app.use('/api/v1/ventas', ventasRouter);
+  app.use('/api/v1/combos', combosPublicRouter);
+  app.use('/api/v1/admin/combos', combosAdminRouter);
 
   app.use('/api/v1/auditoria', auditoriaRouter);
   app.use('/api/v1/inventario', inventarioRouter);

@@ -5,7 +5,6 @@ export interface Categoria {
   n_categoriaproducto: string;
   descripcion?: string | null;
   area_despacho?: string | null;
-  orden_carta?: number | null;
   estado?: string | null;
 }
 
@@ -86,6 +85,7 @@ export interface Reserva {
   cliente_nombre?: string;
   mesa_numero?: string;
   pedido_id?: number | null;
+  pedido_cerrado?: boolean;
 }
 
 export interface Delivery {

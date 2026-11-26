@@ -1,6 +1,7 @@
 import { useEffect, useState, useCallback, useRef, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { MapPin, RefreshCw, PackageCheck } from 'lucide-react';
+import { Loading } from '../../../components/ui';
 import { MapLeaflet } from '@/shared/ui/MapLeaflet';
 import { api } from '@/shared/services/api-client';
 import { toast } from '@/shared/ui/use-toast';
@@ -154,11 +155,7 @@ export function StaffSeguimientoPage() {
   const ahora = () => new Date().toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit' });
 
   if (loading) {
-    return (
-      <div className="y-shell y-responsive-page p-6 text-center text-gray-500">
-        <RefreshCw size={20} className="animate-spin mx-auto mb-3" /> Cargando seguimiento en vivo…
-      </div>
-    );
+    return <Loading text="Cargando seguimiento en vivo…" />;
   }
 
   if (error && deliveries.length === 0) {

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Loading } from '../../../components/ui';
 import { verActaCierre, type ActaCierreInfo } from '../staff-service';
 
 const fmt = (n: number) => `S/ ${n.toFixed(2)}`;
@@ -17,7 +18,7 @@ export function CajaActa({ aperturaId }: Props) {
   }, [aperturaId]);
 
   if (error) return <div className="y-chip bad">{error === 'TURNO_NO_ABIERTO' ? 'Turno no encontrado.' : error}</div>;
-  if (!acta) return <p className="caja-muted">Cargando acta…</p>;
+  if (!acta) return <Loading text="Cargando acta…" compact />;
 
   return (
     <div className="acta-z" style={{ background: '#fff', color: '#1f1f1f', border: '1px solid #dcdcdc', borderRadius: 12, padding: '18px 14px', maxWidth: 340, margin: '0 auto', fontFamily: '"Plus Jakarta Sans", system-ui, sans-serif', fontSize: 11.5, lineHeight: 1.45 }}>

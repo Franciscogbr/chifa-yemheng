@@ -4,7 +4,7 @@ import { loggingConfig } from '../config/logging.js';
 
 export const httpLogger = (pinoHttp as any)({
   logger,
-  redactReqBody: ['clave', 'password', 'token', 'authorization'],
+  redactReqBody: ['clave', 'password', 'token', 'authorization', 'actual', 'nueva'],
   redactResBody: ['clave', 'password', 'token'],
   customLogLevel: (res: { statusCode: number }, err?: Error) => {
     if (res.statusCode >= 500 || err) return 'error';
@@ -19,7 +19,13 @@ export const httpLogger = (pinoHttp as any)({
     req: (req: any) => {
       const headers = req.headers || {};
       const body = req.method === 'POST' || req.method === 'PUT' || req.method === 'PATCH'
-        ? { ...req.body, clave: '[REDACTED]', password: '[REDACTED]' }
+        ? {
+            ...req.body,
+            clave: '[REDACTED]',
+            password: '[REDACTED]',
+            actual: '[REDACTED]',
+            nueva: '[REDACTED]',
+          }
         : undefined;
       return {
         id: req.id,

@@ -51,6 +51,7 @@ Autenticar al personal interno del restaurante (cajero, mozo, cocina, repartidor
 Permite:
 
 - Iniciar sesión con usuario + contraseña.
+- Recuperar o cambiar la contraseña con un código enviado al correo verificado.
 - Bloquear tras 3 intentos fallidos.
 - Rechazar usuarios inactivos.
 - Cargar menú según roles y permisos (RBAC).
@@ -317,6 +318,23 @@ Response 401: { error: CREDENCIALES_INVALIDAS | BLOQUEADO | INACTIVO }
 ```
 
 ---
+
+## Recuperación de contraseña
+
+Desde el login, el personal ingresa su usuario y solicita un código. La recuperación
+solo se habilita cuando el usuario tiene un correo válido y único entre el personal.
+El código se valida con Supabase Auth; no se guarda en una tabla propia. Al completar
+el cambio, se actualiza la clave interna y se revocan las sesiones anteriores.
+
+Desde una sesión activa, la opción **Cambiar contraseña** también envía un código al
+correo asociado y pide la nueva contraseña. Las cuentas sin correo, con correo
+duplicado o con un correo ya usado por otra identidad de Supabase deben corregirse
+antes de habilitar la recuperación. Nunca se vincula una identidad Auth existente
+solo por coincidencia de correo.
+
+Para que Supabase envíe el código visible, configurar las plantillas de correo
+**Confirm signup** y **Reset password** para incluir `{{ .Token }}`. Se puede
+mantener `{{ .ConfirmationURL }}` como alternativa de acceso por enlace.
 
 ## Mis Permisos
 

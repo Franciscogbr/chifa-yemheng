@@ -1,6 +1,7 @@
 import { leerToken } from '../../auth/login/auth-service';
 import type {
   ParametrosNegocio,
+  DireccionGeografica,
   SugerenciaDireccion,
   TarifaDistrito,
   TarifaForm,
@@ -67,14 +68,31 @@ export async function sugerirDirecciones(query: string): Promise<SugerenciaDirec
 
 /** Convierte coordenadas en una direccion legible. */
 export async function reversarGeocodificacion(lat: number, lng: number): Promise<string | null> {
+  const resultado = await reversarGeocodificacionDetallada(lat, lng);
+  return resultado?.etiqueta ?? null;
+}
+
+export async function reversarGeocodificacionDetallada(
+  lat: number,
+  lng: number,
+): Promise<DireccionGeografica | null> {
   try {
     const res = await fetch(
       `${NOMINATIM}/reverse?format=json&lat=${lat}&lon=${lng}&zoom=18&addressdetails=1`,
       { headers: { 'User-Agent': 'ChifaYemheng/1.0', 'Accept-Language': 'es' } },
     );
     if (!res.ok) return null;
-    const data = (await res.json()) as { display_name?: string };
-    return data.display_name ?? null;
+    const data = (await res.json()) as {
+      display_name?: string;
+      address?: Record<string, string | undefined>;
+    };
+    if (!data.display_name) return null;
+    return {
+      etiqueta: data.display_name,
+      componentes: Object.fromEntries(
+        Object.entries(data.address ?? {}).filter((entry): entry is [string, string] => Boolean(entry[1])),
+      ),
+    };
   } catch {
     return null;
   }

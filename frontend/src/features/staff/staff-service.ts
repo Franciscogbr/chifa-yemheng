@@ -25,6 +25,7 @@ export type EstadoPreparacion = 'P' | 'L' | 'A';
 
 export interface TicketLinea {
   id: number;
+  clienteId?: number | null;
   producto: string;
   cantidad: number;
   notaCocina: string | null;
@@ -32,6 +33,20 @@ export interface TicketLinea {
   fechaSolicitud: string | null;
   fechaAtencion: string | null;
   fechaEntregaMozo: string | null;
+  estadoRegistro?: 'A' | 'I';
+  pedidoComboId?: number | null;
+  comboId?: number | null;
+  nombreComboSnapshot?: string | null;
+  comboNumeroUnidad?: number | null;
+}
+
+export interface TicketCombo {
+  id: number;
+  clienteId?: number | null;
+  nombre: string;
+  cantidad: number;
+  precioUnitario: number;
+  subTotal: number;
 }
 
 export type CanalOrigenPedido = 'QR' | 'WEB' | 'PRESENCIAL';
@@ -52,10 +67,43 @@ export interface Ticket {
     nombre: string;
     esOrganizador: boolean;
     consumoEstimado: number;
+    esComensalTemporal?: boolean;
+    cuentaSolicitada?: boolean;
   }[];
   anulado: 'S' | 'N';
   facturado: 'S' | 'N';
   detalles: TicketLinea[];
+  combos?: TicketCombo[];
+}
+
+export interface ComboMozo {
+  id: number;
+  nombre: string;
+  descripcion: string | null;
+  precio: number;
+  imagenUrl: string | null;
+  componentes: { idProducto: number; producto: string; cantidad: number }[];
+}
+
+export interface CuentaMesaMozo {
+  idCuenta: number;
+  clienteId: number;
+  nombre: string;
+  estadoCuenta: 'ABIERTA' | 'PAGADA';
+  solicitudCuenta: string | null;
+  saldoPendiente: number;
+  montoPagado: number;
+  idVenta: number | null;
+  serieComprobante: string | null;
+  numeroComprobante: string | null;
+  items: {
+    id: number;
+    nombre: string;
+    cantidad: number;
+    subtotal: number;
+    estadoPreparacion: string;
+    combo: boolean;
+  }[];
 }
 
 export interface ReservaEsperandoMozo {
@@ -106,6 +154,16 @@ export interface CobroResult {
   numero: string;
   total: number;
   vuelto: number;
+}
+
+export interface CobroParticipanteResult {
+  idCuenta: number;
+  idVenta: number;
+  serie: string;
+  numero: string;
+  total: number;
+  vuelto: number;
+  mesaLiquidada: boolean;
 }
 
 export interface CierrePendiente {
@@ -182,19 +240,42 @@ export function agregarLinea(
   productoId: number,
   cantidad: number,
   nota: string,
+  clienteId?: number,
 ): Promise<Ticket> {
   return fetch(`${BASE}/pedidos/${pedidoId}/detalles`, {
     method: 'POST',
     headers: headers(),
-    body: JSON.stringify({ producto: productoId, cantidad, nota }),
+    body: JSON.stringify({ producto: productoId, cantidad, nota, ...(clienteId ? { cliente: clienteId } : {}) }),
   }).then(lanzar<Ticket>);
 }
 
-export function abrirPedidoMesa(mesaId: number, comensales: number): Promise<Ticket> {
+export function listarCombosMozo(): Promise<ComboMozo[]> {
+  return fetch(`${BASE}/combos/activos`, { headers: headers() }).then(lanzar<ComboMozo[]>);
+}
+
+export function agregarComboPedido(
+  pedidoId: number,
+  combo: number,
+  cantidad: number,
+  nota: string,
+  clienteId?: number,
+): Promise<Ticket> {
+  return fetch(`${BASE}/pedidos/${pedidoId}/combos`, {
+    method: 'POST',
+    headers: headers(),
+    body: JSON.stringify({ combo, cantidad, nota, ...(clienteId ? { cliente: clienteId } : {}) }),
+  }).then(lanzar<Ticket>);
+}
+
+export function abrirPedidoMesa(
+  mesaId: number,
+  obs = '',
+  nombresCuentas: string[] = [],
+): Promise<Ticket> {
   return fetch(`${BASE}/pedidos`, {
     method: 'POST',
     headers: headers(),
-    body: JSON.stringify({ tipo: 1, mesa: mesaId, comensales }),
+    body: JSON.stringify({ tipo: 1, mesa: mesaId, obs, nombresCuentas }),
   }).then(lanzar<Ticket>);
 }
 
@@ -204,6 +285,35 @@ export function pedirCuenta(pedidoId: number): Promise<{ ok: true; pedidoId: num
     headers: headers(),
     body: JSON.stringify({}),
   }).then(lanzar<{ ok: true; pedidoId: number; estado: string }>);
+}
+
+export function listarCuentasMesaMozo(pedidoId: number): Promise<CuentaMesaMozo[]> {
+  return fetch(`${BASE}/pedidos/${pedidoId}/cuentas`, { headers: headers() })
+    .then(lanzar<CuentaMesaMozo[]>);
+}
+
+export function solicitarCuentaParticipante(pedidoId: number, cuentaId: number): Promise<{ ok: true }> {
+  return fetch(`${BASE}/pedidos/${pedidoId}/cuentas/${cuentaId}/solicitar`, {
+    method: 'PATCH',
+    headers: headers(),
+    body: JSON.stringify({}),
+  }).then(lanzar<{ ok: true }>);
+}
+
+export function cerrarMesaCuentasPagadas(pedidoId: number): Promise<{ ok: true }> {
+  return fetch(`${BASE}/pedidos/${pedidoId}/cerrar-mesa-cuentas-pagadas`, {
+    method: 'PATCH',
+    headers: headers(),
+    body: JSON.stringify({}),
+  }).then(lanzar<{ ok: true }>);
+}
+
+export function cancelarAperturaMesaVacia(pedidoId: number): Promise<{ ok: true }> {
+  return fetch(`${BASE}/pedidos/${pedidoId}/cancelar-apertura-mesa-vacia`, {
+    method: 'PATCH',
+    headers: headers(),
+    body: JSON.stringify({}),
+  }).then(lanzar<{ ok: true }>);
 }
 
 export function listarEntregasMozo(): Promise<Ticket[]> {
@@ -257,6 +367,27 @@ export function registrarCobro(input: {
     headers: headers(),
     body: JSON.stringify(input),
   }).then(lanzar<CobroResult>);
+}
+
+export function registrarCobroParticipante(input: {
+  pedidoId: number;
+  clienteId: number;
+  cajaId: number;
+  tipoDocumento: '03';
+  participanteNombre: string;
+  pagos: {
+    metodoPagoId: number;
+    monto: number;
+    montoRecibido: number | null;
+    referencia: string;
+    banco: string;
+  }[];
+}): Promise<CobroParticipanteResult> {
+  return fetch(`${BASE}/caja/cobro-participante`, {
+    method: 'POST',
+    headers: headers(),
+    body: JSON.stringify(input),
+  }).then(lanzar<CobroParticipanteResult>);
 }
 
 export function registrarMovimientoCaja(input: {
@@ -476,6 +607,32 @@ export interface ComprobanteData {
   comprobante: Record<string, unknown> | null;
   emisor: Record<string, unknown> | null;
   pagos: Record<string, unknown>[];
+}
+
+export interface ComprobanteHistorialItem {
+  idVenta: number;
+  fecha: string;
+  tipoDocumento: '01' | '03';
+  serie: string;
+  numero: string;
+  total: number;
+  anulada: boolean;
+}
+
+export interface ComprobanteHistorialPagina {
+  data: ComprobanteHistorialItem[];
+  total: number;
+  offset: number;
+  limit: number;
+}
+
+export function listarComprobantesCajaTurno(
+  aperturaId: number,
+  offset: number,
+  limit: number,
+): Promise<ComprobanteHistorialPagina> {
+  return fetch(`${BASE}/caja/turno/${aperturaId}/comprobantes?offset=${offset}&limit=${limit}`, { headers: headers() })
+    .then(lanzar<ComprobanteHistorialPagina>);
 }
 
 export function verComprobante(ventaId: number): Promise<ComprobanteData> {

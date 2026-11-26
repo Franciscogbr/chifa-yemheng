@@ -38,6 +38,10 @@ export const deliveryAsignarSchema = z.object({
   costoEnvio: z.number().finite().min(0).optional(),
 });
 
+export const deliverySolicitudSchema = z.object({
+  decision: z.enum(['ACEPTAR', 'RECHAZAR']),
+});
+
 export const sugerirCostoQuerySchema = z.object({
   lat: z.coerce.number().min(-90).max(90).optional(),
   lng: z.coerce.number().min(-180).max(180).optional(),
@@ -70,5 +74,6 @@ export type TarifaUpsert = z.infer<typeof tarifaUpsertSchema>;
 export type DeliveryQuery = z.infer<typeof deliveryQuerySchema>;
 export type DeliveryCreate = z.infer<typeof deliveryCreateSchema>;
 export type DeliveryAsignar = z.infer<typeof deliveryAsignarSchema>;
+export type DeliverySolicitud = z.infer<typeof deliverySolicitudSchema>;
 export type SugerirCostoQuery = z.infer<typeof sugerirCostoQuerySchema>;
 export type SugerirCostoResponse = z.infer<typeof sugerirCostoResponseSchema>;

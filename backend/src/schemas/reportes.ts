@@ -32,7 +32,7 @@ export const reportesMovimientosQuerySchema = z.object({
 export const reportesReservasQuerySchema = z.object({
   desde: z.string().optional(),
   hasta: z.string().optional(),
-  estado: z.enum(['P', 'C', 'A', 'X']).optional(),
+  estado: z.enum(['P', 'C', 'A', 'X', 'N']).optional(),
 });
 
 export const reportesDeliveryQuerySchema = z.object({

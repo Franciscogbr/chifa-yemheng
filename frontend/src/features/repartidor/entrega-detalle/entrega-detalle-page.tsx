@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { NumericInput } from '../../../components/numeric-input';
+import { Loading } from '../../../components/ui';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, Bike, CheckCircle2, ExternalLink, MapPin, Phone, ReceiptText } from 'lucide-react';
 import { fmtPEN } from '@/lib/format';
@@ -225,7 +227,7 @@ export function EntregaDetallePage() {
   }, [pins]);
 
   if (loading) {
-    return <div className="y-shell y-responsive-page p-6 text-center text-gray-500">Cargando detalle de la entrega…</div>;
+    return <Loading text="Cargando detalle de la entrega…" />;
   }
 
   if (error || !entrega) {
@@ -413,8 +415,7 @@ export function EntregaDetallePage() {
                   <div className="flex flex-col gap-2">
                     <label className="flex flex-col gap-1">
                       <span className="text-xs font-bold uppercase opacity-60">Monto cobrado *</span>
-                      <input
-                        type="number"
+                      <NumericInput
                         step="0.01"
                         min="0"
                         value={formVenta.monto}

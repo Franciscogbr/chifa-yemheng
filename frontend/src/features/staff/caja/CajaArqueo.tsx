@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { Loading } from '../../../components/ui';
 import {
   registrarArqueo,
   type ArqueoResultado,
@@ -14,9 +15,10 @@ interface Props {
   cajaNombre: string;
   saldoTeorico: number;
   onHecho: (msg: string) => void;
+  onBlocked: (codigo: string) => void;
 }
 
-export function CajaArqueo({ cajaId, aperturaId, cajaNombre, saldoTeorico, onHecho }: Props) {
+export function CajaArqueo({ cajaId, aperturaId, cajaNombre, saldoTeorico, onHecho, onBlocked }: Props) {
   const [resumen, setResumen] = useState<MovimientoResumen | null>(null);
   const [cargando, setCargando] = useState(true);
   const [observacion, setObservacion] = useState('');
@@ -59,11 +61,15 @@ export function CajaArqueo({ cajaId, aperturaId, cajaNombre, saldoTeorico, onHec
           : `Arqueo ${r.resultado.toLowerCase()} (${fmt(r.diferencia)})${r.idIncidencia ? ` — incidencia #${r.idIncidencia}` : ''}${r.requiereSupervisor ? ' — requiere validación de supervisor' : ''}.`,
       );
     } catch (e) {
-      setError((e as Error).message);
+      if (e instanceof Error && e.message === 'PEDIDOS_POR_COBRAR') {
+        onBlocked(e.message);
+      } else {
+        setError(e instanceof Error ? e.message : 'No se pudo registrar el arqueo.');
+      }
     } finally {
       setEnviando(false);
     }
-  }, [cajaId, cajaNombre, observacion, onHecho]);
+  }, [cajaId, cajaNombre, observacion, onHecho, onBlocked]);
 
   if (resultado) {
     return (
@@ -93,9 +99,7 @@ export function CajaArqueo({ cajaId, aperturaId, cajaNombre, saldoTeorico, onHec
       </div>
 
       {cargando ? (
-        <p style={{ color: 'var(--text-muted)', fontSize: 13, marginTop: 10 }}>
-          Cargando movimientos del turno…
-        </p>
+        <Loading text="Cargando movimientos del turno…" compact />
       ) : error ? (
         <div className="y-chip bad" style={{ marginTop: 10 }}>
           {error}

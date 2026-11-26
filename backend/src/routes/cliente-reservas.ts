@@ -1,5 +1,7 @@
 import { Router } from 'express';
 import {
+  getClienteReservaCapacidadMaxima,
+  getClienteReservaDisponibilidad,
   deleteClienteReserva,
   getContinuacionReservaCliente,
   getMisReservasCli,
@@ -11,6 +13,8 @@ export const clienteReservasRouter = Router();
 
 clienteReservasRouter.use(clienteAuthGuard);
 clienteReservasRouter.get('/', getMisReservasCli);
+clienteReservasRouter.get('/capacidad-maxima', getClienteReservaCapacidadMaxima);
+clienteReservasRouter.get('/disponibilidad', getClienteReservaDisponibilidad);
 clienteReservasRouter.post('/', postClienteReserva);
 clienteReservasRouter.get('/:id/continuar', getContinuacionReservaCliente);
 clienteReservasRouter.delete('/:id', deleteClienteReserva);

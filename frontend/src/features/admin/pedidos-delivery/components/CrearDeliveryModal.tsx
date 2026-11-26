@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { NumericInput } from '../../../../components/numeric-input';
 import { api } from '@/shared/services/api-client';
 import { Badge } from '@/shared/ui/Badge';
 import { Button } from '@/shared/ui/Button';
@@ -479,8 +480,7 @@ export function CrearDeliveryModal({ abierto, onCerrar, onExito }: CrearDelivery
               <div className="flex-1">
                 <label className="block text-sm font-medium mb-1">Costo Envío *</label>
                 <div className="flex gap-2">
-                  <input
-                    type="number"
+                  <NumericInput
                     value={costoEnvio}
                     onChange={(e) => {
                       const costo = Number(e.target.value);

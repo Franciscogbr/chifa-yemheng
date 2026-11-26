@@ -9,7 +9,7 @@ export const turnoCajaSchema = z.object({
 
 const empresaSchema = z.object({
   razonSocial: z.string().min(1).max(140),
-  direccion: z.string().min(1).max(200),
+  direccion: z.string().max(150).default(''),
   ruc: z.string().regex(/^\d{11}$/, 'RUC de 11 dígitos'),
 });
 
@@ -33,6 +33,14 @@ export const cobroCajaSchema = z.object({
     monto: z.number().positive(),
     referencia: z.string().max(50).default(''),
   })).min(1).max(50).optional(),
+}).superRefine((data, ctx) => {
+  if (data.tipoDocumento === '01' && !data.clienteId && !data.empresa) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['empresa'],
+      message: 'EMPRESA_REQUERIDA_FACTURA',
+    });
+  }
 });
 
 /** Cobro de la cuenta individual de un participante de mesa compartida (S3). */
@@ -59,7 +67,7 @@ export const cobroParticipanteSchema = z
     })).min(1).max(20),
   })
   .superRefine((data, ctx) => {
-    if (data.tipoDocumento === '03' && !data.participanteDocumento) {
+    if (data.tipoDocumento === '03' && !data.participanteDocumento && !data.participanteNombre?.trim()) {
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['participanteDocumento'], message: 'DNI_REQUERIDO_BOLETA' });
     }
     if (data.tipoDocumento === '01' && !data.empresa) {

@@ -1,24 +1,27 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { ArrowLeft } from 'lucide-react';
 import { useCart } from '../../../contexts/CartContext';
 import { Ico } from '../../../components/Icon';
 import { QrScannerModal } from '../../../components/QrScannerModal';
 import { useClienteAuth } from '../auth/cliente-auth-context';
 import { mensajeError } from '../../../shared/errors';
+import { guardarPedidoMesa } from '../consumo/visita-session';
+import { useModoCliente } from '../auth/cliente-mode';
+import { DeliveryComandaReview } from './delivery-comanda-review';
 
 import { API_URL } from '../../../lib/api-url';
 const PLACEHOLDER_IMG = 'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" fill="none"%3E%3Crect width="96" height="96" fill="%23f0eded"/%3E%3Ctext x="48" y="54" text-anchor="middle" font-family="system-ui" font-size="28" fill="%238e706d"%3E🍽️%3C/text%3E%3C/svg%3E';
 
 export function ClienteComandaPage() {
-  const { items, mesaId, reservaId, setMesaId, setQty, remove, clear, subtotal, igv, total } = useCart();
+  const { items, comboItems, mesaId, reservaId, setReservaId, setQty, setComboQty, remove, removeCombo, clear, total } = useCart();
   const { cliente } = useClienteAuth();
+  const modo = useModoCliente();
   const navigate = useNavigate();
   const [enviando, setEnviando] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
-  const [pedidoId, setPedidoId] = useState<number | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [scannerOpen, setScannerOpen] = useState(false);
-
   useEffect(() => {
     if (!mesaId) {
       setErr(null);
@@ -26,7 +29,7 @@ export function ClienteComandaPage() {
   }, [mesaId]);
 
   async function enviarTanda() {
-    if (!mesaId || items.length === 0) return;
+    if (!mesaId || (items.length === 0 && comboItems.length === 0)) return;
 
     const token = localStorage.getItem('chifa.cliente.token');
     if (!token) {
@@ -37,8 +40,9 @@ export function ClienteComandaPage() {
 
     setEnviando(true);
     setMsg(null);
-    setPedidoId(null);
     setErr(null);
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), 45_000);
 
     const detalles = items.map((it) => ({
       producto: it.producto.id_producto,
@@ -48,33 +52,69 @@ export function ClienteComandaPage() {
     }));
 
     try {
-      const r = await fetch(`${API_URL}/cliente/pedidos/tanda`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          ...(reservaId != null ? { reservaId } : { mesa: Number(mesaId) }),
-          comensales: 1,
-          obs: '',
-          detalles,
-        }),
-      });
-      if (!r.ok) {
-        const b = (await r.json().catch(() => ({}))) as { error?: string };
-        throw new Error(b.error ?? `API ${r.status}`);
+      let pedidoIdNum: number | null = null;
+      if (detalles.length > 0) {
+        const r = await fetch(`${API_URL}/cliente/pedidos/tanda`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          signal: controller.signal,
+          body: JSON.stringify({
+            ...(reservaId != null ? { reservaId } : { mesa: Number(mesaId) }),
+            comensales: 1,
+            obs: '',
+            detalles,
+          }),
+        });
+        if (!r.ok) {
+          const b = (await r.json().catch(() => ({}))) as { error?: string };
+          throw new Error(b.error ?? `API ${r.status}`);
+        }
+        const data = (await r.json()) as { id?: number; pedidoId?: number };
+        pedidoIdNum = data.id ?? data.pedidoId ?? null;
       }
-      const data = (await r.json()) as { id?: number; pedidoId?: number };
-      const pedidoIdNum = data.id ?? data.pedidoId ?? null;
+      for (const combo of comboItems) {
+        const r = await fetch(`${API_URL}/cliente/pedidos/combos/tanda`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          signal: controller.signal,
+          body: JSON.stringify({
+            ...(reservaId != null ? { reservaId } : { mesa: Number(mesaId) }),
+            combo: combo.id,
+            cantidad: combo.cantidad,
+            nota: '',
+          }),
+        });
+        if (!r.ok) {
+          const b = (await r.json().catch(() => ({}))) as { error?: string };
+          throw new Error(b.error ?? `API ${r.status}`);
+        }
+        const data = (await r.json()) as { pedido?: { id?: number } };
+        pedidoIdNum = data.pedido?.id ?? pedidoIdNum;
+      }
       setMsg('Comanda enviada. Sigue el estado en tiempo real.');
-      setPedidoId(pedidoIdNum ?? null);
+      if (pedidoIdNum != null && cliente?.id != null) {
+        guardarPedidoMesa(cliente.id, mesaId, pedidoIdNum);
+      }
+      const reservaParaSiguienteTanda = reservaId;
       clear();
+      if (reservaParaSiguienteTanda != null) setReservaId(reservaParaSiguienteTanda);
       sessionStorage.removeItem('chifa.cliente.pending_mesa');
+      navigate('/cliente/mi-mesa');
     } catch (e) {
       const code = (e as Error).message;
-      setErr(mensajeError(code) || 'No se pudo enviar el pedido.');
+      setErr(
+        controller.signal.aborted
+          ? 'El servidor no respondió a tiempo. Revisa “Mi consumo” antes de volver a enviar para evitar duplicar el pedido.'
+          : mensajeError(code) || 'No se pudo enviar el pedido.',
+      );
     } finally {
+      window.clearTimeout(timeout);
       setEnviando(false);
     }
   }
@@ -83,6 +123,12 @@ export function ClienteComandaPage() {
     it.cantidad * Number(it.producto.precio);
 
   const totalQty = items.reduce((s, x) => s + x.cantidad, 0);
+  const subtotal = total / 1.18;
+  const igv = total - subtotal;
+
+  if (modo === 'casa') {
+    return <DeliveryComandaReview />;
+  }
 
   return (
     <>
@@ -191,27 +237,6 @@ export function ClienteComandaPage() {
                   {msg ?? `${items.length} ${items.length === 1 ? 'plato' : 'platos'} · ${totalQty} unidades en tu carrito. Revisa la selección antes de enviarla a cocina.`}
                 </p>
               )}
-              <div className="y-flow-hero__actions y-client-actions">
-                {msg && pedidoId != null ? (
-                  <>
-                    <Link className="y-btn y-btn-hero y-client-action-primary" to={`/cliente/pedido/${pedidoId}`}>
-                      Ver mi comanda
-                    </Link>
-                    <Link className="y-btn y-btn-hero-secondary y-client-action-secondary" to="/cliente/menu">
-                      Agregar otra tanda
-                    </Link>
-                  </>
-                ) : (
-                  <>
-                    <Link className="y-btn y-btn-hero-secondary y-client-action-secondary" to="/cliente/menu">
-                      {items.length > 0 ? 'Agregar más platos' : 'Elegir platos'}
-                    </Link>
-                    <Link className="y-btn y-btn-hero-secondary y-client-action-secondary" to="/cliente/mi-consumo">
-                      Ver mi comanda
-                    </Link>
-                  </>
-                )}
-              </div>
             </div>
           </section>
 
@@ -223,68 +248,101 @@ export function ClienteComandaPage() {
                 </div>
               )}
 
-              {items.length === 0 && !msg ? (
+              {items.length === 0 && comboItems.length === 0 && !msg ? (
                 <div className="y-panel" style={{ padding: 32, textAlign: 'center', flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center' }}>
                   <div style={{ color: 'var(--muted)', marginBottom: 12, display: 'block' }}>
                     <Ico n="store" size={48} />
                   </div>
                   <p style={{ color: 'var(--muted)', margin: 0 }}>No hay productos seleccionados en el carrito.</p>
                 </div>
-              ) : items.length > 0 ? (
+              ) : items.length > 0 || comboItems.length > 0 ? (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                  {items.map((it, index) => (
-                    <div
-                      key={it.producto.id_producto}
-                      className="y-comanda-item"
-                      style={{ animationDelay: `${index * 50}ms` }}
-                    >
+                  {comboItems.map((combo) => (
+                    <div key={`combo-${combo.id}`} className="y-comanda-item">
                       <button
                         className="y-comanda-remove"
-                        onClick={() => remove(it.producto.id_producto)}
-                        aria-label={`Quitar ${it.producto.n_producto}`}
+                        onClick={() => removeCombo(combo.id)}
+                        aria-label={`Quitar ${combo.nombre}`}
                       >
                         <Ico n="err" size={18} />
                       </button>
                       <div className="y-comanda-img-wrap">
                         <img
-                          src={it.producto.imagen || PLACEHOLDER_IMG}
-                          alt={it.producto.n_producto}
+                          src={combo.imagenUrl || PLACEHOLDER_IMG}
+                          alt={combo.nombre}
                           className="y-comanda-img"
                           loading="lazy"
                         />
                       </div>
                       <div className="y-comanda-info">
-                        <h3 className="y-comanda-name">{it.producto.n_producto}</h3>
-                        {it.nota && (
-                          <p className="y-comanda-note">📝 {it.nota}</p>
-                        )}
+                        <h3 className="y-comanda-name">{combo.nombre}</h3>
+                        <small style={{ color: 'var(--muted)' }}>
+                          {combo.componentes.map((item) => `${item.cantidad}× ${item.producto}`).join(' · ')}
+                        </small>
                         <div className="y-qty-hero">
-                          <button
-                            onClick={() => setQty(it.producto.id_producto, it.cantidad - 1)}
-                            disabled={it.cantidad <= 1}
-                            aria-label="Disminuir cantidad"
-                          >
+                          <button onClick={() => setComboQty(combo.id, combo.cantidad - 1)} disabled={combo.cantidad <= 1} aria-label="Disminuir combo">
                             <Ico n="minus" size={16} />
                           </button>
-                          <b>{it.cantidad}</b>
-                          <button
-                            onClick={() => setQty(it.producto.id_producto, it.cantidad + 1)}
-                            aria-label="Aumentar cantidad"
-                          >
+                          <b>{combo.cantidad}</b>
+                          <button onClick={() => setComboQty(combo.id, combo.cantidad + 1)} aria-label="Aumentar combo">
                             <Ico n="plus" size={16} />
                           </button>
                         </div>
                       </div>
-                      <div className="y-comanda-subtotal">
-                        S/ {itemLineTotal(it).toFixed(2)}
-                      </div>
+                      <div className="y-comanda-subtotal">S/ {(combo.cantidad * combo.precio).toFixed(2)}</div>
                     </div>
                   ))}
+                  {items.map((it, index) => {
+                    return (
+                      <div
+                        key={it.producto.id_producto}
+                        className="y-comanda-item"
+                        style={{ animationDelay: `${index * 50}ms` }}
+                      >
+                        <button
+                          className="y-comanda-remove"
+                          onClick={() => remove(it.producto.id_producto)}
+                          aria-label={`Quitar ${it.producto.n_producto}`}
+                        >
+                          <Ico n="err" size={18} />
+                        </button>
+                        <div className="y-comanda-img-wrap">
+                          <img
+                            src={it.producto.imagen || PLACEHOLDER_IMG}
+                            alt={it.producto.n_producto}
+                            className="y-comanda-img"
+                            loading="lazy"
+                          />
+                        </div>
+                        <div className="y-comanda-info">
+                          <h3 className="y-comanda-name">{it.producto.n_producto}</h3>
+                          {it.nota && <p className="y-comanda-note">📝 {it.nota}</p>}
+                          <div className="y-qty-hero">
+                            <button
+                              onClick={() => setQty(it.producto.id_producto, it.cantidad - 1)}
+                              disabled={it.cantidad <= 1}
+                              aria-label="Disminuir cantidad"
+                            >
+                              <Ico n="minus" size={16} />
+                            </button>
+                            <b>{it.cantidad}</b>
+                            <button
+                              onClick={() => setQty(it.producto.id_producto, it.cantidad + 1)}
+                              aria-label="Aumentar cantidad"
+                            >
+                              <Ico n="plus" size={16} />
+                            </button>
+                          </div>
+                        </div>
+                        <div className="y-comanda-subtotal">S/ {itemLineTotal(it).toFixed(2)}</div>
+                      </div>
+                    );
+                  })}
                 </div>
               ) : null}
             </section>
 
-            {items.length > 0 && <aside className="y-comanda-totals" aria-label="Resumen de pago">
+            {(items.length > 0 || comboItems.length > 0) && <aside className="y-comanda-totals" aria-label="Resumen de pago">
               <div className="y-totals">
                 <div className="y-totals-row">
                   <span>Subtotal (sin IGV)</span>
@@ -302,7 +360,7 @@ export function ClienteComandaPage() {
               <button
                 className="y-btn y-btn-hero"
                 style={{ width: '100%', marginTop: 12 }}
-                disabled={enviando || items.length === 0}
+                disabled={enviando || (items.length === 0 && comboItems.length === 0)}
                 onClick={() => void enviarTanda()}
               >
                 {enviando
@@ -311,15 +369,19 @@ export function ClienteComandaPage() {
               </button>
             </aside>}
           </div>
+          <Link className="y-comanda-back-to-menu" to="/cliente/menu">
+            <ArrowLeft size={17} aria-hidden="true" />
+            Regresar a la carta
+          </Link>
         </div>
       )}
 
       <QrScannerModal
         open={scannerOpen}
         onClose={() => setScannerOpen(false)}
-        onScan={(codigo) => {
-          setMesaId(codigo);
+        onScan={(_mesaId, _ambiente, codigoQr) => {
           setScannerOpen(false);
+          navigate(`/cliente/mesa/${encodeURIComponent(codigoQr)}`);
         }}
       />
     </>

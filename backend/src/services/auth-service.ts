@@ -2,12 +2,15 @@ import jwt from 'jsonwebtoken';
 import { env } from '../config/env.js';
 import type { LoginResponse } from '../models/auth.js';
 import { ClaveError, LoginError } from '../models/auth.js';
+import { logger } from '../loggers/index.js';
 import {
   leerEstadoUsuario,
   leerEstadoSesion,
   rpcCambiarClave,
+  rpcCompletarCambioClaveTemporal,
   rpcLogin,
   rpcPermisos,
+  sincronizarClaveAuthPersonal,
 } from '../repositories/auth-repository.js';
 import type { ClaveInput, LoginInput } from '../schemas/auth.js';
 
@@ -81,6 +84,7 @@ export async function loginService(input: LoginInput): Promise<LoginResponse> {
   ) {
     throw new LoginError('INACTIVO');
   }
+  const debeCambiarClave = estadoSesion.debeCambiarClave;
   const tipo = (fn.tipo_usuario ?? 'MOZO').toUpperCase();
   const payload = {
     sub: fn.id_usuario,
@@ -89,6 +93,7 @@ export async function loginService(input: LoginInput): Promise<LoginResponse> {
     roles: [tipo],
     permisos: permisos.map((p) => p.clave),
     authVersion: estadoSesion.authVersion,
+    debeCambiarClave,
   };
   const token = jwt.sign(payload, env.JWT_SECRET, { expiresIn: '8h' });
 
@@ -103,7 +108,7 @@ export async function loginService(input: LoginInput): Promise<LoginResponse> {
     },
     roles: [tipo],
     permisos: permisos.map((p) => p.clave),
-    rutaInicial: rutaInicial(tipo),
+    rutaInicial: debeCambiarClave ? '/auth/cambiar-clave' : rutaInicial(tipo),
   };
 }
 
@@ -111,12 +116,69 @@ export async function misPermisosService(idUsuario: number) {
   return rpcPermisos(idUsuario);
 }
 
-export async function cambiarClaveService(idUsuario: number, input: ClaveInput): Promise<void> {
+export async function cambiarClaveService(
+  idUsuario: number,
+  input: ClaveInput,
+  actorLogeo: string,
+  debeCambiarClave: boolean,
+  reqId: string,
+): Promise<void> {
+  if (input.nueva.length < 8 || input.nueva.length > 100) {
+    throw new ClaveError('VALIDATION_ERROR');
+  }
   if (input.nueva === input.actual) {
     throw new ClaveError('VALIDATION_ERROR');
   }
+  if (debeCambiarClave) {
+    logger.info({ reqId, userId: idUsuario, stage: 'database_update', outcome: 'started' }, 'Password change stage');
+    const databaseStartedAt = Date.now();
+    const res = await rpcCompletarCambioClaveTemporal(idUsuario, input.actual, input.nueva, actorLogeo);
+    logger.info({
+      reqId,
+      userId: idUsuario,
+      stage: 'database_update',
+      outcome: res.ok ? 'completed' : 'rejected',
+      durationMs: Date.now() - databaseStartedAt,
+    }, 'Password change stage');
+    if (res.ok) {
+      logger.info({ reqId, userId: idUsuario, stage: 'auth_sync', outcome: 'started' }, 'Password change stage');
+      const authSyncStartedAt = Date.now();
+      await sincronizarClaveAuthPersonal(idUsuario, input.nueva);
+      logger.info({
+        reqId,
+        userId: idUsuario,
+        stage: 'auth_sync',
+        outcome: 'completed',
+        durationMs: Date.now() - authSyncStartedAt,
+      }, 'Password change stage');
+      return;
+    }
+    const msg = (res.mensaje ?? '').toLowerCase();
+    if (msg.includes('incorrecta')) throw new ClaveError('ACTUAL_INCORRECTA');
+    if (msg.includes('bloqueado')) throw new ClaveError('BLOQUEADO');
+    throw new ClaveError('INACTIVO');
+  }
+  logger.info({ reqId, userId: idUsuario, stage: 'database_update', outcome: 'started' }, 'Password change stage');
+  const databaseStartedAt = Date.now();
   const res = await rpcCambiarClave(idUsuario, input.actual, input.nueva);
+  logger.info({
+    reqId,
+    userId: idUsuario,
+    stage: 'database_update',
+    outcome: res.ok ? 'completed' : 'rejected',
+    durationMs: Date.now() - databaseStartedAt,
+  }, 'Password change stage');
   if (res.ok) {
+    logger.info({ reqId, userId: idUsuario, stage: 'auth_sync', outcome: 'started' }, 'Password change stage');
+    const authSyncStartedAt = Date.now();
+    await sincronizarClaveAuthPersonal(idUsuario, input.nueva);
+    logger.info({
+      reqId,
+      userId: idUsuario,
+      stage: 'auth_sync',
+      outcome: 'completed',
+      durationMs: Date.now() - authSyncStartedAt,
+    }, 'Password change stage');
     return;
   }
   const msg = (res.mensaje ?? '').toLowerCase();

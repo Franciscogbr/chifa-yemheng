@@ -1,7 +1,7 @@
 import { supabase } from '../config/supabase.js';
-import type { MovimientoCreate, MovimientoQuery, RecetaCreate, RecetaQuery, RecetaUpdate, StockQuery } from '../schemas/inventario.js';
-import type { MovimientoInventario, MovimientoLista, Receta, StockInsumo } from '../models/inventario.js';
-import { createAudit, updateAudit } from '../utils/auditoria.js';
+import type { MovimientoCreate, MovimientoQuery, RecetaCreate, RecetaEstado, RecetaQuery, RecetaReplace, StockQuery } from '../schemas/inventario.js';
+import type { MovimientoInventario, MovimientoLista, Receta, RecetaGrupo, StockInsumo } from '../models/inventario.js';
+import { updateAudit } from '../utils/auditoria.js';
 
 interface MovimientoRow {
   id_movimientoinv: number;
@@ -40,6 +40,7 @@ interface StockRow {
 
 const MOV_SELECT = 'id_movimientoinv, id_producto, producto(n_producto), tipo_movimiento, cantidad, costo_unitario, observacion, f_movimiento, id_usuario';
 const RECETA_SELECT = 'id_receta, id_producto, producto!fk_receta_producto(n_producto), id_insumo, insumo:producto!fk_receta_insumo(n_producto, unidad_medida(n_unidad)), cantidad, estado';
+const RECETA_PAGE_SIZE = 1000;
 
 function mapMovimiento(row: MovimientoRow): MovimientoInventario {
   return {
@@ -130,123 +131,135 @@ export async function crearMovimiento(input: MovimientoCreate, usuarioId: number
   return mapMovimiento(data as unknown as MovimientoRow);
 }
 
-export async function listarRecetas(q: RecetaQuery): Promise<{ data: Receta[]; page: number; limit: number; total: number }> {
-  const desde = (q.page - 1) * q.limit;
-  const hasta = desde + q.limit - 1;
+export async function listarRecetas(q: RecetaQuery): Promise<{ data: RecetaGrupo[]; page: number; limit: number; total: number }> {
+  const rows: RecetaRow[] = [];
+  let cursor: number | null = null;
+  let obtenidas: RecetaRow[];
 
-  let query = supabase
-    .from('receta')
-    .select(RECETA_SELECT, { count: 'exact' })
-    .order('id_receta', { ascending: false })
-    .range(desde, hasta);
+  do {
+    let query = supabase
+      .from('receta')
+      .select(RECETA_SELECT)
+      .order('id_receta', { ascending: false })
+      .range(0, RECETA_PAGE_SIZE - 1);
+    if (q.productoId) query = query.eq('id_producto', q.productoId);
+    if (cursor !== null) query = query.lt('id_receta', cursor);
+    const { data, error } = await query;
+    if (error) throw new Error(`DB_LIST_FAIL: ${error.message}`);
+    obtenidas = (data ?? []) as unknown as RecetaRow[];
+    rows.push(...obtenidas);
+    if (obtenidas.length > 0) cursor = obtenidas[obtenidas.length - 1].id_receta;
+  } while (obtenidas.length === RECETA_PAGE_SIZE);
 
-  if (q.productoId) query = query.eq('id_producto', q.productoId);
-  if (q.texto) query = query.or(`producto.n_producto.ilike.%${q.texto}%,insumo.n_producto.ilike.%${q.texto}%`);
-  if (q.estado) query = query.eq('estado', q.estado);
+  const grupos = new Map<number, RecetaGrupo>();
+  for (const row of rows) {
+    if (row.estado === 'E') continue;
+    let grupo = grupos.get(row.id_producto);
+    if (!grupo) {
+      grupo = {
+        productoId: row.id_producto,
+        producto: row.producto?.n_producto ?? '',
+        estado: row.estado === 'A' ? 'A' : 'I',
+        insumos: [],
+      };
+      grupos.set(row.id_producto, grupo);
+    }
+    if (row.estado === 'A') {
+      if (grupo.insumos.some((insumo) => insumo.estado === 'I')) grupo.estado = 'M';
+      else if (grupo.estado !== 'M') grupo.estado = 'A';
+    } else if (grupo.insumos.some((insumo) => insumo.estado === 'A')) {
+      grupo.estado = 'M';
+    } else if (grupo.insumos.length === 0) {
+      grupo.estado = 'I';
+    }
+    const receta = mapReceta(row);
+    grupo.insumos.push({
+      id: receta.id,
+      insumoId: receta.insumoId,
+      insumo: receta.insumo,
+      cantidad: receta.cantidad,
+      unidad: receta.unidad,
+      estado: receta.estado === 'A' ? 'A' : 'I',
+    });
+  }
 
-  const { data, error, count } = await query;
-  if (error) throw new Error(`DB_LIST_FAIL: ${error.message}`);
+  let data = [...grupos.values()];
+  if (q.estado === 'A') data = data.filter((grupo) => grupo.estado === 'A' || grupo.estado === 'M');
+  if (q.estado === 'I') data = data.filter((grupo) => grupo.estado === 'I' || grupo.estado === 'M');
+  if (q.texto) {
+    const texto = q.texto.trim().toLocaleLowerCase();
+    data = data.filter((grupo) =>
+      grupo.producto.toLocaleLowerCase().includes(texto)
+      || grupo.insumos.some((insumo) => insumo.insumo.toLocaleLowerCase().includes(texto)),
+    );
+  }
+  data.sort((a, b) => a.producto.localeCompare(b.producto, 'es'));
+  const total = data.length;
+  const inicio = (q.page - 1) * q.limit;
   return {
-    data: ((data ?? []) as unknown as RecetaRow[]).map(mapReceta),
+    data: data.slice(inicio, inicio + q.limit),
     page: q.page,
     limit: q.limit,
-    total: count ?? 0,
+    total,
   };
 }
 
-export async function crearReceta(input: RecetaCreate, usucre: string, pc = ''): Promise<Receta> {
-  const { data: productos, error: productoErr } = await supabase
-    .from('producto')
-    .select('id_producto, tipo_producto, estado')
-    .in('id_producto', [input.productoId, input.insumoId]);
-  if (productoErr) throw new Error(`DB_PRODUCTO_FAIL: ${productoErr.message}`);
-  const rows = (productos ?? []) as { id_producto: number; tipo_producto: string; estado: string }[];
-  const producto = rows.find((row) => row.id_producto === input.productoId);
-  const insumo = rows.find((row) => row.id_producto === input.insumoId);
-  if (!producto || producto.estado !== 'A' || producto.tipo_producto === 'I') {
-    throw new Error('PRODUCTO_INVALIDO');
-  }
-  if (!insumo || insumo.estado !== 'A' || insumo.tipo_producto !== 'I') {
-    throw new Error('INSUMO_INVALIDO');
-  }
-
-  const { data: existente, error: recetaErr } = await supabase
-    .from('receta')
-    .select('id_receta')
-    .eq('id_producto', input.productoId)
-    .eq('id_insumo', input.insumoId)
-    .eq('estado', 'A')
-    .limit(1)
-    .maybeSingle();
-  if (recetaErr) throw new Error(`DB_GET_FAIL: ${recetaErr.message}`);
-  if (existente) throw new Error('RECETA_DUPLICADA');
-
-  const { data, error } = await supabase
-    .from('receta')
-    .insert({
-      id_producto: input.productoId,
-      id_insumo: input.insumoId,
-      cantidad: input.cantidad,
-      ...createAudit(usucre, pc),
-    })
-    .select(RECETA_SELECT)
-    .single();
-  if (error) throw new Error(`DB_CREATE_FAIL: ${error.message}`);
-  return mapReceta(data as unknown as RecetaRow);
+export async function guardarRecetaCompleta(
+  input: RecetaCreate | (RecetaReplace & { productoId: number }),
+  usucre: string,
+  pc = '',
+  soloNueva = false,
+): Promise<number> {
+  const { data, error } = await supabase.rpc('fn_reemplazar_receta_completa', {
+    p_producto: input.productoId,
+    p_insumos: input.insumos,
+    p_usucre: usucre,
+    p_pc: pc.slice(0, 30),
+    p_solo_nueva: soloNueva,
+  });
+  if (error) throw new Error(`DB_REPLACE_FAIL: ${error.message}`);
+  const productoId = Number(data);
+  if (productoId !== input.productoId) throw new Error('DB_REPLACE_FAIL: producto retornado no coincide');
+  return productoId;
 }
 
-export async function actualizarReceta(
-  id: number,
-  input: RecetaUpdate,
+export async function actualizarEstadoReceta(
+  productoId: number,
+  input: RecetaEstado,
   usumod: string,
   pc = '',
-): Promise<Receta | null> {
-  const { data: actual, error: actualError } = await supabase
+): Promise<RecetaGrupo | null> {
+  const { data: actuales, error: actualError } = await supabase
     .from('receta')
-    .select('id_producto, id_insumo, estado')
-    .eq('id_receta', id)
-    .maybeSingle();
+    .select('id_producto, id_insumo')
+    .eq('id_producto', productoId)
+    .in('estado', ['A', 'I']);
   if (actualError) throw new Error(`DB_GET_FAIL: ${actualError.message}`);
-  if (!actual) return null;
-  const recetaActual = actual as { id_producto: number; id_insumo: number; estado: string };
-  if (input.estado === 'A' && recetaActual.estado !== 'A') {
+  const recetas = (actuales ?? []) as { id_producto: number; id_insumo: number }[];
+  if (!recetas.length) return null;
+  if (input.estado === 'A') {
     const { data: productos, error: productoError } = await supabase
       .from('producto')
       .select('id_producto, tipo_producto, estado')
-      .in('id_producto', [recetaActual.id_producto, recetaActual.id_insumo]);
+      .in('id_producto', [productoId, ...recetas.map((receta) => receta.id_insumo)]);
     if (productoError) throw new Error(`DB_PRODUCTO_FAIL: ${productoError.message}`);
     const rows = (productos ?? []) as { id_producto: number; tipo_producto: string; estado: string }[];
-    const producto = rows.find((row) => row.id_producto === recetaActual.id_producto);
-    const insumo = rows.find((row) => row.id_producto === recetaActual.id_insumo);
+    const producto = rows.find((row) => row.id_producto === productoId);
     if (!producto || producto.estado !== 'A' || producto.tipo_producto === 'I') {
       throw new Error('PRODUCTO_INVALIDO');
     }
-    if (!insumo || insumo.estado !== 'A' || insumo.tipo_producto !== 'I') {
+    if (recetas.some((receta) => !rows.some((row) => row.id_producto === receta.id_insumo && row.estado === 'A' && row.tipo_producto === 'I'))) {
       throw new Error('INSUMO_INVALIDO');
     }
-    const { data: activa, error: activaError } = await supabase
-      .from('receta')
-      .select('id_receta')
-      .eq('id_producto', recetaActual.id_producto)
-      .eq('id_insumo', recetaActual.id_insumo)
-      .eq('estado', 'A')
-      .neq('id_receta', id)
-      .limit(1)
-      .maybeSingle();
-    if (activaError) throw new Error(`DB_GET_FAIL: ${activaError.message}`);
-    if (activa) throw new Error('RECETA_DUPLICADA');
   }
-  const patch: Record<string, unknown> = { ...updateAudit(usumod, pc) };
-  if (input.cantidad !== undefined) patch['cantidad'] = input.cantidad;
-  if (input.estado !== undefined) patch['estado'] = input.estado;
-  const { data, error } = await supabase
+  const { error } = await supabase
     .from('receta')
-    .update(patch)
-    .eq('id_receta', id)
-    .select(RECETA_SELECT)
-    .maybeSingle();
+    .update({ estado: input.estado, ...updateAudit(usumod, pc.slice(0, 30)) })
+    .eq('id_producto', productoId)
+    .in('estado', ['A', 'I']);
   if (error) throw new Error(`DB_UPDATE_FAIL: ${error.message}`);
-  return data ? mapReceta(data as unknown as RecetaRow) : null;
+  const { data } = await listarRecetas({ page: 1, limit: 1, productoId });
+  return data[0] ?? null;
 }
 
 export async function getStockInsumos(q: StockQuery): Promise<StockInsumo[]> {

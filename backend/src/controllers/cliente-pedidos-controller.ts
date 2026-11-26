@@ -2,22 +2,29 @@ import type { Request, Response } from 'express';
 import { PedidoError } from '../models/pedido.js';
 import {
   comandaQuerySchema,
+  comboTandaSchema,
   cuentaSchema,
   detalleAddSchema,
   modoPagoMesaSchema,
   pedidoAbrirSchema,
   reservaAtencionClienteSchema,
+  reservaUnirseQrSchema,
   tandaSchema,
 } from '../schemas/pedido.js';
 import {
   agregarDetalleClienteService,
   abrirClienteService,
   abrirPedidoTandaService,
+  abrirPedidoComboTandaService,
   elegirAtencionClienteService,
+  unirseComandaReservaQrService,
   comandaActivaClienteService,
   detalleClienteService,
   estadoAtencionReservaClienteService,
   getClienteComprobanteService,
+  hayCajaAbiertaClienteService,
+  comprobanteMesaClienteService,
+  historialComprasClienteService,
   miCuentaClienteService,
   pedirCuentaClienteService,
   pedidosAbiertosPorMesaService,
@@ -41,9 +48,19 @@ function errorPedido(res: Response, err: unknown): void {
               err.code === 'RESERVA_REQUIERE_ID' ||
               err.code === 'RESERVA_NO_ATENDIDA' ||
               err.code === 'RESERVA_CONTINUAR_NO_DISPONIBLE' ||
+              err.code === 'RESERVA_COMANDA_NO_DISPONIBLE' ||
               err.code === 'RESERVA_CANAL_YA_ELEGIDO' ||
               err.code === 'RESERVA_MESA_NO_COINCIDE' ||
-              err.code === 'YA_POR_COBRAR'
+              err.code === 'YA_POR_COBRAR' ||
+              err.code === 'NO_CAJA_ABIERTA' ||
+              err.code === 'PLATOS_PENDIENTES'
+              || err.code === 'COMBO_CANTIDAD_INVALIDA'
+              || err.code === 'COMBO_NO_ENCONTRADO'
+              || err.code === 'COMBO_INACTIVO'
+              || err.code === 'COMBO_NO_INICIADO'
+              || err.code === 'COMBO_FINALIZADO'
+              || err.code === 'COMBO_SIN_COMPONENTES'
+              || err.code === 'COMBO_COMPONENTE_NO_DISPONIBLE'
             ? 409
             : err.code === 'PRODUCTO_NO_DISPONIBLE' ||
                 err.code === 'TIPO_INVALIDO' ||
@@ -94,6 +111,25 @@ export async function postClienteTanda(req: Request, res: Response): Promise<voi
   }
 }
 
+export async function postClienteComboTanda(req: Request, res: Response): Promise<void> {
+  const parsed = comboTandaSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'VALIDATION_ERROR', details: parsed.error.flatten() });
+    return;
+  }
+  const user = (req as Request & { user?: { sub: number } }).user;
+  if (!user) {
+    res.status(401).json({ error: 'CREDENCIALES_INVALIDAS' });
+    return;
+  }
+  try {
+    const result = await abrirPedidoComboTandaService(parsed.data, user.sub);
+    res.status(201).json(result);
+  } catch (err) {
+    errorPedido(res, err);
+  }
+}
+
 export async function postClienteElegirAtencion(req: Request, res: Response): Promise<void> {
   const parsed = reservaAtencionClienteSchema.safeParse(req.body);
   if (!parsed.success) {
@@ -112,6 +148,24 @@ export async function postClienteElegirAtencion(req: Request, res: Response): Pr
       res.status(409).json({ error: err.code });
       return;
     }
+    errorPedido(res, err);
+  }
+}
+
+export async function postClienteUnirseComandaReservaQr(req: Request, res: Response): Promise<void> {
+  const parsed = reservaUnirseQrSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'VALIDATION_ERROR', details: parsed.error.flatten() });
+    return;
+  }
+  const user = (req as Request & { user?: { sub: number } }).user;
+  if (!user) {
+    res.status(401).json({ error: 'CREDENCIALES_INVALIDAS' });
+    return;
+  }
+  try {
+    res.json(await unirseComandaReservaQrService(parsed.data.mesaId, user.sub));
+  } catch (err) {
     errorPedido(res, err);
   }
 }
@@ -280,6 +334,14 @@ export async function patchClienteCuenta(req: Request, res: Response): Promise<v
   }
 }
 
+export async function getClienteCajaAbierta(_req: Request, res: Response): Promise<void> {
+  try {
+    res.json({ abierta: await hayCajaAbiertaClienteService() });
+  } catch (err) {
+    errorPedido(res, err);
+  }
+}
+
 export async function getClienteComprobante(req: Request, res: Response): Promise<void> {
   const ventaId = Number(req.params['id']);
   if (!Number.isInteger(ventaId) || ventaId <= 0) {
@@ -301,6 +363,50 @@ export async function getClienteComprobante(req: Request, res: Response): Promis
         return;
       }
     }
+    errorPedido(res, err);
+  }
+}
+
+export async function getComprobanteMesaCliente(req: Request, res: Response): Promise<void> {
+  const mesaId = Number(req.query['mesaId']);
+  const pedidoId = req.query['pedidoId'] == null ? undefined : Number(req.query['pedidoId']);
+  if (
+    !Number.isSafeInteger(mesaId) ||
+    mesaId <= 0 ||
+    (pedidoId !== undefined && (!Number.isSafeInteger(pedidoId) || pedidoId <= 0))
+  ) {
+    res.status(400).json({ error: 'VALIDATION_ERROR' });
+    return;
+  }
+  const user = (req as Request & { user?: { sub: number } }).user;
+  if (!user) {
+    res.status(401).json({ error: 'CREDENCIALES_INVALIDAS' });
+    return;
+  }
+  try {
+    res.json(await comprobanteMesaClienteService(user.sub, mesaId, pedidoId));
+  } catch (err) {
+    errorPedido(res, err);
+  }
+}
+
+export async function getHistorialComprasCliente(req: Request, res: Response): Promise<void> {
+  const user = (req as Request & { user?: { sub: number } }).user;
+  if (!user) {
+    res.status(401).json({ error: 'CREDENCIALES_INVALIDAS' });
+    return;
+  }
+
+  const offset = req.query['offset'] == null ? 0 : Number(req.query['offset']);
+  const limit = req.query['limit'] == null ? 20 : Number(req.query['limit']);
+  if (!Number.isSafeInteger(offset) || offset < 0 || !Number.isSafeInteger(limit) || limit < 1 || limit > 100) {
+    res.status(400).json({ error: 'VALIDATION_ERROR' });
+    return;
+  }
+
+  try {
+    res.json(await historialComprasClienteService(user.sub, offset, limit));
+  } catch (err) {
     errorPedido(res, err);
   }
 }

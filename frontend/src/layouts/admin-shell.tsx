@@ -1,7 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { motion, useReducedMotion } from 'framer-motion';
-import { cambiarClaveRequest, leerPermisos, leerUsuario } from '../features/auth/login/auth-service';
+import {
+  completarCambioClavePorCodigo,
+  leerPermisos,
+  leerUsuario,
+  solicitarCambioClavePorCodigo,
+} from '../features/auth/login/auth-service';
 import { useAuth } from '../features/auth/login/auth-context';
 import { useTheme } from '../theme/theme-context';
 import { ADMIN_ROLES } from '../routes/admin-access';
@@ -25,6 +30,7 @@ const GRUPOS: Grupo[] = [
     titulo: 'Gestión de carta',
     items: [
       { to: '/admin/productos', icono: 'restaurant_menu', label: 'Productos', roles: ADMIN_ROLES.adminSupervisor },
+      { to: '/admin/combos', icono: 'lunch_dining', label: 'Combos', roles: ADMIN_ROLES.adminSupervisor },
       { to: '/admin/categorias', icono: 'category', label: 'Categorías', roles: ADMIN_ROLES.adminSupervisor },
       { to: '/admin/unidades', icono: 'straighten', label: 'Unidades', roles: ADMIN_ROLES.adminSupervisor },
     ],
@@ -409,50 +415,45 @@ function PerfilModal({ onCerrar, onClave }: { onCerrar: () => void; onClave: () 
 }
 
 function ClaveModal({ onCerrar }: { onCerrar: () => void }) {
-  const [actual, setActual] = useState('');
+  const { logout } = useAuth();
+  const navigate = useNavigate();
+  const usuario = leerUsuario();
+  const [paso, setPaso] = useState<'confirmar' | 'codigo' | 'completado'>('confirmar');
+  const [codigo, setCodigo] = useState('');
   const [nueva, setNueva] = useState('');
   const [repetir, setRepetir] = useState('');
   const [error, setError] = useState<string | null>(null);
-  const [ok, setOk] = useState(false);
   const [guardando, setGuardando] = useState(false);
+
+  const enviarCodigo = async () => {
+    setError(null);
+    if (!usuario?.logeo) { setError('No se pudo identificar la cuenta.'); return; }
+    setGuardando(true);
+    try {
+      await solicitarCambioClavePorCodigo(usuario.logeo);
+      setPaso('codigo');
+    } catch (e) {
+      setError((e as Error).message === 'EMAIL_RATE_LIMIT' ? 'Se solicitaron demasiados códigos. Inténtalo más tarde.' : 'No se pudo enviar el código al correo registrado.');
+    } finally {
+      setGuardando(false);
+    }
+  };
 
   const guardar = async () => {
     setError(null);
-    setOk(false);
-    if (!actual || !nueva || !repetir) {
-      setError('Completa los 3 campos.');
-      return;
-    }
-    if (nueva.length < 4) {
-      setError('La nueva debe tener mínimo 4 caracteres.');
-      return;
-    }
-    if (nueva === actual) {
-      setError('La nueva debe ser distinta a la actual.');
-      return;
-    }
-    if (nueva !== repetir) {
-      setError('Repetir no coincide con la nueva.');
-      return;
-    }
+    if (!codigo.trim()) { setError('Ingresa el código recibido por correo.'); return; }
+    if (nueva.length < 8) { setError('La nueva contraseña debe tener mínimo 8 caracteres.'); return; }
+    if (nueva !== repetir) { setError('Repetir no coincide con la nueva.'); return; }
     setGuardando(true);
     try {
-      await cambiarClaveRequest(actual, nueva);
-      setOk(true);
-      setActual('');
+      await completarCambioClavePorCodigo(codigo.trim(), nueva);
+      setPaso('completado');
+      setCodigo('');
       setNueva('');
       setRepetir('');
     } catch (e) {
-      const codigo = (e as Error).message;
-      setError(
-        codigo === 'ACTUAL_INCORRECTA'
-          ? 'La contraseña actual es incorrecta.'
-          : codigo === 'BLOQUEADO'
-            ? 'Usuario bloqueado. Contacte al administrador.'
-            : codigo === 'INACTIVO'
-              ? 'Usuario inactivo.'
-              : 'No se pudo cambiar. Reintente.',
-      );
+      const code = (e as Error).message;
+      setError(code === 'INVALID_CODE' ? 'El código es incorrecto o venció.' : 'No se pudo cambiar. Solicita un nuevo código e inténtalo otra vez.');
     } finally {
       setGuardando(false);
     }
@@ -463,69 +464,92 @@ function ClaveModal({ onCerrar }: { onCerrar: () => void }) {
       <div className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl dark:bg-[#2a0d0e]">
         <div className="flex items-start justify-between">
           <div>
-            <h2 className="text-xl font-bold">Cambiar contraseña</h2>
-            <p className="mt-1 text-sm opacity-60">La sesión sigue activa al guardar.</p>
+            <h2 className="text-xl font-bold">
+              {paso === 'confirmar' ? 'Cambiar contraseña' : paso === 'codigo' ? 'Nueva contraseña' : 'Contraseña restablecida'}
+            </h2>
+            <p className="mt-1 text-sm opacity-60">
+              {paso === 'confirmar'
+                ? 'Te enviaremos un código al correo registrado en tu cuenta.'
+                : paso === 'codigo'
+                  ? 'Ingresa el código recibido y define tu nueva contraseña.'
+                  : 'Tu contraseña se actualizó correctamente. Vuelve a iniciar sesión con la nueva contraseña.'}
+            </p>
           </div>
-          <button type="button" onClick={onCerrar} aria-label="Cerrar" className="cursor-pointer rounded-lg p-2 transition-colors hover:bg-[#F5F5F5] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A61E22]/50 dark:hover:bg-white/10">
-            <span className="material-symbols-outlined">close</span>
-          </button>
+          {paso !== 'completado' && (
+            <button type="button" onClick={onCerrar} disabled={guardando} aria-label="Cerrar" className="cursor-pointer rounded-lg p-2 transition-colors hover:bg-[#F5F5F5] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A61E22]/50 dark:hover:bg-white/10">
+              <span className="material-symbols-outlined">close</span>
+            </button>
+          )}
         </div>
         {error && (
           <div role="alert" className="mt-3 rounded-lg border border-[#DC2626]/30 bg-[#DC2626]/10 p-3 text-sm">
             {error}
           </div>
         )}
-        {ok && (
-          <div role="status" className="mt-3 rounded-lg border border-[#22C55E]/30 bg-[#22C55E]/10 p-3 text-sm">
-            Clave actualizada. La sesión sigue activa.
+        {paso === 'confirmar' && (
+          <div className="mt-4 flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={onCerrar}
+              disabled={guardando}
+              className="cursor-pointer rounded-xl bg-[#F5F5F5] px-5 py-2.5 text-sm font-semibold transition-colors hover:bg-[#D9D9D9] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A61E22]/50 dark:bg-white/10 dark:hover:bg-white/20"
+            >
+              Cancelar
+            </button>
+            <button
+              type="button"
+              onClick={() => void enviarCodigo()}
+              disabled={guardando}
+              className="cursor-pointer rounded-xl bg-[#A61E22] px-6 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#7F1518] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A61E22]/50 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {guardando ? 'Enviando…' : 'Enviar código'}
+            </button>
           </div>
         )}
-        <div className="mt-3 flex flex-col gap-3">
-          <label className="flex flex-col gap-1.5">
-            <span className="text-[11px] font-bold tracking-wider uppercase opacity-60">Actual</span>
-            <input
-              type="password"
-              value={actual}
-              onChange={(e) => setActual(e.target.value)}
-              className="rounded-lg bg-[#F5F5F5] px-3 py-2.5 text-sm outline-none focus:bg-white focus:ring-1 focus:ring-[#A61E22] dark:bg-white/10 dark:focus:bg-white/15"
-            />
-          </label>
-          <label className="flex flex-col gap-1.5">
-            <span className="text-[11px] font-bold tracking-wider uppercase opacity-60">Nueva (mín 4)</span>
-            <input
-              type="password"
-              value={nueva}
-              onChange={(e) => setNueva(e.target.value)}
-              className="rounded-lg bg-[#F5F5F5] px-3 py-2.5 text-sm outline-none focus:bg-white focus:ring-1 focus:ring-[#A61E22] dark:bg-white/10 dark:focus:bg-white/15"
-            />
-          </label>
-          <label className="flex flex-col gap-1.5">
-            <span className="text-[11px] font-bold tracking-wider uppercase opacity-60">Repetir nueva</span>
-            <input
-              type="password"
-              value={repetir}
-              onChange={(e) => setRepetir(e.target.value)}
-              className="rounded-lg bg-[#F5F5F5] px-3 py-2.5 text-sm outline-none focus:bg-white focus:ring-1 focus:ring-[#A61E22] dark:bg-white/10 dark:focus:bg-white/15"
-            />
-          </label>
-        </div>
-        <div className="mt-4 flex justify-end gap-2">
-          <button
-            type="button"
-            onClick={onCerrar}
-            className="cursor-pointer rounded-xl bg-[#F5F5F5] px-5 py-2.5 text-sm font-semibold transition-colors hover:bg-[#D9D9D9] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A61E22]/50 dark:bg-white/10 dark:hover:bg-white/20"
-          >
-            Cancelar
-          </button>
-          <button
-            type="button"
-            onClick={() => void guardar()}
-            disabled={guardando}
-            className="cursor-pointer rounded-xl bg-[#A61E22] px-6 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#7F1518] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A61E22]/50 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:bg-[#A61E22]"
-          >
-            {guardando ? 'Guardando…' : 'Guardar clave'}
-          </button>
-        </div>
+        {paso === 'codigo' && (
+          <>
+            <div role="status" className="mt-3 rounded-lg border border-[#22C55E]/30 bg-[#22C55E]/10 p-3 text-sm">
+              Si el servicio aceptó el envío, recibirás un código en tu correo.
+            </div>
+            <div className="mt-3 flex flex-col gap-3">
+              <label className="flex flex-col gap-1.5">
+                <span className="text-[11px] font-bold tracking-wider uppercase opacity-60">Código recibido</span>
+                <input type="text" inputMode="numeric" autoComplete="one-time-code" value={codigo} onChange={(e) => setCodigo(e.target.value)} className="rounded-lg bg-[#F5F5F5] px-3 py-2.5 text-sm outline-none focus:bg-white focus:ring-1 focus:ring-[#A61E22] dark:bg-white/10 dark:focus:bg-white/15" />
+              </label>
+              <label className="flex flex-col gap-1.5">
+                <span className="text-[11px] font-bold tracking-wider uppercase opacity-60">Nueva (mín. 8)</span>
+                <input type="password" autoComplete="new-password" minLength={8} maxLength={100} value={nueva} onChange={(e) => setNueva(e.target.value)} className="rounded-lg bg-[#F5F5F5] px-3 py-2.5 text-sm outline-none focus:bg-white focus:ring-1 focus:ring-[#A61E22] dark:bg-white/10 dark:focus:bg-white/15" />
+              </label>
+              <label className="flex flex-col gap-1.5">
+                <span className="text-[11px] font-bold tracking-wider uppercase opacity-60">Repetir nueva</span>
+                <input type="password" autoComplete="new-password" minLength={8} maxLength={100} value={repetir} onChange={(e) => setRepetir(e.target.value)} className="rounded-lg bg-[#F5F5F5] px-3 py-2.5 text-sm outline-none focus:bg-white focus:ring-1 focus:ring-[#A61E22] dark:bg-white/10 dark:focus:bg-white/15" />
+              </label>
+            </div>
+            <div className="mt-4 flex justify-end gap-2">
+              <button type="button" onClick={onCerrar} disabled={guardando} className="cursor-pointer rounded-xl bg-[#F5F5F5] px-5 py-2.5 text-sm font-semibold transition-colors hover:bg-[#D9D9D9] dark:bg-white/10 dark:hover:bg-white/20">Cancelar</button>
+              <button type="button" onClick={() => void guardar()} disabled={guardando} className="cursor-pointer rounded-xl bg-[#A61E22] px-6 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#7F1518] disabled:cursor-not-allowed disabled:opacity-60">
+                {guardando ? 'Guardando…' : 'Confirmar cambio'}
+              </button>
+            </div>
+          </>
+        )}
+        {paso === 'completado' && (
+          <div className="mt-4">
+            <p role="status" className="rounded-lg border border-[#22C55E]/30 bg-[#22C55E]/10 p-3 text-sm">
+              Contraseña restablecida correctamente.
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                logout();
+                navigate('/auth/login?clave_actualizada=1', { replace: true });
+              }}
+              className="mt-4 w-full cursor-pointer rounded-xl bg-[#A61E22] px-6 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#7F1518]"
+            >
+              Volver a iniciar sesión
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );

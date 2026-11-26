@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cobroCajaSchema, movimientoCajaSchema, turnoCajaSchema } from './caja.js';
+import { cobroCajaSchema, cobroParticipanteSchema, movimientoCajaSchema, turnoCajaSchema } from './caja.js';
 import { resumirMovimientosPorMedio } from '../utils/caja-totales.js';
 
 describe('schemas de caja', () => {
@@ -27,6 +27,49 @@ describe('schemas de caja', () => {
       expect(parsed.data.pagos).toHaveLength(2);
       expect(parsed.data.pagos[0].montoRecibido).toBe(25);
     }
+  });
+
+  it('requiere datos de empresa para factura sin cliente interno y acepta dirección vacía', () => {
+    const base = {
+      pedidoId: 14,
+      cajaId: 2,
+      tipoDocumento: '01',
+      clienteId: null,
+      pagos: [{ metodoPagoId: 1, monto: 20, montoRecibido: 20 }],
+    };
+
+    expect(cobroCajaSchema.safeParse(base).success).toBe(false);
+    const parsed = cobroCajaSchema.safeParse({
+      ...base,
+      empresa: { razonSocial: 'Empresa de prueba', ruc: '20123456789', direccion: '' },
+    });
+    expect(parsed.success).toBe(true);
+    if (parsed.success) expect(parsed.data.empresa?.direccion).toBe('');
+  });
+
+  it('permite una boleta individual con nombre y sin pedir DNI', () => {
+    const parsed = cobroParticipanteSchema.safeParse({
+      pedidoId: 14,
+      clienteId: 8,
+      cajaId: 2,
+      tipoDocumento: '03',
+      participanteNombre: 'Ana',
+      pagos: [{ metodoPagoId: 1, monto: 20 }],
+    });
+
+    expect(parsed.success).toBe(true);
+  });
+
+  it('exige al menos nombre o DNI para emitir una boleta individual', () => {
+    const parsed = cobroParticipanteSchema.safeParse({
+      pedidoId: 14,
+      clienteId: 8,
+      cajaId: 2,
+      tipoDocumento: '03',
+      pagos: [{ metodoPagoId: 1, monto: 20 }],
+    });
+
+    expect(parsed.success).toBe(false);
   });
 
   it('rechaza importes no positivos y cobros sin líneas de pago', () => {

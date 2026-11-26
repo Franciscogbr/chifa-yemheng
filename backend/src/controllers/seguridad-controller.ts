@@ -8,6 +8,7 @@ import {
   usuarioCreateSchema,
   usuarioQuerySchema,
   usuarioUpdateSchema,
+  usuarioMotivoSchema,
 } from '../schemas/seguridad.js';
 import {
   asignarPermisosService,
@@ -17,6 +18,8 @@ import {
   listarRolesService,
   listarUsuariosService,
   actualizarUsuarioService,
+  desbloquearUsuarioService,
+  restablecerClaveUsuarioService,
   listarTiposUsuarioService,
   listarPermisosDeRolService,
 } from '../services/seguridad-service.js';
@@ -47,6 +50,7 @@ function responderErrorSeguridad(res: Response, err: unknown): boolean {
     PERMISO_INVALIDO: 422,
     PRIVILEGE_ESCALATION: 403,
     MOTIVO_REQUERIDO: 400,
+    NO_BLOQUEADO: 409,
   }[err.code];
   res.status(status).json({ error: err.code });
   return true;
@@ -85,6 +89,43 @@ export async function putUsuario(req: Request, res: Response): Promise<void> {
   const { actor, pc } = sesion(req);
   try {
     res.json(await actualizarUsuarioService(Number(req.params['id']), parsed.data, actor, pc));
+  } catch (err) {
+    if (!responderErrorSeguridad(res, err)) throw err;
+  }
+}
+export async function postDesbloquearUsuario(req: Request, res: Response): Promise<void> {
+  const parsed = usuarioMotivoSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'VALIDATION_ERROR', details: parsed.error.flatten() });
+    return;
+  }
+  const id = Number(req.params['id']);
+  if (!Number.isSafeInteger(id) || id < 1) {
+    res.status(400).json({ error: 'VALIDATION_ERROR' });
+    return;
+  }
+  const { actor, pc } = sesion(req);
+  try {
+    await desbloquearUsuarioService(id, parsed.data.motivo, actor, pc);
+    res.json({ ok: true });
+  } catch (err) {
+    if (!responderErrorSeguridad(res, err)) throw err;
+  }
+}
+export async function postRestablecerClaveUsuario(req: Request, res: Response): Promise<void> {
+  const parsed = usuarioMotivoSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'VALIDATION_ERROR', details: parsed.error.flatten() });
+    return;
+  }
+  const id = Number(req.params['id']);
+  if (!Number.isSafeInteger(id) || id < 1) {
+    res.status(400).json({ error: 'VALIDATION_ERROR' });
+    return;
+  }
+  const { actor, pc } = sesion(req);
+  try {
+    res.json(await restablecerClaveUsuarioService(id, parsed.data.motivo, actor, pc));
   } catch (err) {
     if (!responderErrorSeguridad(res, err)) throw err;
   }

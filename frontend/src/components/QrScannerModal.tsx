@@ -7,7 +7,7 @@ import { API_URL } from '../lib/api-url';
 interface QrScannerModalProps {
   open: boolean;
   onClose: () => void;
-  onScan: (mesaId: string, ambiente: string) => void;
+  onScan: (mesaId: string, ambiente: string, codigoQr: string) => void;
 }
 
 export function QrScannerModal({ open, onClose, onScan }: QrScannerModalProps) {
@@ -68,7 +68,11 @@ export function QrScannerModal({ open, onClose, onScan }: QrScannerModalProps) {
         .then(async (res) => {
           if (!res.ok) throw new Error('QR_INVALIDO');
           const body = await res.json();
-           onScanRef.current(String(body.id), typeof body?.ambiente === 'string' ? body.ambiente : '');
+           onScanRef.current(
+             String(body.id),
+             typeof body?.ambiente === 'string' ? body.ambiente : '',
+             typeof body?.qr === 'string' && body.qr ? body.qr : canonico,
+           );
         })
         .catch(() => {
           if (!cancelado) marcarInvalido(codigo);

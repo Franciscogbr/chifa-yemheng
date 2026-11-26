@@ -14,7 +14,6 @@ export const categoriaCreateSchema = z.object({
   nombre: z.string().min(1).max(50),
   descripcion: z.string().max(100).optional().default(''),
   area: areaSchema.default('COCINA'),
-  orden: z.number().int().min(0).optional(),
   estado: estadoSchema.default('A'),
 });
 

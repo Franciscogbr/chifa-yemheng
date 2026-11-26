@@ -1,9 +1,10 @@
-export const EstadoReservaValores = ['P', 'C', 'A', 'X'] as const;
+export const EstadoReservaValores = ['P', 'C', 'A', 'X', 'N'] as const;
 export type EstadoReserva = typeof EstadoReservaValores[number];
 
 export interface Reserva {
   id: number;
   clienteId: number;
+  tienePedido: boolean;
   cliente: string;
   mesaId: number | null;
   mesa: string | null;
@@ -14,6 +15,8 @@ export interface Reserva {
   estado: EstadoReserva;
   origen: 'WEB' | 'TELEFONO' | 'PERSONAL';
   llegada: string | null;
+  ausencia: string | null;
+  toleranciaLlegadaMinutos: number;
   canalAtencion: 'QR' | 'MOZO' | null;
   fechaCreacion: string;
 }
@@ -30,4 +33,5 @@ export const ESTADO_RESERVA: Record<EstadoReserva, string> = {
   C: 'Confirmada',
   A: 'Atendida',
   X: 'Cancelada',
+  N: 'Ausente',
 };

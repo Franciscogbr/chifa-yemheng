@@ -1,9 +1,14 @@
 /** Tipos del módulo reservas (RESERVA). */
-export type EstadoReserva = 'P' | 'C' | 'A' | 'X';
+export type EstadoReserva = 'P' | 'C' | 'A' | 'X' | 'N';
+
+export interface ConfiguracionReservas {
+  toleranciaLlegadaMinutos: number;
+}
 
 export interface Reserva {
   id: number;
   clienteId: number;
+  tienePedido: boolean;
   cliente: string;
   mesaId: number | null;
   mesa: string | null;
@@ -15,6 +20,8 @@ export interface Reserva {
   estado: EstadoReserva;
   origen: 'WEB' | 'TELEFONO' | 'PERSONAL';
   llegada: string | null;
+  ausencia: string | null;
+  toleranciaLlegadaMinutos: number;
   canalAtencion: 'QR' | 'MOZO' | null;
   fechaCreacion: string;
 }

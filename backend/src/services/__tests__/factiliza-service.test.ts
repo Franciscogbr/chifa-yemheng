@@ -89,4 +89,18 @@ describe('Factiliza lookups', () => {
       code: 'FACTILIZA_INVALID_RESPONSE',
     });
   });
+
+  it('logs the upstream HTTP status without exposing the RUC when Factiliza is unavailable', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(null, { status: 503 })));
+    const logError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    await expect(consultarRuc('20123456789')).rejects.toMatchObject({
+      status: 502,
+      code: 'FACTILIZA_UNAVAILABLE',
+    });
+    expect(logError).toHaveBeenCalledWith(
+      '[Factiliza] Respuesta HTTP no exitosa (503) al consultar ruc.',
+    );
+    expect(logError.mock.calls.flat().join(' ')).not.toContain('20123456789');
+  });
 });

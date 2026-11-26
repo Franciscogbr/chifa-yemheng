@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Loading } from '../../../components/ui';
 import { useAuth } from '../../auth/login/auth-context';
 import { resumenDashboard } from './dashboard-service';
 import type { DashboardResumen, DonaItem, PuntoDia } from './dashboard-types';
@@ -68,16 +69,7 @@ export function DashboardPage() {
   }
 
   if (!datos) {
-    return (
-      <div className="flex flex-col gap-4">
-        <div className="h-44 animate-pulse rounded-xl bg-white shadow-sm" />
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {[0, 1, 2, 3].map((i) => (
-            <div key={i} className="h-28 animate-pulse rounded-xl bg-white shadow-sm" />
-          ))}
-        </div>
-      </div>
-    );
+    return <Loading text="Cargando resumen…" />;
   }
 
   const ocupPct =

@@ -3,10 +3,12 @@ import { PedidoError } from '../models/pedido.js';
 import type { DetalleAdd, PedidoAbrir } from '../schemas/pedido.js';
 import {
   agregarDetalleDeCliente as repoAgregarDeCliente,
+  agregarComboDeCliente as repoAgregarComboDeCliente,
   auditar,
   obtenerPedido as repoObtener,
   abrirOUnirseComandaQR,
   abrirComandaReservaCliente,
+  unirseComandaReservaQr,
   pedidosAbiertosPorMesa,
   elegirCanalReservaClientePorMesa,
   elegirCanalReservaCliente,
@@ -22,13 +24,21 @@ import {
   actualizarModoPagoMesa,
 } from '../repositories/pedidos-repository.js';
 import { distribuirConsumoPedido } from '../utils/pedido-consumo.js';
-import { getComprobanteService, type ComprobanteData } from './caja-service.js';
+import {
+  buscarComprobanteMesaClienteService,
+  clienteTieneCuentaVentaService,
+  comprobantesClienteService,
+  getComprobanteService,
+  hayCajaAbiertaService,
+  type ComprobanteData,
+} from './caja-service.js';
 import type { ReservaAtencionCliente } from '../schemas/pedido.js';
 
 const AUTOSERVICIO_USER_ID = 1;
 
 export interface PedidoClienteDetalle extends Pedido {
   estadoComandaDerivado: string;
+  mesaEstado: string | null;
 }
 
 export interface ComandaActivaCliente {
@@ -74,6 +84,10 @@ export async function estadoAtencionReservaClienteService(
   return atencion;
 }
 
+export async function unirseComandaReservaQrService(mesaId: number, clienteId: number) {
+  return unirseComandaReservaQr(mesaId, clienteId);
+}
+
 /** BR-INF-047/048: estado de la comanda derivado de sus ítems. */
 function derivarEstadoComanda(pedido: Pedido): string {
   if (pedido.anulado === 'S') {
@@ -88,11 +102,11 @@ function derivarEstadoComanda(pedido: Pedido): string {
   if (activos.length === 0) {
     return pedido.estado;
   }
-  if (activos.some((d) => d.estadoPreparacion === 'L')) {
-    return 'EN PREPARACION';
-  }
   if (activos.every((d) => d.estadoPreparacion === 'L')) {
     return 'SERVIDO';
+  }
+  if (activos.some((d) => d.estadoPreparacion === 'L')) {
+    return 'EN PREPARACION';
   }
   return pedido.estado;
 }
@@ -210,6 +224,70 @@ export interface TandaInput {
   detalles: DetalleTandaInput[];
 }
 
+export interface ComboTandaInput {
+  mesa?: number;
+  reservaId?: number;
+  combo: number;
+  cantidad: number;
+  nota?: string;
+}
+
+export async function abrirPedidoComboTandaService(
+  input: ComboTandaInput,
+  clienteId: number,
+): Promise<{ pedido: Pedido; pedidoComboId: number; totalCombo: number }> {
+  if (input.mesa == null && input.reservaId == null) {
+    throw new PedidoError('TIPO_INVALIDO');
+  }
+
+  let result: { id: number; numero: string; esNuevo: boolean };
+  if (input.reservaId != null) {
+    result = await abrirComandaReservaCliente({
+      tipo: 1,
+      usuario: AUTOSERVICIO_USER_ID,
+      reserva: input.reservaId,
+      cliente: clienteId,
+      obs: '',
+    });
+  } else {
+    if (input.mesa == null) {
+      throw new PedidoError('TIPO_INVALIDO');
+    }
+    result = await abrirOUnirseComandaQR({
+      tipo: 1,
+      usuario: AUTOSERVICIO_USER_ID,
+      mesa: input.mesa,
+      cliente: clienteId,
+      comensales: 1,
+      obs: '',
+    });
+  }
+
+  const comboResult = await repoAgregarComboDeCliente(
+    result.id,
+    clienteId,
+    input.combo,
+    input.cantidad,
+    input.nota ?? '',
+  );
+  await auditar(
+    AUTOSERVICIO_USER_ID,
+    'AGREGAR_COMBO_TANDA',
+    result.id,
+    `Combo ${input.combo} x${input.cantidad} (cliente ${clienteId})`,
+  );
+
+  const pedido = await repoObtener(result.id);
+  if (!pedido) {
+    throw new PedidoError('NOT_FOUND');
+  }
+  return {
+    pedido,
+    pedidoComboId: comboResult.pedidoComboId,
+    totalCombo: comboResult.totalCombo,
+  };
+}
+
 export async function abrirPedidoTandaService(
   input: TandaInput,
   clienteId: number,
@@ -248,7 +326,12 @@ export async function abrirPedidoTandaService(
     if (!pedidoExistente) {
       throw new PedidoError('NOT_FOUND');
     }
-    return pedidoExistente;
+    if (pedidoExistente.facturado === 'S') {
+      throw new PedidoError('PEDIDO_FACTURADO');
+    }
+    if (pedidoExistente.anulado === 'S') {
+      throw new PedidoError('PEDIDO_ANULADO');
+    }
   }
   await auditar(
     AUTOSERVICIO_USER_ID,
@@ -285,7 +368,14 @@ export async function detalleClienteService(
     throw new PedidoError('NOT_FOUND');
   }
   await validarParticipacion(pedido, clienteId);
-  return { ...pedido, estadoComandaDerivado: derivarEstadoComanda(pedido) };
+  const mesaEstado = pedido.mesaId == null
+    ? null
+    : (await repoEstadoMesa(pedido.mesaId)).descripcion;
+  return {
+    ...pedido,
+    estadoComandaDerivado: derivarEstadoComanda(pedido),
+    mesaEstado,
+  };
 }
 
 export async function comandaActivaClienteService(
@@ -349,7 +439,11 @@ export async function configurarModoPagoClienteService(
 export async function miCuentaClienteService(
   pedidoId: number,
   clienteId: number,
-): Promise<{ pedido: { id: number; mesaId: number | null; modoPagoMesa: ModoPagoMesa; mesaLiquidada: boolean }; cuenta: CuentaParticipanteSaldo }> {
+): Promise<{
+  pedido: { id: number; mesaId: number | null; modoPagoMesa: ModoPagoMesa; mesaLiquidada: boolean };
+  cuenta: CuentaParticipanteSaldo | null;
+  sinConsumo?: true;
+}> {
   const pedido = await repoObtener(pedidoId);
   if (!pedido) {
     throw new PedidoError('NOT_FOUND');
@@ -360,6 +454,24 @@ export async function miCuentaClienteService(
   }
   const cuenta = await saldoParticipante(pedidoId, clienteId);
   if (!cuenta) {
+    const tieneConsumoPropio = (pedido.detalles ?? []).some((detalle) =>
+      detalle.estadoRegistro === 'A' &&
+      detalle.estadoPreparacion !== 'A' &&
+      (detalle.clienteId === clienteId ||
+        (detalle.clienteId == null && pedido.clienteId === clienteId)),
+    );
+    if (!tieneConsumoPropio) {
+      return {
+        pedido: {
+          id: pedido.id,
+          mesaId: pedido.mesaId,
+          modoPagoMesa: pedido.modoPagoMesa,
+          mesaLiquidada: false,
+        },
+        cuenta: null,
+        sinConsumo: true,
+      };
+    }
     throw new PedidoError('SIN_CUENTA');
   }
   return {
@@ -392,6 +504,18 @@ export async function pedirCuentaClienteService(mesaId: number, clienteId: numbe
   if (mesa.descripcion === 'POR COBRAR') {
     throw new PedidoError('YA_POR_COBRAR');
   }
+  const platosActivos = (pedido.detalles ?? []).filter(
+    (detalle) => detalle.estadoRegistro === 'A' && detalle.estadoPreparacion !== 'A',
+  );
+  if (
+    platosActivos.length === 0 ||
+    platosActivos.some((detalle) => detalle.estadoPreparacion !== 'L')
+  ) {
+    throw new PedidoError('PLATOS_PENDIENTES');
+  }
+  if (!(await hayCajaAbiertaService())) {
+    throw new PedidoError('NO_CAJA_ABIERTA');
+  }
   // BR-ACC-051/BR-RES-026: la cuenta es de toda la mesa; solo Caja cobra.
   await pedirCuentaComanda(pedido.id, clienteId);
   await auditar(
@@ -403,13 +527,44 @@ export async function pedirCuentaClienteService(mesaId: number, clienteId: numbe
   return { ok: true, pedidoId: pedido.id, estado: 'POR COBRAR' };
 }
 
+export async function hayCajaAbiertaClienteService(): Promise<boolean> {
+  return hayCajaAbiertaService();
+}
+
 export async function getClienteComprobanteService(ventaId: number, clienteId: number): Promise<ComprobanteData> {
   const comprobante = await getComprobanteService(ventaId);
   if (!comprobante.venta) {
     throw new PedidoError('NOT_FOUND');
   }
-  if (Number(comprobante.venta.id_cliente) !== clienteId) {
+  if (
+    Number(comprobante.venta.id_cliente) !== clienteId &&
+    !(await clienteTieneCuentaVentaService(ventaId, clienteId))
+  ) {
     throw new PedidoError('NO_PARTICIPANTE');
   }
   return comprobante;
+}
+
+export async function comprobanteMesaClienteService(
+  clienteId: number,
+  mesaId: number,
+  pedidoId?: number,
+): Promise<{ idVenta: number; total: number } | null> {
+  if (pedidoId == null) {
+    return buscarComprobanteMesaClienteService(clienteId, mesaId);
+  }
+  const pedido = await repoObtener(pedidoId);
+  if (!pedido || pedido.mesaId !== mesaId) {
+    throw new PedidoError('NOT_FOUND');
+  }
+  await validarParticipacion(pedido, clienteId);
+  return buscarComprobanteMesaClienteService(clienteId, mesaId, pedidoId);
+}
+
+export function historialComprasClienteService(
+  clienteId: number,
+  offset: number,
+  limit: number,
+) {
+  return comprobantesClienteService(clienteId, offset, limit);
 }

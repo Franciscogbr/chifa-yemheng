@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { RefreshCw, WalletCards } from 'lucide-react';
+import { Loading } from '@/components/ui';
 import { fmtPEN } from '@/lib/format';
 import { api } from '@/shared/services/api-client';
 import type { PorRendirShared } from '@/shared/types/delivery';
@@ -70,7 +71,7 @@ export function PorRendirPage() {
           </div>
         )}
 
-        {loading && <div className="y-panel p-6 text-center text-gray-500">Consultando rendiciones…</div>}
+        {loading && <Loading text="Consultando rendiciones…" />}
 
         {!loading && !error && pendientes.length === 0 && (
           <div className="y-panel p-8 text-center">

@@ -99,6 +99,7 @@ async function consultarFactiliza(tipo: Documento, numero: string): Promise<Regi
     if (response.status === 404 || response.status === 400) {
       throw new FactilizaError(404, 'DOCUMENT_NOT_FOUND');
     }
+    console.error(`[Factiliza] Respuesta HTTP no exitosa (${response.status}) al consultar ${tipo}.`);
     throw new FactilizaError(502, 'FACTILIZA_UNAVAILABLE');
   }
 

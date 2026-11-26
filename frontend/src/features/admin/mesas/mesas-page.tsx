@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react';
+import { NumericInput } from '../../../components/numeric-input';
+import { Loading } from '../../../components/ui';
 import { QRCodeSVG } from 'qrcode.react';
 import {
   actualizarMesa,
@@ -361,14 +363,7 @@ export function MesasPage() {
 
       {/* Tarjetas de estado de mesas */}
       {cargandoEstado && !estadoMesas ? (
-        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-2 my-3">
-          {[1, 2, 3, 4, 5, 6].map((i) => (
-            <div key={i} className="flex flex-col items-center rounded-xl bg-[#F5F5F5] p-2.5 text-center animate-pulse">
-              <span className="text-[10px] font-bold tracking-wider text-[#333333]/60 uppercase">Cargando…</span>
-              <span className="mt-0.5 text-sm font-bold text-[#333333]/40">—</span>
-            </div>
-          ))}
-        </div>
+        <Loading text="Cargando estado de mesas…" compact />
       ) : estadoMesas && (
         <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-2 my-3">
           <div className="flex flex-col items-center rounded-xl bg-[#F5F5F5] p-2.5 text-center">
@@ -435,7 +430,7 @@ export function MesasPage() {
             ))}
           </div>
           {cargando ? (
-            <Skeleton />
+            <Loading text="Cargando mesas…" compact />
           ) : (
             ambientes
               .filter((amb) => zonaMapa === 'all' || amb.id === zonaMapa)
@@ -555,7 +550,7 @@ export function MesasPage() {
           </div>
 
           {cargando ? (
-            <Skeleton />
+            <Loading text="Cargando mesas…" compact />
           ) : error ? (
             <ErrorBox mensaje={error} reintentar={() => void cargar()} />
           ) : datos.length === 0 ? (
@@ -1195,8 +1190,7 @@ export function MesasPage() {
                 </label>
                 <label className="flex flex-col gap-1.5">
                   <span className="text-[11px] font-bold tracking-wider uppercase opacity-60">Capacidad *</span>
-                  <input
-                    type="number"
+                  <NumericInput
                     min={1}
                     max={99}
                     value={form.capacidad}
@@ -1315,8 +1309,7 @@ export function MesasPage() {
               </label>
               <label className="flex flex-col gap-1.5">
                 <span className="text-[11px] font-bold tracking-wider uppercase opacity-60">Piso</span>
-                <input
-                  type="number"
+                <NumericInput
                   min={0}
                   value={formAmb.piso}
                   onChange={(e) => setFormAmb({ ...formAmb, piso: Number(e.target.value) })}
@@ -1365,16 +1358,6 @@ export function MesasPage() {
         </div>
       )}
 
-    </div>
-  );
-}
-
-function Skeleton() {
-  return (
-    <div className="rounded-xl bg-white p-6 shadow-sm">
-      <div className="h-8 animate-pulse rounded bg-[#F5F5F5]" />
-      <div className="mt-3 h-8 animate-pulse rounded bg-[#F5F5F5]" />
-      <div className="mt-3 h-8 animate-pulse rounded bg-[#F5F5F5]" />
     </div>
   );
 }

@@ -9,6 +9,9 @@ const mocks = vi.hoisted(() => ({
   listarMetodosPago: vi.fn(),
   obtenerPedido: vi.fn(),
   listarPedidosPorCobrar: vi.fn(),
+  solicitarCierreArqueo: vi.fn(),
+  solicitarCierreCaja: vi.fn(),
+  confirmarCierreCaja: vi.fn(),
 }));
 
 vi.mock('../../middlewares/auth-guard.js', () => ({
@@ -37,13 +40,14 @@ vi.mock('../../middlewares/auth-guard.js', () => ({
 vi.mock('../../repositories/caja-repository.js', () => ({
   abrirCaja: vi.fn(),
   cobrarAtomicMixto: mocks.cobrarAtomicMixto,
-  confirmarCierreCaja: vi.fn(),
+  confirmarCierreCaja: mocks.confirmarCierreCaja,
   listarCierresPendientes: vi.fn(),
   listarCajas: vi.fn(),
   listarMetodosPago: mocks.listarMetodosPago,
   listarConceptosCaja: vi.fn(),
   registrarMovimientoCaja: vi.fn(),
-  solicitarCierreCaja: vi.fn(),
+  solicitarCierreArqueo: mocks.solicitarCierreArqueo,
+  solicitarCierreCaja: mocks.solicitarCierreCaja,
   turnoAbiertoDeCaja: mocks.turnoAbiertoDeCaja,
 }));
 
@@ -52,12 +56,17 @@ vi.mock('../../repositories/pedidos-repository.js', () => ({
   obtenerPedido: mocks.obtenerPedido,
 }));
 
-import { cobrarService } from '../caja-service.js';
+import {
+  arqueoCierreService,
+  cobrarService,
+  confirmarCierreCajaService,
+  solicitarCierreCajaService,
+} from '../caja-service.js';
 import { cajaRouter } from '../../routes/caja.js';
 
 const app = express().use(express.json()).use('/api/v1/caja', cajaRouter);
 
-describe('cobrarService', () => {
+describe('servicios de caja', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.turnoAbiertoDeCaja.mockResolvedValue({ id: 21 });
@@ -142,5 +151,124 @@ describe('cobrarService', () => {
       }],
       aportes: undefined,
     });
+  });
+
+  describe('cierre de caja con pedidos por cobrar', () => {
+    beforeEach(() => {
+      vi.clearAllMocks();
+      mocks.turnoAbiertoDeCaja.mockResolvedValue({ id: 21 });
+      mocks.listarPedidosPorCobrar.mockResolvedValue([]);
+      mocks.solicitarCierreArqueo.mockResolvedValue({
+        sistema: 100,
+        declarado: 100,
+        diferencia: 0,
+        resultado: 'CUADRADA',
+        idIncidencia: null,
+        requiereSupervisor: false,
+      });
+      mocks.solicitarCierreCaja.mockResolvedValue({
+        sistema: 100,
+        declarado: 100,
+        diferencia: 0,
+        resultado: 'CUADRADA',
+      });
+      mocks.confirmarCierreCaja.mockResolvedValue({
+        sistema: 100,
+        declarado: 100,
+        diferencia: 0,
+        resultado: 'CUADRADA',
+      });
+    });
+
+    it('bloquea el arqueo cuando hay pedidos por cobrar', async () => {
+      mocks.listarPedidosPorCobrar.mockResolvedValue([{ id: 14 }]);
+
+      await expect(arqueoCierreService({
+        cajaId: 2,
+        usuarioId: 7,
+        denominaciones: [],
+        observacion: '',
+      })).rejects.toThrow('PEDIDOS_POR_COBRAR');
+
+      expect(mocks.solicitarCierreArqueo).not.toHaveBeenCalled();
+    });
+
+    it('bloquea solicitar el cierre por el flujo alternativo con pedidos por cobrar', async () => {
+      mocks.listarPedidosPorCobrar.mockResolvedValue([{ id: 14 }]);
+
+      await expect(solicitarCierreCajaService({
+        cajaId: 2,
+        usuarioId: 7,
+        declarado: 100,
+        observacion: '',
+      })).rejects.toThrow('PEDIDOS_POR_COBRAR');
+
+      expect(mocks.solicitarCierreCaja).not.toHaveBeenCalled();
+    });
+
+    it('bloquea la aprobación final si aparecen pedidos por cobrar', async () => {
+      mocks.listarPedidosPorCobrar.mockResolvedValue([{ id: 14 }]);
+
+      await expect(confirmarCierreCajaService(21, 8)).rejects.toThrow('PEDIDOS_POR_COBRAR');
+
+      expect(mocks.confirmarCierreCaja).not.toHaveBeenCalled();
+    });
+
+    it('permite registrar el arqueo cuando ya no hay pedidos por cobrar', async () => {
+      await expect(arqueoCierreService({
+        cajaId: 2,
+        usuarioId: 7,
+        denominaciones: [],
+        observacion: '',
+      })).resolves.toMatchObject({
+        aperturaId: 21,
+        resultado: 'CUADRADA',
+      });
+
+      expect(mocks.solicitarCierreArqueo).toHaveBeenCalledOnce();
+    });
+  });
+
+  it('envía el RUC consultado como datos de empresa, nunca como ID de cliente', async () => {
+    mocks.cobrarAtomicMixto.mockResolvedValue({
+      idVenta: 9002,
+      serie: 'F001',
+      numero: '00000012',
+      total: 80,
+      vuelto: 0,
+    });
+
+    const response = await request(app)
+      .post('/api/v1/caja/cobro')
+      .send({
+        pedidoId: 14,
+        cajaId: 2,
+        tipoDocumento: '01',
+        clienteId: null,
+        empresa: {
+          razonSocial: 'Empresa de prueba',
+          direccion: '',
+          ruc: '20123456789',
+        },
+        pagos: [{
+          metodoPagoId: 1,
+          monto: 80,
+          montoRecibido: 80,
+          referencia: '',
+          banco: '',
+          clienteId: null,
+        }],
+      });
+
+    expect(response.status).toBe(200);
+    expect(mocks.cobrarAtomicMixto).toHaveBeenCalledWith(expect.objectContaining({
+      tipoDocumento: '01',
+      clienteId: null,
+      empresa: {
+        razonSocial: 'Empresa de prueba',
+        direccion: '',
+        ruc: '20123456789',
+      },
+    }));
   });
 });

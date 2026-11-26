@@ -10,16 +10,17 @@ const mocks = vi.hoisted(() => ({
   lt: vi.fn(),
   order: vi.fn(),
   range: vi.fn(),
+  rpc: vi.fn(),
   execute: vi.fn(),
 }));
 
 vi.mock('../config/supabase.js', () => ({
-  supabase: { from: mocks.from },
+  supabase: { from: mocks.from, rpc: mocks.rpc },
 }));
 
 import { getStockInsumos } from './inventario-repository.js';
-import { listarMovimientos } from './inventario-repository.js';
-import { movimientoQuerySchema, stockQuerySchema } from '../schemas/inventario.js';
+import { guardarRecetaCompleta, listarMovimientos, listarRecetas } from './inventario-repository.js';
+import { movimientoQuerySchema, recetaCreateSchema, recetaQuerySchema, stockQuerySchema } from '../schemas/inventario.js';
 
 const rows = [
   {
@@ -92,5 +93,119 @@ describe('getStockInsumos', () => {
 
     expect(mocks.gte).toHaveBeenCalledWith('f_movimiento', '2026-03-10T00:00:00');
     expect(mocks.lt).toHaveBeenCalledWith('f_movimiento', '2026-03-11T00:00:00');
+  });
+});
+
+describe('recetas agrupadas por producto', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.from.mockReturnValue(queryBuilder);
+    mocks.select.mockReturnValue(queryBuilder);
+    mocks.eq.mockReturnValue(queryBuilder);
+    mocks.order.mockReturnValue(queryBuilder);
+    mocks.range.mockReturnValue(queryBuilder);
+  });
+
+  it('paginates complete product groups instead of splitting ingredient rows', async () => {
+    mocks.execute.mockResolvedValue({
+      data: [
+        {
+          id_receta: 10,
+          id_producto: 2,
+          producto: { n_producto: 'Tallarin saltado' },
+          id_insumo: 20,
+          insumo: { n_producto: 'Fideo', unidad_medida: { n_unidad: 'kg' } },
+          cantidad: 0.2,
+          estado: 'A',
+        },
+        {
+          id_receta: 9,
+          id_producto: 2,
+          producto: { n_producto: 'Tallarin saltado' },
+          id_insumo: 21,
+          insumo: { n_producto: 'Mariscos', unidad_medida: { n_unidad: 'kg' } },
+          cantidad: 0.15,
+          estado: 'A',
+        },
+        {
+          id_receta: 8,
+          id_producto: 3,
+          producto: { n_producto: 'Arroz chaufa' },
+          id_insumo: 22,
+          insumo: { n_producto: 'Arroz', unidad_medida: { n_unidad: 'kg' } },
+          cantidad: 0.18,
+          estado: 'I',
+        },
+      ],
+      error: null,
+    });
+
+    const result = await listarRecetas(recetaQuerySchema.parse({ page: 1, limit: 1 }));
+
+    expect(result.total).toBe(2);
+    expect(result.data).toHaveLength(1);
+    expect(result.data[0]).toMatchObject({
+      productoId: 3,
+      producto: 'Arroz chaufa',
+      estado: 'I',
+      insumos: [{ insumoId: 22, cantidad: 0.18 }],
+    });
+    expect(mocks.range).toHaveBeenCalledWith(0, 999);
+
+    mocks.execute.mockResolvedValueOnce({
+      data: [
+        {
+          id_receta: 10,
+          id_producto: 2,
+          producto: { n_producto: 'Tallarin saltado' },
+          id_insumo: 20,
+          insumo: { n_producto: 'Fideo', unidad_medida: { n_unidad: 'kg' } },
+          cantidad: 0.2,
+          estado: 'A',
+        },
+        {
+          id_receta: 9,
+          id_producto: 2,
+          producto: { n_producto: 'Tallarin saltado' },
+          id_insumo: 21,
+          insumo: { n_producto: 'Mariscos', unidad_medida: { n_unidad: 'kg' } },
+          cantidad: 0.15,
+          estado: 'A',
+        },
+      ],
+      error: null,
+    });
+    const completeGroup = await listarRecetas(recetaQuerySchema.parse({ page: 1, limit: 1, productoId: 2 }));
+    expect(completeGroup.data[0]?.insumos).toHaveLength(2);
+  });
+
+  it('rejects empty or duplicate ingredient compositions', () => {
+    expect(recetaCreateSchema.safeParse({ productoId: 1, insumos: [] }).success).toBe(false);
+    expect(recetaCreateSchema.safeParse({
+      productoId: 1,
+      insumos: [{ insumoId: 2, cantidad: 1 }, { insumoId: 2, cantidad: 0.5 }],
+    }).success).toBe(false);
+    expect(recetaCreateSchema.safeParse({
+      productoId: 1,
+      insumos: [{ insumoId: 2, cantidad: 0.0001 }],
+    }).success).toBe(false);
+  });
+
+  it('saves the full composition through the atomic database function', async () => {
+    mocks.rpc.mockResolvedValue({ data: 2, error: null });
+
+    const productoId = await guardarRecetaCompleta({
+      productoId: 2,
+      insumos: [{ insumoId: 20, cantidad: 0.25 }, { insumoId: 21, cantidad: 0.1 }],
+    }, 'gerente', '192.168.1.1', true);
+
+    expect(productoId).toBe(2);
+    expect(mocks.rpc).toHaveBeenCalledWith('fn_reemplazar_receta_completa', {
+      p_producto: 2,
+      p_insumos: [{ insumoId: 20, cantidad: 0.25 }, { insumoId: 21, cantidad: 0.1 }],
+      p_usucre: 'gerente',
+      p_pc: '192.168.1.1',
+      p_solo_nueva: true,
+    });
   });
 });

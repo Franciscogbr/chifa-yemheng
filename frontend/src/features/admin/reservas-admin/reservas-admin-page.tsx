@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { NumericInput } from '../../../components/numeric-input';
 import { motion } from 'framer-motion';
-import { Empty, Skeleton } from '../../../components/ui';
+import { Empty, Loading } from '../../../components/ui';
 import type { Reserva, EstadoReserva } from './reservas-types';
 import { ESTADO_RESERVA } from './reservas-types';
 import {
@@ -10,6 +11,8 @@ import {
   atenderReserva,
   listarMesasDisponibles,
   anularReserva,
+  obtenerConfiguracionReservas,
+  actualizarConfiguracionReservas,
   type MesaDisponible,
 } from './reservas-service';
 import { ESTADO_RESERVA as ER } from './reservas-types';
@@ -34,7 +37,8 @@ export function AdminReservasPage() {
   const [mesas, setMesas] = useState<{ id: number; numero: string }[]>([]);
   const [total, setTotal] = useState(0);
   const [cargando, setCargando] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [mensajeModal, setMensajeModal] = useState<{ titulo: string; mensaje: string; tipo: 'error' | 'success' } | null>(null);
+  const errorCargaMostrado = useRef(false);
   const [modal, setModal] = useState(false);
   const [form, setForm] = useState({ fecha: '', hora: '', comensales: 1, observacion: '', origen: 'PERSONAL' as 'TELEFONO' | 'PERSONAL' });
   const [clienteBuscar, setClienteBuscar] = useState('');
@@ -57,17 +61,30 @@ export function AdminReservasPage() {
   const [modalAnular, setModalAnular] = useState<{ id: number } | null>(null);
   const [modalAtender, setModalAtender] = useState<{ id: number } | null>(null);
   const [guardandoAtencion, setGuardandoAtencion] = useState(false);
+  const [errorAtencion, setErrorAtencion] = useState<string | null>(null);
+  const [modalConfiguracion, setModalConfiguracion] = useState(false);
+  const [toleranciaLlegadaMinutos, setToleranciaLlegadaMinutos] = useState<number | ''>(15);
+  const [cargandoConfiguracion, setCargandoConfiguracion] = useState(false);
+  const [guardandoConfiguracion, setGuardandoConfiguracion] = useState(false);
+  const [errorConfiguracion, setErrorConfiguracion] = useState<string | null>(null);
   const [fCalendario, setFCalendario] = useState<Date>(new Date());
 
   const cargar = async (inicial = true) => {
     if (inicial) setCargando(true);
-    setError(null);
     try {
       const res = await listarReservas(filtros);
       setDatos(res.data);
       setTotal(res.total);
+      errorCargaMostrado.current = false;
     } catch {
-      setError('No fue posible cargar las reservas.');
+      if (!errorCargaMostrado.current) {
+        setMensajeModal({
+          titulo: 'No se pudieron cargar las reservas',
+          mensaje: 'Verifica tu conexión y vuelve a intentarlo.',
+          tipo: 'error',
+        });
+        errorCargaMostrado.current = true;
+      }
     } finally {
       if (inicial) setCargando(false);
     }
@@ -79,7 +96,11 @@ export function AdminReservasPage() {
   useEffect(() => {
     void listarMesas({ page: 1, limit: 100, ambiente: '', estado: 'A', buscar: '' })
       .then((res) => setMesas(res.data.map(({ id, numero }) => ({ id, numero }))))
-      .catch((e: unknown) => setError((e as Error).message || 'No se pudieron cargar las mesas.'));
+      .catch(() => setMensajeModal({
+        titulo: 'No se pudieron cargar las mesas',
+        mensaje: 'Vuelve a intentarlo antes de asignar una mesa.',
+        tipo: 'error',
+      }));
   }, []);
   useEffect(() => {
     if (!modal) return;
@@ -161,14 +182,66 @@ export function AdminReservasPage() {
     setFCalendario(new Date(fCalendario.getFullYear(), fCalendario.getMonth() + 1, 1));
   };
 
+  const abrirConfiguracion = async () => {
+    setModalConfiguracion(true);
+    setCargandoConfiguracion(true);
+    setErrorConfiguracion(null);
+    try {
+      const configuracion = await obtenerConfiguracionReservas();
+      setToleranciaLlegadaMinutos(configuracion.toleranciaLlegadaMinutos);
+    } catch {
+      setErrorConfiguracion('No se pudo cargar la tolerancia. Cierra el modal e inténtalo nuevamente.');
+    } finally {
+      setCargandoConfiguracion(false);
+    }
+  };
+
+  const guardarConfiguracion = async () => {
+    if (
+      typeof toleranciaLlegadaMinutos !== 'number' ||
+      !Number.isInteger(toleranciaLlegadaMinutos) ||
+      toleranciaLlegadaMinutos < 0 ||
+      toleranciaLlegadaMinutos > 60
+    ) {
+      setErrorConfiguracion('Ingresa una tolerancia entera entre 0 y 60 minutos.');
+      return;
+    }
+    setGuardandoConfiguracion(true);
+    setErrorConfiguracion(null);
+    try {
+      const configuracion = await actualizarConfiguracionReservas({ toleranciaLlegadaMinutos });
+      setToleranciaLlegadaMinutos(configuracion.toleranciaLlegadaMinutos);
+      setModalConfiguracion(false);
+      setMensajeModal({
+        titulo: 'Configuración guardada',
+        mensaje: `Las nuevas confirmaciones tendrán ${configuracion.toleranciaLlegadaMinutos} minutos de tolerancia. Las reservas ya confirmadas conservan su tolerancia.`,
+        tipo: 'success',
+      });
+    } catch (error) {
+      const codigo = error instanceof Error ? error.message : '';
+      setErrorConfiguracion(
+        codigo === 'FORBIDDEN'
+          ? 'Tu usuario no tiene permiso para cambiar la configuración de reservas. Un administrador debe asignarle RES_REPROGRAMAR; luego vuelve a iniciar sesión.'
+          : 'No se pudo guardar la tolerancia. Verifica que la migración esté aplicada y vuelve a intentarlo.',
+      );
+    } finally {
+      setGuardandoConfiguracion(false);
+    }
+  };
+
   const kpis = [
     { titulo: 'Hoy', numero: '0', tipo: 'default', subtitle: 'Reservas del día' },
     { titulo: 'Pendientes', numero: total > 0 ? String(datos.filter((r) => r.estado === 'P').length) : '0', tipo: 'warn', subtitle: 'Por confirmar' },
     { titulo: 'Confirmadas', numero: total > 0 ? String(datos.filter((r) => r.estado === 'C').length) : '0', tipo: 'ok', subtitle: 'Mesa asignada' },
+    { titulo: 'Ausentes', numero: total > 0 ? String(datos.filter((r) => r.estado === 'N').length) : '0', tipo: 'bad', subtitle: 'No llegaron a tiempo' },
     { titulo: 'Anuladas', numero: total > 0 ? String(datos.filter((r) => r.estado === 'X').length) : '0', tipo: 'bad', subtitle: 'Canceladas' },
   ];
 
-  const colorEstado = (e: EstadoReserva) => ER[e] === 'Confirmada' ? 'bg-green-100 text-green-700' : ER[e] === 'Atendida' ? 'bg-blue-100 text-blue-700' : ER[e] === 'Cancelada' ? 'bg-red-100 text-red-700' : 'bg-gray-100 text-gray-700';
+  const colorEstado = (e: EstadoReserva) =>
+    e === 'C' ? 'bg-green-100 text-green-700'
+      : e === 'A' ? 'bg-blue-100 text-blue-700'
+        : e === 'N' || e === 'X' ? 'bg-red-100 text-red-700'
+          : 'bg-gray-100 text-gray-700';
 
   const handleCrear = async () => {
     if (!clienteSeleccionado || !form.fecha || !form.hora || form.comensales < 1) {
@@ -244,30 +317,58 @@ export function AdminReservasPage() {
 
   const handleAnularEjecutar = async (id: number) => {
     try { await anularReserva(id); await cargar(); }
-    catch { setError('No se pudo anular.'); }
+    catch (error) {
+      const codigo = error instanceof Error ? error.message : '';
+      const mensajes: Record<string, string> = {
+        RESERVA_CON_PEDIDO: 'No se puede anular la reserva porque ya tiene un pedido asociado.',
+        RESERVA_ESTADO_INVALIDO: 'La reserva ya no se puede anular por su estado actual.',
+        MESA_NOT_FOUND: 'No se encontró la mesa asociada; la reserva no se anuló.',
+      };
+      setMensajeModal({
+        titulo: 'No se pudo anular la reserva',
+        mensaje: mensajes[codigo] ?? 'Verifica el estado de la reserva e inténtalo nuevamente.',
+        tipo: 'error',
+      });
+    }
     setModalAnular(null);
   };
 
   const handleAtender = async (id: number) => {
+    setErrorAtencion(null);
     setModalAtender({ id });
   };
 
   const handleAtenderEjecutar = async (id: number) => {
     setGuardandoAtencion(true);
-    setError(null);
+    setErrorAtencion(null);
     try {
       await atenderReserva(id);
       setModalAtender(null);
       await cargar();
     } catch (error) {
-      const codigo = error instanceof Error ? error.message : '';
+      const detalle = error instanceof Error ? error.message : '';
       const mensajes: Record<string, string> = {
         RESERVA_ESTADO_INVALIDO: 'La reserva ya no está confirmada.',
         RESERVA_SIN_MESA: 'Asigna una mesa antes de registrar la llegada.',
-        RESERVA_FECHA_INVALIDA: 'La llegada solo se puede registrar en la fecha de la reserva.',
         RESERVA_NOT_FOUND: 'No encontramos la reserva.',
+        MESA_NOT_FOUND: 'No se encontró la mesa asociada a esta reserva.',
+        RESERVA_LLEGADA_ANTICIPADA: 'Todavía no se puede registrar la llegada. La ventana abre 15 minutos antes de la hora reservada.',
+        RESERVA_LLEGADA_TARDIA: 'Venció la tolerancia de llegada. La reserva se marcará como ausente automáticamente.',
       };
-      setError(mensajes[codigo] ?? `No se pudo registrar la llegada${codigo ? `: ${codigo}` : '.'}`);
+      const codigo = Object.keys(mensajes).find((candidato) => detalle.includes(candidato));
+      if (detalle.includes('RESERVA_FECHA_INVALIDA')) {
+        const fecha = datos.find((reserva) => reserva.id === id)?.fecha;
+        const fechaLegible = fecha?.match(/^\d{4}-\d{2}-\d{2}$/)
+          ? fecha.split('-').reverse().join('/')
+          : 'la fecha indicada en la reserva';
+        setErrorAtencion(
+          `Esta reserva está programada para el ${fechaLegible}. Registra la llegada ese día o reprograma la reserva si la fecha es incorrecta.`,
+        );
+      } else if (codigo) {
+        setErrorAtencion(mensajes[codigo]);
+      } else {
+        setErrorAtencion('No se pudo registrar la llegada. Verifica tu conexión e inténtalo nuevamente.');
+      }
     } finally {
       setGuardandoAtencion(false);
     }
@@ -279,16 +380,24 @@ export function AdminReservasPage() {
         title="Reservas"
         sub="Gestión operativa de mesas y clientes"
         right={
-          <button
-            onClick={abrirNuevaReserva}
-            className="rounded-lg bg-[#A61E22] px-4 py-2 text-sm font-semibold text-white hover:bg-[#7F1518]"
-          >
-            + Nueva Reserva
-          </button>
+          <div className="flex gap-2">
+            <button
+              onClick={() => void abrirConfiguracion()}
+              className="rounded-lg bg-white px-4 py-2 text-sm font-semibold text-[#7F1518] shadow-sm hover:bg-[#F5F5F5]"
+            >
+              Configurar tolerancia
+            </button>
+            <button
+              onClick={abrirNuevaReserva}
+              className="rounded-lg bg-[#A61E22] px-4 py-2 text-sm font-semibold text-white hover:bg-[#7F1518]"
+            >
+              + Nueva Reserva
+            </button>
+          </div>
         }
       />
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4 md:gap-2">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5 md:gap-2">
         {kpis.map((k) => (
           <motion.div
             key={k.titulo}
@@ -334,7 +443,7 @@ export function AdminReservasPage() {
               className="rounded-lg bg-[#F5F5F5] px-3 py-2 text-sm outline-none"
             >
               <option value="">Todos los estados</option>
-              {(Object.keys(ESTADO_RESERVA) as ('P' | 'C' | 'A' | 'X')[]).map((k) => (
+              {(Object.keys(ESTADO_RESERVA) as EstadoReserva[]).map((k) => (
                 <option key={k} value={k}>{ESTADO_RESERVA[k]}</option>
               ))}
             </select>
@@ -355,10 +464,8 @@ export function AdminReservasPage() {
           </div>
         </div>
 
-        <div className="p-4">{error && <div className="rounded-lg bg-red-100 p-3 text-sm text-red-700">{error} <button onClick={() => setError(null)} className="ml-2 underline">Cerrar</button></div>}</div>
-
         {(cargando && !refrescando) ? (
-          <Skeleton className="h-64" />
+          <Loading text="Cargando reservas…" />
         ) : total === 0 ? (
           <Empty
             title="Sin reservas registradas"
@@ -424,7 +531,7 @@ export function AdminReservasPage() {
                           </button>
                         </div>
                       )}
-                      {r.estado === 'C' && (
+                      {r.estado === 'C' && !r.tienePedido && (
                         <button
                           onClick={() => handleAnular(r.id)}
                           className="rounded bg-red-100 px-2 py-1 text-xs text-red-700 hover:bg-red-200"
@@ -432,7 +539,7 @@ export function AdminReservasPage() {
                           Anular
                         </button>
                       )}
-                      {r.estado === 'A' && (
+                      {r.estado === 'A' && !r.tienePedido && (
                         <button
                           onClick={() => handleAnular(r.id)}
                           className="rounded bg-red-100 px-2 py-1 text-xs text-red-700 hover:bg-red-200"
@@ -644,8 +751,7 @@ export function AdminReservasPage() {
               <div>
                 <label className="flex flex-col gap-1">
                   <span className="text-xs font-bold uppercase opacity-60">Comensales</span>
-                  <input
-                    type="number"
+                  <NumericInput
                     min="1"
                     step="1"
                     required
@@ -843,7 +949,10 @@ export function AdminReservasPage() {
             <div className="mt-4 flex flex-wrap justify-end gap-2">
               <button
                 type="button"
-                onClick={() => setModalAtender(null)}
+                onClick={() => {
+                  setModalAtender(null);
+                  setErrorAtencion(null);
+                }}
                 disabled={guardandoAtencion}
                 className="rounded-xl bg-[#F5F5F5] px-5 py-2.5 text-sm font-semibold hover:bg-[#D9D9D9]"
               >
@@ -855,6 +964,111 @@ export function AdminReservasPage() {
                 className="rounded-xl bg-[#A61E22] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#7F1518] disabled:opacity-60"
               >
                 {guardandoAtencion ? 'Guardando…' : 'Registrar llegada'}
+              </button>
+            </div>
+            {errorAtencion && (
+              <div role="alert" className="mt-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">
+                {errorAtencion}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {modalConfiguracion && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-xs">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="configuracion-reservas-titulo"
+            className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl"
+          >
+            <h2 id="configuracion-reservas-titulo" className="text-xl font-bold text-[#7F1518]">
+              Tolerancia de llegada
+            </h2>
+            <p className="mt-2 text-sm text-[#333333]/70">
+              Se marcarán ausentes las reservas confirmadas que no registren llegada al vencer este plazo.
+              El cambio aplica solo a reservas confirmadas posteriormente.
+            </p>
+            <label className="mt-5 flex flex-col gap-2">
+              <span className="text-xs font-bold uppercase tracking-wider text-[#333333]/60">
+                Minutos de tolerancia
+              </span>
+              <input
+                type="number"
+                min={0}
+                max={60}
+                step={1}
+                required
+                disabled={cargandoConfiguracion || guardandoConfiguracion}
+                value={toleranciaLlegadaMinutos}
+                onChange={(event) => {
+                  const valor = event.target.value;
+                  setToleranciaLlegadaMinutos(valor === '' ? '' : Number(valor));
+                }}
+                className="rounded-lg bg-[#F5F5F5] px-3 py-2 text-sm"
+              />
+              <span className="text-xs text-[#333333]/55">Rango permitido: 0 a 60 minutos. Valor inicial: 15.</span>
+            </label>
+            {errorConfiguracion && (
+              <div role="alert" className="mt-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">
+                {errorConfiguracion}
+              </div>
+            )}
+            <div className="mt-6 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setModalConfiguracion(false);
+                  setErrorConfiguracion(null);
+                }}
+                disabled={guardandoConfiguracion}
+                className="rounded-xl bg-[#F5F5F5] px-5 py-2.5 text-sm font-semibold hover:bg-[#D9D9D9]"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={() => void guardarConfiguracion()}
+                disabled={
+                  cargandoConfiguracion ||
+                  guardandoConfiguracion ||
+                  typeof toleranciaLlegadaMinutos !== 'number' ||
+                  !Number.isInteger(toleranciaLlegadaMinutos) ||
+                  toleranciaLlegadaMinutos < 0 ||
+                  toleranciaLlegadaMinutos > 60
+                }
+                className="rounded-xl bg-[#A61E22] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#7F1518] disabled:opacity-60"
+              >
+                {guardandoConfiguracion ? 'Guardando…' : 'Guardar'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {mensajeModal && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/45 p-4 backdrop-blur-xs">
+          <div
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="reservas-mensaje-titulo"
+            className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl"
+          >
+            <h2
+              id="reservas-mensaje-titulo"
+              className={`text-xl font-bold ${mensajeModal.tipo === 'error' ? 'text-[#7F1518]' : 'text-green-700'}`}
+            >
+              {mensajeModal.titulo}
+            </h2>
+            <p className="mt-2 text-sm text-[#333333]/75">{mensajeModal.mensaje}</p>
+            <div className="mt-6 flex justify-end">
+              <button
+                type="button"
+                onClick={() => setMensajeModal(null)}
+                className="rounded-xl bg-[#A61E22] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#7F1518]"
+              >
+                Cerrar
               </button>
             </div>
           </div>

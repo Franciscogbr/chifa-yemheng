@@ -18,17 +18,22 @@ async function lanzar<T>(res: Response): Promise<T> {
 
 export interface Receta {
   id: number;
-  productoId: number;
-  producto: string;
   insumoId: number;
   insumo: string;
   cantidad: number;
   unidad: string;
-  estado: 'A' | 'I' | 'E';
+  estado: 'A' | 'I';
+}
+
+export interface RecetaGrupo {
+  productoId: number;
+  producto: string;
+  estado: 'A' | 'I' | 'M';
+  insumos: Receta[];
 }
 
 export interface RecetaLista {
-  data: Receta[];
+  data: RecetaGrupo[];
   page: number;
   limit: number;
   total: number;
@@ -37,6 +42,45 @@ export interface RecetaLista {
 export interface OpcionProducto {
   id: number;
   nombre: string;
+  unidad: string;
+  stock: number;
+  tipo: 'P' | 'B' | 'I';
+}
+
+interface ProductoListaResponse {
+  data: { id: number; nombre: string; unidad: string; stock: number; tipo: 'P' | 'B' | 'I' }[];
+  page: number;
+  limit: number;
+  total: number;
+}
+
+async function listarProductosActivosPorTipo(tipo: 'P' | 'B' | 'I'): Promise<OpcionProducto[]> {
+  const limit = 100;
+  const opciones: OpcionProducto[] = [];
+  let page = 1;
+  let total = 0;
+
+  do {
+    const query = new URLSearchParams({
+      estado: 'A',
+      tipo,
+      page: String(page),
+      limit: String(limit),
+    });
+    const response = await fetch(`${PRODUCTOS_BASE}?${query.toString()}`, { headers: headers() });
+    const productos = await lanzar<ProductoListaResponse>(response);
+    total = productos.total;
+    opciones.push(...productos.data.map(({ id, nombre, unidad, stock, tipo: tipoProducto }) => ({
+      id,
+      nombre,
+      unidad: unidad ?? '',
+      stock: Number(stock ?? 0),
+      tipo: tipoProducto,
+    })));
+    page += 1;
+  } while (opciones.length < total && opciones.length > 0);
+
+  return opciones;
 }
 
 export interface RecetaCostoDetalleView {
@@ -54,24 +98,17 @@ export interface RecetaCostoView {
   detalles: RecetaCostoDetalleView[];
 }
 
-export function listarPlatosParaSelect(): Promise<OpcionProducto[]> {
-  return fetch(`${PRODUCTOS_BASE}?estado=A`, { headers: headers() })
-    .then(async (res) => {
-      if (!res.ok) throw new Error('NETWORK_ERROR');
-      const data = await res.json();
-      const platos = (data.data ?? data ?? []).filter((p: any) => p.tipo === 'P');
-      return platos.map((p: any) => ({ id: p.id_producto || p.id, nombre: p.n_producto || p.nombre }));
-    });
+export function listarProductosParaReceta(): Promise<OpcionProducto[]> {
+  return Promise.all([
+    listarProductosActivosPorTipo('P'),
+    listarProductosActivosPorTipo('B'),
+  ]).then(([preparados, bebidas]) =>
+    [...preparados, ...bebidas].sort((a, b) => a.nombre.localeCompare(b.nombre, 'es')),
+  );
 }
 
 export function listarInsumosParaSelect(): Promise<OpcionProducto[]> {
-  return fetch(`${PRODUCTOS_BASE}?estado=A`, { headers: headers() })
-    .then(async (res) => {
-      if (!res.ok) throw new Error('NETWORK_ERROR');
-      const data = await res.json();
-      const insumos = (data.data ?? data ?? []).filter((p: any) => p.tipo === 'I');
-      return insumos.map((p: any) => ({ id: p.id_producto || p.id, nombre: p.n_producto || p.nombre }));
-    });
+  return listarProductosActivosPorTipo('I');
 }
 
 export function getCostoReceta(productoId: number): Promise<RecetaCostoView> {
@@ -87,14 +124,22 @@ export function listarRecetas(f: { page: number; limit: number; productoId?: num
   return fetch(`${BASE}/recetas?${q.toString()}`, { headers: headers() }).then(lanzar<RecetaLista>);
 }
 
-export function crearReceta(input: { productoId: number; insumoId: number; cantidad: number }): Promise<Receta> {
-  return fetch(`${BASE}/recetas`, { method: 'POST', headers: headers(), body: JSON.stringify(input) }).then(lanzar<Receta>);
+export function crearReceta(input: { productoId: number; insumos: { insumoId: number; cantidad: number }[] }): Promise<number> {
+  return fetch(`${BASE}/recetas`, { method: 'POST', headers: headers(), body: JSON.stringify(input) }).then(lanzar<number>);
 }
 
-export function actualizarReceta(id: number, input: { cantidad?: number; estado?: 'A' | 'I' }): Promise<Receta> {
-  return fetch(`${BASE}/recetas/${id}`, {
+export function reemplazarReceta(productoId: number, insumos: { insumoId: number; cantidad: number }[]): Promise<number> {
+  return fetch(`${BASE}/recetas/${productoId}`, {
+    method: 'PUT',
+    headers: headers(),
+    body: JSON.stringify({ insumos }),
+  }).then(lanzar<number>);
+}
+
+export function actualizarEstadoReceta(productoId: number, estado: 'A' | 'I'): Promise<RecetaGrupo> {
+  return fetch(`${BASE}/recetas/${productoId}`, {
     method: 'PATCH',
     headers: headers(),
-    body: JSON.stringify(input),
-  }).then(lanzar<Receta>);
+    body: JSON.stringify({ estado }),
+  }).then(lanzar<RecetaGrupo>);
 }

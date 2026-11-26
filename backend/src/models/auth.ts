@@ -34,6 +34,7 @@ export interface JwtPayload {
   roles: string[];
   permisos: string[];
   authVersion: number;
+  debeCambiarClave?: boolean;
   empleadoId?: number;
 }
 

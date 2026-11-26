@@ -31,6 +31,8 @@ context: |
   distritos/zonas, horarios de atención, teléfonos, textos de negocio, listas fijas y fallbacks inventados.
   Si falta el dato: devolver 0/[]/null con estado vacío en UI, nunca inventar (skeletons visuales sí permitidos).
   Toda cifra o parámetro de negocio debe ser parametrizable (tabla/columna/config) y declarar su origen.
+  UX: Mantener los estados de cada elemento junto a su tarjeta. Mostrar errores, advertencias y bloqueos de acciones
+  (por ejemplo, pedir la cuenta con platos pendientes) en modales accesibles, no como avisos o banners sobre la página.
   Convenciones: carpetas/archivos kebab-case,
   clases/componentes/interfaces PascalCase, vars/funcs camelCase, consts UPPER_SNAKE_CASE,
   TS strict + noAny. Detalle largo: openspec/docs/general/00-stack-tecnologico.md.

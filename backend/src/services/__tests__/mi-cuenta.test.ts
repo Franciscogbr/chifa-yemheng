@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock('../../repositories/pedidos-repository.js', () => ({
   ...mocks,
   agregarDetalleDeCliente: vi.fn(),
+  agregarComboDeCliente: vi.fn(),
   auditar: vi.fn(),
   abrirOUnirseComandaQR: vi.fn(),
   pedidosAbiertosPorMesa: vi.fn(),
@@ -40,9 +41,32 @@ describe('miCuentaClienteService (S2, S3)', () => {
     expect(mocks.saldoParticipante).not.toHaveBeenCalled();
   });
 
-  it('devuelve SIN_CUENTA cuando el participante no tiene cuenta', async () => {
+  it('devuelve un estado sin consumo cuando el participante no tiene cuenta ni platos', async () => {
     mocks.clienteParticipa.mockResolvedValue(true);
     mocks.saldoParticipante.mockResolvedValue(null);
+
+    await expect(miCuentaClienteService(14, 8)).resolves.toMatchObject({
+      sinConsumo: true,
+      cuenta: null,
+      pedido: { id: 14, mesaId: 12 },
+    });
+  });
+
+  it('mantiene SIN_CUENTA si tiene platos propios pero no se encuentra su cuenta', async () => {
+    mocks.clienteParticipa.mockResolvedValue(true);
+    mocks.saldoParticipante.mockResolvedValue(null);
+    mocks.obtenerPedido.mockResolvedValue({
+      id: 14, numero: '000123', mesaId: 12, clienteId: 99,
+      modoPagoMesa: 'POR_CONSUMO', anulado: 'N', facturado: 'N',
+      detalles: [
+        {
+          id: 305,
+          estadoRegistro: 'A',
+          estadoPreparacion: 'P',
+          clienteId: 8,
+        },
+      ],
+    });
 
     await expect(miCuentaClienteService(14, 8)).rejects.toMatchObject({
       code: 'SIN_CUENTA',

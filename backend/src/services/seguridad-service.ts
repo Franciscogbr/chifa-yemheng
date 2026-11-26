@@ -2,6 +2,8 @@ import type { AsignarPermisos, RolCreate, RolQuery, UsuarioCreate, UsuarioQuery,
 import type { SeguridadActor } from '../models/seguridad.js';
 import {
   actualizarUsuario,
+  desbloquearUsuario,
+  restablecerClaveUsuario,
   asignarPermisosRol,
   guardarRol,
   crearUsuario,
@@ -32,6 +34,20 @@ export async function actualizarUsuarioService(id: number, input: UsuarioUpdate,
     mapearErrorUsuario(err);
   }
 }
+export async function desbloquearUsuarioService(id: number, motivo: string, actor: SeguridadActor, pc?: string) {
+  try {
+    await desbloquearUsuario(id, motivo, actor, pc);
+  } catch (err) {
+    mapearErrorUsuario(err);
+  }
+}
+export async function restablecerClaveUsuarioService(id: number, motivo: string, actor: SeguridadActor, pc?: string) {
+  try {
+    return { claveTemporal: await restablecerClaveUsuario(id, motivo, actor, pc) };
+  } catch (err) {
+    mapearErrorUsuario(err);
+  }
+}
 
 function mapearErrorUsuario(err: unknown): never {
   const message = err instanceof Error ? err.message : String(err);
@@ -44,6 +60,7 @@ function mapearErrorUsuario(err: unknown): never {
     'EMPLEADO_INACTIVO',
     'ULTIMO_ADMINISTRADOR',
     'MOTIVO_REQUERIDO',
+    'NO_BLOQUEADO',
   ];
   const code = codes.find((candidate) => message.includes(candidate));
   if (code) throw new SeguridadError(code);

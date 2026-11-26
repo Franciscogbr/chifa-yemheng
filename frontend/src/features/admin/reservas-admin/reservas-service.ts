@@ -34,6 +34,24 @@ export interface MesaDisponible {
   razon?: string;
 }
 
+export interface ConfiguracionReservas {
+  toleranciaLlegadaMinutos: number;
+}
+
+export function obtenerConfiguracionReservas(): Promise<ConfiguracionReservas> {
+  return fetch(`${BASE}/configuracion`, { headers: headers() }).then(lanzar<ConfiguracionReservas>);
+}
+
+export function actualizarConfiguracionReservas(
+  input: ConfiguracionReservas,
+): Promise<ConfiguracionReservas> {
+  return fetch(`${BASE}/configuracion`, {
+    method: 'PUT',
+    headers: headers(),
+    body: JSON.stringify(input),
+  }).then(lanzar<ConfiguracionReservas>);
+}
+
 export function listarReservas(f: FiltrosReservas): Promise<ReservaLista> {
   const q = new URLSearchParams({ page: String(f.page), limit: String(f.limit) });
   if (f.fecha) q.set('fecha', f.fecha);

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { ArrowLeft, Bike, Check, PackageCheck } from 'lucide-react';
+import { ArrowLeft, Bike, Check, Clock3, MapPin, PackageCheck, Phone, ReceiptText, UserRound } from 'lucide-react';
+import { Loading } from '../../../../components/ui';
 import { MapLeaflet } from '@/shared/ui/MapLeaflet';
 import { useDeliveryUbicacion } from '@/shared/hooks/useDeliveryUbicacion';
 import { api } from '@/shared/services/api-client';
@@ -12,10 +12,14 @@ const ESTADO_LABEL: Record<DeliverySituacion, string> = {
   C: 'Cancelado',
 };
 
-const PASOS: { id: 'P' | 'R' | 'E'; label: string; icon: typeof Bike }[] = [
-  { id: 'P', label: 'Pendiente', icon: PackageCheck },
-  { id: 'R', label: 'En ruta', icon: Bike },
-  { id: 'E', label: 'Entregado', icon: Check },
+const PASOS = [
+  { label: 'Solicitud enviada', icon: PackageCheck },
+  { label: 'Aceptada por el local', icon: Check },
+  { label: 'En preparación', icon: Clock3 },
+  { label: 'Platos listos', icon: Check },
+  { label: 'Repartidor asignado', icon: UserRound },
+  { label: 'En ruta', icon: Bike },
+  { label: 'Entregado', icon: Check },
 ];
 
 type DeliverySituacion = 'P' | 'R' | 'E' | 'C';
@@ -47,7 +51,13 @@ function hora(iso: string | null): string {
   return new Date(iso).toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit' });
 }
 
-export function DeliveryTracking({ deliveryId }: { deliveryId: number }) {
+export function DeliveryTracking({
+  deliveryId,
+  onVolver,
+}: {
+  deliveryId: number;
+  onVolver: () => void;
+}) {
   const { ubicacion, loading } = useDeliveryUbicacion(deliveryId);
   const [comprobante, setComprobante] = useState<DeliveryComprobanteCliente | null>(null);
 
@@ -70,7 +80,7 @@ export function DeliveryTracking({ deliveryId }: { deliveryId: number }) {
   if (loading && !ubicacion) {
     return (
       <div className="y-shell y-responsive-page">
-        <div className="y-panel" style={{ padding: 22 }}>Cargando seguimiento…</div>
+        <Loading text="Cargando seguimiento…" compact />
       </div>
     );
   }
@@ -79,7 +89,7 @@ export function DeliveryTracking({ deliveryId }: { deliveryId: number }) {
     return (
       <div className="y-shell y-responsive-page">
         <div className="y-head">
-          <Link to="/cliente/inicio" className="y-icon-btn" aria-label="Volver"><ArrowLeft size={18} /></Link>
+          <button type="button" className="y-icon-btn" aria-label="Volver a mis pedidos" onClick={onVolver}><ArrowLeft size={18} /></button>
           <h2 className="font-d" style={{ margin: 0, fontSize: 22 }}>Seguimiento delivery</h2>
         </div>
         <div className="y-panel" style={{ padding: 22 }}>No encontramos información de este delivery.</div>
@@ -87,12 +97,24 @@ export function DeliveryTracking({ deliveryId }: { deliveryId: number }) {
     );
   }
 
-  const idx = PASOS.findIndex((p) => p.id === (ubicacion.situacion as 'P' | 'R' | 'E'));
-  const subtotal = ubicacion.totalPedido ?? 0;
+  const subtotal = ubicacion.items && ubicacion.items.length > 0
+    ? ubicacion.items.reduce((sum, item) => sum + item.subTotal, 0)
+    : (ubicacion.totalPedido ?? 0);
   const envio = ubicacion.costo_envio ?? 0;
   const total = subtotal + envio;
   const montoPorCobrar = ubicacion.montoPorCobrar ?? total;
   const yaPagado = ubicacion.montoPagado ?? 0;
+  const pasoActual = ubicacion.estado_solicitud === 'P'
+    ? 0
+    : ubicacion.situacion === 'R'
+      ? 5
+      : ubicacion.situacion === 'E'
+        ? 6
+        : ubicacion.id_repartidor
+          ? 4
+          : ubicacion.platos_listos
+            ? 3
+            : 2;
 
   const pins = [
     ubicacion.lat_cliente !== null && ubicacion.lng_cliente !== null
@@ -108,14 +130,25 @@ export function DeliveryTracking({ deliveryId }: { deliveryId: number }) {
       ? [pins[0].lat, pins[0].lng]
       : [(pins[0].lat + pins[1].lat) / 2, (pins[0].lng + pins[1].lng) / 2];
 
-  const estadoEntregado = ubicacion.situacion === 'E' && (ubicacion.montoPagado ?? 0) > 0;
+  const estadoEntregado = ubicacion.situacion === 'E' && yaPagado > 0 && montoPorCobrar <= 0;
+  const estadoLabel = ubicacion.estado_solicitud === 'R'
+    ? 'Rechazado'
+    : ubicacion.estado_solicitud === 'P'
+      ? 'Esperando confirmación'
+      : ubicacion.situacion === 'P' && ubicacion.id_repartidor
+        ? 'Repartidor asignado'
+        : ubicacion.situacion === 'P'
+          ? ubicacion.platos_listos
+            ? 'Platos listos; esperando repartidor'
+            : 'En preparación'
+          : ESTADO_LABEL[ubicacion.situacion];
 
   /* ---------- Estado: Entregado + pagado (pantalla de agradecimiento) ---------- */
   if (estadoEntregado) {
     return (
       <div className="y-shell y-responsive-page">
         <div className="y-head">
-          <Link to="/cliente/inicio" className="y-icon-btn" aria-label="Volver"><ArrowLeft size={18} /></Link>
+          <button type="button" className="y-icon-btn" aria-label="Volver a mis pedidos" onClick={onVolver}><ArrowLeft size={18} /></button>
           <h2 className="font-d" style={{ margin: 0, fontSize: 22 }}>¡Gracias por tu compra!</h2>
         </div>
         <div className="y-panel" style={{ padding: 22 }}>
@@ -278,9 +311,9 @@ export function DeliveryTracking({ deliveryId }: { deliveryId: number }) {
               )}
 
               <div className="mt-8 flex justify-center">
-                <Link to="/cliente/inicio" className="y-btn red inline-flex items-center gap-2">
-                  Volver al inicio
-                </Link>
+                <button type="button" className="y-btn red inline-flex items-center gap-2" onClick={onVolver}>
+                  Volver a mis pedidos
+                </button>
               </div>
             </div>
           </div>
@@ -294,7 +327,7 @@ export function DeliveryTracking({ deliveryId }: { deliveryId: number }) {
     return (
       <div className="y-shell y-responsive-page">
         <div className="y-head">
-          <Link to="/cliente/inicio" className="y-icon-btn" aria-label="Volver"><ArrowLeft size={18} /></Link>
+          <button type="button" className="y-icon-btn" aria-label="Volver a mis pedidos" onClick={onVolver}><ArrowLeft size={18} /></button>
           <h2 className="font-d" style={{ margin: 0, fontSize: 22 }}>Delivery cancelado</h2>
         </div>
         <div className="y-panel" style={{ padding: 22 }}>
@@ -307,9 +340,9 @@ export function DeliveryTracking({ deliveryId }: { deliveryId: number }) {
               Tu delivery fue cancelado. Si crees que es un error, contacta al restaurante para más información.
             </p>
             <div className="mt-8 flex justify-center">
-              <Link to="/cliente/inicio" className="y-btn red inline-flex items-center gap-2">
-                Volver al inicio
-              </Link>
+              <button type="button" className="y-btn red inline-flex items-center gap-2" onClick={onVolver}>
+                Volver a mis pedidos
+              </button>
             </div>
           </div>
         </div>
@@ -321,110 +354,141 @@ export function DeliveryTracking({ deliveryId }: { deliveryId: number }) {
   return (
     <div className="y-shell y-responsive-page">
       <div className="y-head">
-        <Link to="/cliente/inicio" className="y-icon-btn" aria-label="Volver"><ArrowLeft size={18} /></Link>
+        <button type="button" className="y-icon-btn" aria-label="Volver a mis pedidos" onClick={onVolver}><ArrowLeft size={18} /></button>
         <h2 className="font-d" style={{ margin: 0, fontSize: 22 }}>Seguimiento delivery</h2>
       </div>
       <div className="y-panel" style={{ padding: 22 }}>
         <>
-            <div className="y-track">
-              {PASOS.map((p, i) => {
-                const done = idx >= 0 && i < idx;
-                const now = i === idx;
-                return (
-                  <div key={p.id} className={`y-tstep ${done ? 'done' : ''} ${now ? 'now' : ''}`}>
-                    <div className="dot"><p.icon size={16} /></div>
+            {ubicacion.estado_solicitud !== 'R' && (
+              <div className="y-track">
+                {PASOS.map((p, i) => {
+                  const done = i < pasoActual;
+                  const now = i === pasoActual;
+                  return (
+                    <div key={p.label} className={`y-tstep ${done ? 'done' : ''} ${now ? 'now' : ''}`}>
+                      <div className="dot"><p.icon size={16} /></div>
+                      <div>
+                        <b>{p.label}</b>
+                        <small>{done ? 'Completado' : now ? 'En curso' : 'Pendiente'}</small>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+            <div className="y-delivery-detail-card">
+              <header className="y-delivery-detail-card__header">
+                <div>
+                  <span className="y-cliente-kicker">Resumen del pedido</span>
+                  <h3>Pedido #{ubicacion.id_pedido}</h3>
+                </div>
+                <span className={`y-delivery-detail-card__status y-delivery-detail-card__status--${ubicacion.situacion.toLowerCase()}`}>
+                  {estadoLabel}
+                </span>
+              </header>
+              {ubicacion.estado_solicitud !== 'A' && (
+                <p className={`mt-3 rounded-lg px-3 py-2 text-sm ${
+                  ubicacion.estado_solicitud === 'R'
+                    ? 'bg-red-50 text-red-700'
+                    : 'bg-amber-50 text-amber-800'
+                }`} role="status">
+                  {ubicacion.estado_solicitud === 'R'
+                    ? 'El local rechazó esta solicitud. Comunícate con el local para más información.'
+                    : 'Tu solicitud fue enviada y está pendiente de confirmación por el local.'}
+                </p>
+              )}
+
+              <section className="y-delivery-detail-card__section y-delivery-detail-card__address" aria-label="Dirección de entrega">
+                <span className="y-delivery-detail-card__icon"><MapPin size={18} aria-hidden="true" /></span>
+                <div>
+                  <span className="y-delivery-detail-card__label">Dirección de entrega</span>
+                  <p>{ubicacion.direccion_entrega || '—'}{ubicacion.distrito ? `, ${ubicacion.distrito}` : ''}</p>
+                </div>
+                {ubicacion.referencia && (
+                  <div className="y-delivery-detail-card__address-extra">
+                    <span className="y-delivery-detail-card__label">Referencia</span>
+                    <p>{ubicacion.referencia}</p>
+                  </div>
+                )}
+                {ubicacion.telefono && (
+                  <div className="y-delivery-detail-card__address-extra y-delivery-detail-card__address-phone">
+                    <span className="y-delivery-detail-card__icon"><Phone size={15} aria-hidden="true" /></span>
                     <div>
-                      <b>{p.label}</b>
-                      <small>{done ? 'Completado' : now ? 'En curso' : 'Pendiente'}</small>
+                      <span className="y-delivery-detail-card__label">Teléfono</span>
+                      <p>{ubicacion.telefono}</p>
                     </div>
                   </div>
-                );
-              })}
-            </div>
-            <div className="mt-6 p-4 rounded-lg border" style={{ borderColor: 'var(--outline-variant)' }}>
-              <div className="flex items-start justify-between gap-3 mb-3">
-                <div>
-                  <h3 className="font-medium text-gray-900 mb-1">Pedido #{ubicacion.id_pedido}</h3>
-                  <div className="text-sm text-gray-500">
-                    {ubicacion.direccion_entrega || '—'}{ubicacion.distrito ? `, ${ubicacion.distrito}` : ''}
+                )}
+              </section>
+
+              {ubicacion.items && ubicacion.items.length > 0 ? (
+                <section className="y-delivery-detail-card__section" aria-label="Platos del pedido">
+                  <div className="y-delivery-detail-card__section-title">
+                    <div><ReceiptText size={17} aria-hidden="true" /><h4>Platos del pedido</h4></div>
+                    <span>{ubicacion.items.length} ítem(es)</span>
                   </div>
-                </div>
-                <span className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
-                  ubicacion.situacion === 'R' ? 'bg-yellow-100 text-yellow-800' :
-                  ubicacion.situacion === 'E' ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-800'
-                }`}>
-                  {ESTADO_LABEL[ubicacion.situacion]}
-                </span>
-              </div>
-              {ubicacion.items && ubicacion.items.length > 0 && (
-                <div className="mt-4 border-t pt-4">
-                  <div className="flex items-center justify-between mb-2">
-                    <h4 className="text-xs font-bold tracking-wider uppercase text-gray-500">Platos del pedido</h4>
-                    <span className="text-xs font-medium text-gray-700">{ubicacion.items.length} ítem(es)</span>
-                  </div>
-                  <div className="space-y-2 max-h-40 overflow-y-auto pr-2">
+                  <div className="y-delivery-detail-card__items">
                     {ubicacion.items.map((item) => (
-                      <div key={item.idProducto} className="flex justify-between items-start text-sm">
-                        <div className="flex-1">
-                          <p className="m-0 text-gray-700">{item.cantidad}× {item.nombre}</p>
-                          {item.nota && <p className="m-0 text-[10px] text-gray-500 italic">Nota: {item.nota}</p>}
+                      <div key={item.idProducto} className="y-delivery-detail-card__item">
+                        <div>
+                          <p><b>{item.cantidad}×</b> {item.nombre}</p>
+                          {item.nota && <small>Nota: {item.nota}</small>}
                         </div>
-                        <p className="m-0 font-medium text-gray-900 text-right">S/ {item.subTotal.toFixed(2)}</p>
+                        <strong>S/ {item.subTotal.toFixed(2)}</strong>
                       </div>
                     ))}
                   </div>
-                </div>
+                </section>
+              ) : (
+                <section className="y-delivery-detail-card__section y-delivery-detail-card__empty" aria-label="Platos del pedido">
+                  <span>El detalle de platos estará disponible cuando el pedido sea registrado por caja.</span>
+                </section>
               )}
-              <div className="mt-4 pt-4 border-t">
-                <div className="flex justify-between text-sm mb-1">
-                  <span className="text-gray-500">Subtotal</span>
-                  <span className="text-gray-700 font-bold">S/ {subtotal.toFixed(2)}</span>
+
+              <section className="y-delivery-detail-card__totals" aria-label="Resumen de pago">
+                <div><span>Subtotal</span><strong>S/ {subtotal.toFixed(2)}</strong></div>
+                <div>
+                  <span>Envío{ubicacion.costo_envio_confirmado === false ? ' estimado' : ''}</span>
+                  <strong>S/ {envio.toFixed(2)}</strong>
                 </div>
-                <div className="flex justify-between text-sm mb-1">
-                  <span className="text-gray-500">Envío</span>
-                  <span className="text-gray-700 font-medium">S/ {envio.toFixed(2)}{ubicacion.costo_envio_confirmado === false ? ' (estimado)' : ''}</span>
+                <div className="y-delivery-detail-card__grand-total"><span>Total a pagar</span><strong>S/ {total.toFixed(2)}</strong></div>
+              </section>
+
+              <section className="y-delivery-detail-card__payment" aria-label="Estado de pago">
+                <div className="y-delivery-detail-card__payment-row">
+                  <span>Método de pago</span>
+                  <strong>{ubicacion.metodoPago || 'Por definir'}</strong>
                 </div>
-                <div className="flex justify-between text-base font-bold text-[#7F1518] mt-1">
-                  <span>Total a pagar</span>
-                  <span className="text-gray-700 font-bold">S/ {total.toFixed(2)}</span>
+                <div className="y-delivery-detail-card__payment-row">
+                  <span>Ya pagado</span>
+                  <strong>S/ {yaPagado.toFixed(2)}</strong>
                 </div>
-              </div>
-              <div className="mt-4 pt-4 border-t">
-                <div className="flex items-center justify-between text-sm mb-2">
-                  <span className="text-gray-500">Método de pago</span>
-                  <span className="text-gray-700 font-medium">{ubicacion.metodoPago || '—'}</span>
-                </div>
-                <div className="flex justify-between text-sm mb-1">
-                  <span className="text-gray-500">Ya pagado</span>
-                  <span className="text-gray-700 font-medium">S/ {yaPagado.toFixed(2)}</span>
-                </div>
-                <div className="flex justify-between text-base font-bold">
-                  <span className={montoPorCobrar > 0 ? 'text-[#DC3545]' : 'text-[#22C55E]'}>
-                    {montoPorCobrar > 0 ? `Por cobrar: S/ ${montoPorCobrar.toFixed(2)}` : 'Pagado en su totalidad'}
-                  </span>
+                <div className={`y-delivery-detail-card__balance ${montoPorCobrar > 0 ? 'is-pending' : 'is-paid'}`}>
+                  {montoPorCobrar > 0 ? `Por cobrar: S/ ${montoPorCobrar.toFixed(2)}` : 'Pagado en su totalidad'}
                 </div>
                 {ubicacion.costo_envio_confirmado === false && (
-                  <p className="mt-2 text-[10px] text-amber-700">
+                  <p className="y-delivery-detail-card__notice">
                     El costo de envío aún no ha sido confirmado por el local. El total puede variar.
                   </p>
                 )}
-              </div>
-              <div className="mt-4 pt-4 border-t grid grid-cols-2 md:grid-cols-3 gap-4">
-                <div className="text-sm">
-                  <p className="text-[10px] font-bold tracking-wider uppercase text-gray-500">Salida</p>
-                  <p className="m-0 text-gray-700">{hora(ubicacion.f_salida)}</p>
+              </section>
+
+              <section className="y-delivery-detail-card__timeline" aria-label="Datos de entrega">
+                <div>
+                  <span className="y-delivery-detail-card__icon"><Clock3 size={16} aria-hidden="true" /></span>
+                  <div><span className="y-delivery-detail-card__label">Salida</span><p>{hora(ubicacion.f_salida)}</p></div>
                 </div>
-                <div className="text-sm">
-                  <p className="text-[10px] font-bold tracking-wider uppercase text-gray-500">Entrega estimada</p>
-                  <p className="m-0 text-gray-700">{hora(ubicacion.f_entrega)}</p>
+                <div>
+                  <span className="y-delivery-detail-card__icon"><Clock3 size={16} aria-hidden="true" /></span>
+                  <div><span className="y-delivery-detail-card__label">Entrega estimada</span><p>{hora(ubicacion.f_entrega)}</p></div>
                 </div>
                 {ubicacion.repartidor && (
-                  <div className="text-sm">
-                    <p className="text-[10px] font-bold tracking-wider uppercase text-gray-500">Repartidor</p>
-                    <p className="m-0 text-gray-700">{ubicacion.repartidor}</p>
+                  <div>
+                    <span className="y-delivery-detail-card__icon"><UserRound size={16} aria-hidden="true" /></span>
+                    <div><span className="y-delivery-detail-card__label">Repartidor</span><p>{ubicacion.repartidor}</p></div>
                   </div>
                 )}
-              </div>
+              </section>
 
               {ubicacion.situacion === 'R' && (
                 <p className="mt-3 text-green-600 text-sm">

@@ -14,6 +14,7 @@ interface PedidoDeliveryRow {
   costo_envio: number;
   costo_envio_confirmado: boolean;
   situacion: string;
+  estado_solicitud: string;
   feccre: string;
   lat_cliente: number | null;
   lng_cliente: number | null;
@@ -22,9 +23,34 @@ interface PedidoDeliveryRow {
   f_ubicacion: string | null;
   f_salida: string | null;
   f_entrega: string | null;
+  pedido?: { id_cliente: number | null; total: number } | null;
 }
 
-const SELECT = 'id_pedidodelivery, id_pedido, id_distrito, distrito(d_distrito), direccion_entrega, referencia, telefono_contacto, id_empleado, repartidor:empleado(persona(nombre, ap_paterno)), costo_envio, costo_envio_confirmado, situacion, feccre, lat_cliente, lng_cliente, lat_repartidor, lng_repartidor, f_ubicacion, f_salida, f_entrega';
+interface ClienteDeliveryResumenRow {
+  id_pedidodelivery: number;
+  id_pedido: number;
+  id_distrito: number | null;
+  distrito: { d_distrito: string } | null;
+  direccion_entrega: string;
+  id_empleado: number | null;
+  repartidor: { persona: { nombre: string; ap_paterno: string | null } } | null;
+  costo_envio: number;
+  costo_envio_confirmado: boolean;
+  situacion: string;
+  estado_solicitud: string;
+  feccre: string;
+  f_salida: string | null;
+  f_entrega: string | null;
+  pedido: { id_cliente: number | null; total: number } | null;
+}
+
+const SELECT = 'id_pedidodelivery, id_pedido, id_distrito, distrito(d_distrito), direccion_entrega, referencia, telefono_contacto, id_empleado, repartidor:empleado(persona(nombre, ap_paterno)), costo_envio, costo_envio_confirmado, situacion, estado_solicitud, feccre, lat_cliente, lng_cliente, lat_repartidor, lng_repartidor, f_ubicacion, f_salida, f_entrega';
+const CLIENTE_RESUMEN_SELECT = 'id_pedidodelivery, id_pedido, id_distrito, distrito(d_distrito), direccion_entrega, id_empleado, repartidor:empleado(persona(nombre, ap_paterno)), costo_envio, costo_envio_confirmado, situacion, estado_solicitud, feccre, f_salida, f_entrega, pedido:pedido!inner(id_cliente, total)';
+
+export interface ClienteDeliveries {
+  activo: Delivery | null;
+  historial: Delivery[];
+}
 
 function mapRow(row: PedidoDeliveryRow): Delivery {
   return {
@@ -42,6 +68,7 @@ function mapRow(row: PedidoDeliveryRow): Delivery {
     costo: Number(row.costo_envio ?? 0),
     costoConfirmado: row.costo_envio_confirmado ?? true,
     estado: (row.situacion ?? 'P') as Delivery['estado'],
+    estadoSolicitud: (row.estado_solicitud ?? 'A') as Delivery['estadoSolicitud'],
     fechaCreacion: row.feccre,
     fechaSalida: row.f_salida ?? null,
     fechaEntrega: row.f_entrega ?? null,
@@ -115,6 +142,7 @@ async function getPedidoPago(idPedido: number): Promise<{
 export interface ClienteDeliveryCreateInput {
   clienteId: number;
   items: Array<{ productoId: number; cantidad: number; nota?: string }>;
+  combos?: Array<{ comboId: number; cantidad: number; nota?: string }>;
   direccion: string;
   distritoId: number;
   referencia?: string;
@@ -126,6 +154,7 @@ export interface ClienteDeliveryCreateInput {
 
 export interface ClienteDeliveryCreado {
   id: number;
+  pedidoId: number;
   estado: Delivery['estado'];
   costo: number;
   costoConfirmado: boolean;
@@ -154,6 +183,9 @@ export async function crearDeliveryCliente(
     if (error.message.includes('CLIENTE_NOT_FOUND')) throw new DeliveryError('CLIENTE_NOT_FOUND');
     if (error.message.includes('DISTRITO_NOT_FOUND')) throw new DeliveryError('DISTRITO_NOT_FOUND');
     if (error.message.includes('AUTOSERVICIO_USER_NOT_READY')) throw new DeliveryError('AUTOSERVICIO_USER_NOT_READY');
+    if (error.code === '23505' && error.message.includes('uq_pedido_delivery_cliente_activo')) {
+      throw new DeliveryError('DELIVERY_ACTIVE_EXISTS');
+    }
     if (error.message.includes('Producto no disponible.')) throw new DeliveryError('PRODUCTO_NO_DISPONIBLE');
     if (error.message.includes('DELIVERY_VALIDATION_ERROR') || error.message.includes('DELIVERY_ITEMS_INVALID')) {
       throw new DeliveryError('VALIDATION_ERROR');
@@ -165,9 +197,11 @@ export async function crearDeliveryCliente(
   if (!row || typeof row !== 'object') throw new Error('DELIVERY_CREATE_FAIL: DELIVERY_ID_NOT_RETURNED');
   const created = row as { id_pedidodelivery?: number; situacion?: string; costo_envio?: number };
   if (!created.id_pedidodelivery) throw new Error('DELIVERY_CREATE_FAIL: DELIVERY_ID_NOT_RETURNED');
-
+  const pedidoId = await getPedidoDeliveryCliente(created.id_pedidodelivery, input.clienteId);
+  if (!pedidoId) throw new Error('DELIVERY_CREATE_FAIL: PEDIDO_NOT_FOUND');
   return {
     id: Number(created.id_pedidodelivery),
+    pedidoId,
     estado: (created.situacion ?? 'P') as Delivery['estado'],
     costo: Number(created.costo_envio ?? 0),
     costoConfirmado: false,
@@ -236,12 +270,54 @@ export async function getDeliveryActivoCliente(clienteId: number): Promise<numbe
     .eq('pedido.id_cliente', clienteId)
     .eq('estado', 'A')
     .in('situacion', ['P', 'R'])
+    .neq('estado_solicitud', 'R')
     .order('id_pedidodelivery', { ascending: false })
     .limit(1)
     .maybeSingle();
 
   if (error) throw new Error(`DB_LIST_FAIL: ${error.message}`);
   return data ? Number((data as unknown as { id_pedidodelivery: number }).id_pedidodelivery) : null;
+}
+
+export async function getDeliveriesCliente(clienteId: number): Promise<ClienteDeliveries> {
+  const { data, error } = await supabase
+    .from('pedido_delivery')
+    .select(CLIENTE_RESUMEN_SELECT)
+    .eq('pedido.id_cliente', clienteId)
+    .eq('estado', 'A')
+    .order('feccre', { ascending: false });
+
+  if (error) throw new Error(`DB_LIST_FAIL: ${error.message}`);
+
+  const deliveries = ((data ?? []) as unknown as ClienteDeliveryResumenRow[]).map((row): Delivery => ({
+    id: row.id_pedidodelivery,
+    pedidoId: row.id_pedido,
+    distritoId: row.id_distrito,
+    distrito: row.distrito?.d_distrito ?? null,
+    direccion: row.direccion_entrega,
+    referencia: null,
+    telefono: null,
+    repartidorId: row.id_empleado,
+    repartidor: row.repartidor?.persona
+      ? `${row.repartidor.persona.nombre} ${row.repartidor.persona.ap_paterno ?? ''}`.trim()
+      : null,
+    costo: Number(row.costo_envio ?? 0),
+    costoConfirmado: row.costo_envio_confirmado,
+    estado: (row.situacion ?? 'P') as Delivery['estado'],
+    estadoSolicitud: (row.estado_solicitud ?? 'A') as Delivery['estadoSolicitud'],
+    fechaCreacion: row.feccre,
+    fechaSalida: row.f_salida,
+    fechaEntrega: row.f_entrega,
+    totalPedido: Number(row.pedido?.total ?? 0),
+  }));
+  const activo = deliveries.find((delivery) =>
+    ['P', 'R'].includes(delivery.estado) && delivery.estadoSolicitud !== 'R',
+  ) ?? null;
+
+  return {
+    activo,
+    historial: deliveries.filter((delivery) => delivery.id !== activo?.id),
+  };
 }
 
 export async function getDeliveryComprobante(id: number, clienteId: number) {
@@ -348,9 +424,12 @@ export async function getDeliveryUbicacion(id: number, clienteId: number) {
       id_distrito,
       distrito:distrito(d_distrito),
       direccion_entrega,
+      referencia,
+      telefono_contacto,
       costo_envio,
       costo_envio_confirmado,
       situacion,
+      estado_solicitud,
       f_salida,
       f_entrega,
       lat_cliente,
@@ -375,9 +454,12 @@ export async function getDeliveryUbicacion(id: number, clienteId: number) {
     id_distrito: number | null;
     distrito: { d_distrito: string } | null;
     direccion_entrega: string;
+    referencia: string | null;
+    telefono_contacto: string | null;
     costo_envio: number;
     costo_envio_confirmado: boolean;
     situacion: string;
+    estado_solicitud: string;
     f_salida: string | null;
     f_entrega: string | null;
     lat_cliente: number | null;
@@ -395,9 +477,12 @@ export async function getDeliveryUbicacion(id: number, clienteId: number) {
     id_distrito: row.id_distrito,
     distrito: row.distrito?.d_distrito ?? null,
     direccion_entrega: row.direccion_entrega,
+    referencia: row.referencia,
+    telefono: row.telefono_contacto,
     costo_envio: Number(row.costo_envio ?? 0),
     costo_envio_confirmado: row.costo_envio_confirmado,
     situacion: row.situacion,
+    estado_solicitud: row.estado_solicitud,
     f_salida: row.f_salida,
     f_entrega: row.f_entrega,
     lat_cliente: row.lat_cliente,
@@ -412,12 +497,16 @@ export async function getDeliveryUbicacion(id: number, clienteId: number) {
   };
 
   // Ítems del pedido
-  const { data: itemsRows } = await supabase
+  const { data: itemsRows, error: itemsError } = await supabase
     .from('detalle_pedido')
-    .select('id_producto, cantidad, precio_unitario, descuento, nota_cocina, producto:n_producto(n_producto)')
+    .select('id_producto, cantidad, precio_unitario, descuento, nota_cocina, estado_preparacion, producto:n_producto(n_producto)')
     .eq('id_pedido', row.id_pedido)
     .eq('estado', 'A');
-  const items = mapPedidoItems(itemsRows ?? []);
+  if (itemsError) throw new Error(`UBICACION_ITEMS_FAIL: ${itemsError.message}`);
+  const detalleItems = itemsRows ?? [];
+  const items = mapPedidoItems(detalleItems);
+  const platosListos = detalleItems.length > 0
+    && detalleItems.every((item) => item.estado_preparacion === 'L');
 
   // Totales y método de pago
   const pago = await getPedidoPago(row.id_pedido);
@@ -430,6 +519,7 @@ export async function getDeliveryUbicacion(id: number, clienteId: number) {
   return {
     ...base,
     items,
+    platos_listos: platosListos,
     totalPedido: pago.totalPedido,
     montoPagado: pago.montoPagado,
     montoPorCobrar,

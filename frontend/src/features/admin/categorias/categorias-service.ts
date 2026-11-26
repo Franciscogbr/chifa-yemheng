@@ -71,3 +71,4 @@ export function cambiarEstadoCategoria(
     body: JSON.stringify({ estado, confirmar }),
   }).then(lanzar<Categoria>);
 }
+

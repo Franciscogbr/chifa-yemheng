@@ -24,10 +24,11 @@ export function CajaIncidencias({ puedeValidar, onChanged }: Props) {
 
   const cargar = useCallback(async () => {
     setCargando(true);
+    setError(null);
     try {
       setIncidencias(await listarIncidencias(true));
-    } catch {
-      setIncidencias([]);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'No se pudieron cargar las incidencias.');
     } finally {
       setCargando(false);
     }

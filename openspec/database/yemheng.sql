@@ -1056,7 +1056,6 @@ CREATE TABLE public.categoria_producto (
     n_categoriaproducto character varying(50) NOT NULL,
     descripcion character varying(100),
     area_despacho character varying(20) DEFAULT 'COCINA'::character varying NOT NULL,
-    orden_carta integer DEFAULT 0 NOT NULL,
     f_creacion timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
     usucre character varying(30) DEFAULT CURRENT_USER NOT NULL,
     pccre character varying(30),
@@ -2780,16 +2779,16 @@ COPY public.cargo (id_cargo, n_cargo, area, usucre, pccre, feccre, usumod, pcmod
 -- Data for Name: categoria_producto; Type: TABLE DATA; Schema: public; Owner: -
 --
 
-COPY public.categoria_producto (id_categoriaproducto, n_categoriaproducto, descripcion, area_despacho, orden_carta, f_creacion, usucre, pccre, feccre, usumod, pcmod, fecmod, estado) FROM stdin;
-1	ENTRADAS	Piqueos y entradas frías o calientes	COCINA	1	2026-09-24 12:34:18.039154	postgres	\N	2026-09-24 12:34:18.039154	\N	\N	\N	A
-2	PLATOS DE FONDO	Platos principales de la carta	COCINA	2	2026-09-24 12:34:18.039154	postgres	\N	2026-09-24 12:34:18.039154	\N	\N	\N	A
-3	CRIOLLOS	Comida criolla peruana	COCINA	3	2026-09-24 12:34:18.039154	postgres	\N	2026-09-24 12:34:18.039154	\N	\N	\N	A
-4	MARINOS	Cebiches y platos marinos	COCINA	4	2026-09-24 12:34:18.039154	postgres	\N	2026-09-24 12:34:18.039154	\N	\N	\N	A
-5	BEBIDAS FRIAS	Gaseosas, jugos y refrescos	BARRA	5	2026-09-24 12:34:18.039154	postgres	\N	2026-09-24 12:34:18.039154	\N	\N	\N	A
-6	BEBIDAS CALIENTES	Café, té e infusiones	BARRA	6	2026-09-24 12:34:18.039154	postgres	\N	2026-09-24 12:34:18.039154	\N	\N	\N	A
-7	LICORES	Cervezas, piscos y cócteles	BARRA	7	2026-09-24 12:34:18.039154	postgres	\N	2026-09-24 12:34:18.039154	\N	\N	\N	A
-8	POSTRES	Dulces y postres	COCINA	8	2026-09-24 12:34:18.039154	postgres	\N	2026-09-24 12:34:18.039154	\N	\N	\N	A
-9	INSUMOS	Insumos de almacén (no se venden)	COCINA	99	2026-09-24 12:34:18.039154	postgres	\N	2026-09-24 12:34:18.039154	\N	\N	\N	A
+COPY public.categoria_producto (id_categoriaproducto, n_categoriaproducto, descripcion, area_despacho, f_creacion, usucre, pccre, feccre, usumod, pcmod, fecmod, estado) FROM stdin;
+1	ENTRADAS	Piqueos y entradas frías o calientes	COCINA	2026-09-24 12:34:18.039154	postgres	\N	2026-09-24 12:34:18.039154	\N	\N	\N	A
+2	PLATOS DE FONDO	Platos principales de la carta	COCINA	2026-09-24 12:34:18.039154	postgres	\N	2026-09-24 12:34:18.039154	\N	\N	\N	A
+3	CRIOLLOS	Comida criolla peruana	COCINA	2026-09-24 12:34:18.039154	postgres	\N	2026-09-24 12:34:18.039154	\N	\N	\N	A
+4	MARINOS	Cebiches y platos marinos	COCINA	2026-09-24 12:34:18.039154	postgres	\N	2026-09-24 12:34:18.039154	\N	\N	\N	A
+5	BEBIDAS FRIAS	Gaseosas, jugos y refrescos	BARRA	2026-09-24 12:34:18.039154	postgres	\N	2026-09-24 12:34:18.039154	\N	\N	\N	A
+6	BEBIDAS CALIENTES	Café, té e infusiones	BARRA	2026-09-24 12:34:18.039154	postgres	\N	2026-09-24 12:34:18.039154	\N	\N	\N	A
+7	LICORES	Cervezas, piscos y cócteles	BARRA	2026-09-24 12:34:18.039154	postgres	\N	2026-09-24 12:34:18.039154	\N	\N	\N	A
+8	POSTRES	Dulces y postres	COCINA	2026-09-24 12:34:18.039154	postgres	\N	2026-09-24 12:34:18.039154	\N	\N	\N	A
+9	INSUMOS	Insumos de almacén (no se venden)	COCINA	2026-09-24 12:34:18.039154	postgres	\N	2026-09-24 12:34:18.039154	\N	\N	\N	A
 \.
 
 

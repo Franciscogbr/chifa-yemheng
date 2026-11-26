@@ -7,7 +7,6 @@ export interface Categoria {
   nombre: string;
   descripcion: string | null;
   area: AreaDespacho;
-  orden: number;
   estado: EstadoRegistro;
   productosAsociados: number;
   fCreacion: string;

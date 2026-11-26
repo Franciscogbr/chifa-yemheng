@@ -1,0 +1,400 @@
+<!DOCTYPE html><html lang="es" class="h-full"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Chifa Yemheng — Cliente Hub</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" data-stitch-original-src="e90646b2c90b1635===../../tailwind.config.js">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'accent': '#92400E',
+        'success': '#15803D',
+        'error': '#B91C1C',
+        'light-primary': '#8F1D1D',
+        'light-on-primary': '#FFFFFF',
+        'light-surface': '#FAFAF9',
+        'light-on-surface': '#1C1917',
+        'light-surface-container': '#F5F5F4',
+        'light-surface-container-high': '#E7E5E4',
+        'light-outline': '#D6D3D1',
+        'dark-primary': '#EF4444',
+        'dark-on-primary': '#3C0909',
+        'dark-surface': '#141211',
+        'dark-on-surface': '#F5F5F4',
+        'dark-surface-container': '#1C1917',
+        'dark-surface-container-high': '#292524',
+        'dark-outline': '#44403C',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '12px',
+        'md': '16px',
+        'lg': '20px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '16px',
+        'lg': '24px',
+        'xl': '32px',
+        'page-margin': '20px',
+      },
+      fontFamily: {
+        'display': ['"Playfair"', 'sans-serif'],
+        'headline': ['"Playfair"', 'sans-serif'],
+        'title': ['"Afacad Flux"', 'sans-serif'],
+        'body': ['"Afacad Flux"', 'sans-serif'],
+        'label': ['"Afacad Flux"', 'sans-serif'],
+      },
+      fontSize: {
+        'display-lg': ['40px', { lineHeight: '48px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['32px', { lineHeight: '38px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['32px', { lineHeight: '40px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg-mobile': ['26px', { lineHeight: '32px', letterSpacing: '-0.2px', fontWeight: '700' }],
+        'headline-md': ['22px', { lineHeight: '28px', fontWeight: '600' }],
+        'title-lg': ['18px', { lineHeight: '24px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', fontWeight: '600' }],
+        'label-sm': ['12px', { lineHeight: '16px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'tap': '120ms',
+        'modal': '240ms',
+      },
+      transitionDelay: {
+        'tap': '0ms',
+        'modal': '0ms',
+      },
+      transitionTimingFunction: {
+        'tap': 'ease-out',
+        'modal': 'cubic-bezier(0.16, 1, 0.3, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Afacad+Flux:wght@400;500;600;700&amp;family=Playfair:ital,opsz,wght@0,5..1200,400..900;1,5..1200,400..900&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+  </style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body antialiased min-h-[884px] flex flex-col" data-stitch-vh="min-h-[884px]===min-h-screen">
+  <!-- Top App Navigation / Header -->
+  <header class="sticky top-0 z-30 bg-light-surface/95 backdrop-blur-md border-b border-light-outline/40 px-page-margin py-3 flex items-center justify-between">
+    <div class="flex items-center gap-2">
+      <div class="w-8 h-8 rounded-full bg-light-primary text-light-on-primary flex items-center justify-center font-display font-bold text-title-lg shadow-sm">
+        燕
+      </div>
+      <div>
+        <span class="font-headline font-bold text-title-md tracking-tight block text-light-on-surface leading-none">Chifa Yemheng</span>
+        <span class="text-label-sm text-accent uppercase tracking-widest text-[11px] font-semibold">Tradición &amp; Sabor Wok</span>
+      </div>
+    </div>
+    <div class="flex items-center gap-2">
+      <button type="button" aria-label="Notificaciones" class="w-9 h-9 rounded-full bg-light-surface-container flex items-center justify-center text-light-on-surface hover:bg-light-surface-container-high transition-colors">
+        <span class="material-symbols-outlined text-[20px]">notifications</span>
+      </button>
+    </div>
+  </header>
+
+  <main class="flex-1 flex flex-col pb-8">
+    <!-- State 1: Selección de Experiencia (Initial state without selected mode) -->
+    <div id="state-seleccion" class="flex flex-col flex-1">
+      <!-- High-Impact Visual Hero -->
+      <section class="relative overflow-hidden w-full bg-light-on-surface text-light-surface">
+        <!-- Ambient Hero Image with Cinematic Gradient Overlay -->
+        <div class="relative h-64 sm:h-72 w-full overflow-hidden">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrD3-I3cACaqMZtKjNo6xLfuGoxDdePsKee4zujkL4kTht21AfiQTglski34wreYVhDjcQbTq4k1zue8WX0DbjqnGkqq6r1Xfffr_DXQrPaN3g5zVEDmyjoVeaKpbvAF38XFzcA19GfNDwW-mMN5-jID7V6qsMklhWaa1KycpHXMIMpHd_7CezdtkaYZCDl6lgmJpIJXGOE6_jhGg22IXm0atcGqCkRVsDREATubclMRDakzqw" alt="Ambiente gastronómico Chifa Yemheng con wok y platos tradicionales" class="w-full h-full object-cover object-center scale-105" data-stitch-original-src="70b64290f6a13928===../../images/chifa_hero.jpg">
+          <!-- Multi-stop Gradient scrim ensuring contrast for badges and typography -->
+          <div class="absolute inset-0 bg-gradient-to-t from-stone-950 via-stone-950/65 to-black/35"></div>
+          
+          <!-- Floating Category & Eyebrow Badges -->
+          <div class="absolute top-4 left-page-margin right-page-margin flex items-center justify-between">
+            <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-light-primary text-light-on-primary text-label-sm shadow-md font-semibold">
+              <span class="w-2 h-2 rounded-full bg-amber-300 animate-pulse"></span>
+              Atención en Vivo
+            </span>
+            <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-black/60 text-stone-100 text-label-sm backdrop-blur-md border border-white/15">
+              <span class="material-symbols-outlined text-[16px] text-amber-400">schedule</span>
+              12:00 - 23:00
+            </span>
+          </div>
+
+          <!-- Hero Headline Details in Scrim -->
+          <div class="absolute bottom-4 left-page-margin right-page-margin">
+            <p class="text-amber-400 font-label uppercase tracking-widest text-label-sm font-semibold mb-1 flex items-center gap-1">
+              <span class="material-symbols-outlined text-[16px]">restaurant</span>
+              Elige tu experiencia
+            </p>
+            <h1 class="font-headline font-bold text-display-lg-mobile text-white leading-tight tracking-tight drop-shadow-sm">
+              ¿Qué deseas hacer hoy?
+            </h1>
+            <p class="font-body text-body-md text-stone-200 mt-1 max-w-sm text-pretty">
+              Pide delivery para recibir en casa o reserva tu mesa para tu próxima visita.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <!-- Interactive Experience Cards (Side by Side 2-Column Grid, Large Cards) -->
+      <section class="px-page-margin -mt-5 relative z-10 grid grid-cols-1 sm:grid-cols-2 gap-4 items-stretch pt-2">
+        <!-- Option A: Pedir Delivery (Card Grande) -->
+        <button type="button" onclick="selectMode('delivery')" class="group text-center w-full h-full p-6 rounded-3xl bg-light-surface-container border-2 border-light-outline/70 shadow-xl hover:shadow-2xl hover:border-light-primary transition-all duration-tap flex flex-col items-center justify-between active:scale-[0.98]">
+          <div class="flex flex-col items-center w-full">
+            <!-- Big Focal Icon -->
+            <div class="relative w-24 h-24 rounded-3xl bg-gradient-to-br from-light-primary via-red-800 to-red-950 text-light-on-primary flex items-center justify-center shadow-lg shadow-red-950/25 group-hover:scale-110 transition-transform duration-tap mb-4 border border-white/20">
+              <span class="material-symbols-outlined text-[48px]">local_shipping</span>
+            </div>
+
+            <h2 class="font-headline text-headline-lg font-bold text-light-on-surface group-hover:text-light-primary transition-colors text-center leading-tight">
+              Pedir Delivery
+            </h2>
+            <p class="font-body text-body-md text-stone-600 leading-snug mt-3 text-center text-pretty">
+              Elige tus platos e indica dónde recibirlos en casa.
+            </p>
+          </div>
+
+          <div class="mt-6 w-full py-3.5 px-4 rounded-xl bg-light-primary text-light-on-primary text-label-lg font-semibold shadow flex items-center justify-center gap-1 group-hover:bg-red-800 transition-colors">
+            <span>Ver delivery</span>
+            <span class="material-symbols-outlined text-[18px] group-hover:translate-x-0.5 transition-transform">arrow_forward</span>
+          </div>
+        </button>
+
+        <!-- Option B: Hacer una Reserva (Card Grande) -->
+        <button type="button" onclick="selectMode('reserva')" class="group text-center w-full h-full p-6 rounded-3xl bg-light-surface-container border-2 border-light-outline/70 shadow-xl hover:shadow-2xl hover:border-accent transition-all duration-tap flex flex-col items-center justify-between active:scale-[0.98]">
+          <div class="flex flex-col items-center w-full">
+            <!-- Big Focal Icon -->
+            <div class="relative w-24 h-24 rounded-3xl bg-gradient-to-br from-amber-700 via-amber-800 to-amber-950 text-white flex items-center justify-center shadow-lg shadow-amber-950/25 group-hover:scale-110 transition-transform duration-tap mb-4 border border-white/20">
+              <span class="material-symbols-outlined text-[48px]">calendar_month</span>
+            </div>
+
+            <h2 class="font-headline text-headline-lg font-bold text-light-on-surface group-hover:text-accent transition-colors text-center leading-tight">
+              Hacer una Reserva
+            </h2>
+            <p class="font-body text-body-md text-stone-600 leading-snug mt-3 text-center text-pretty">
+              Asegura tu mesa para cumpleaños o cenas.
+            </p>
+          </div>
+
+          <div class="mt-6 w-full py-3.5 px-4 rounded-xl bg-accent text-white text-label-lg font-semibold shadow flex items-center justify-center gap-1 group-hover:bg-amber-900 transition-colors">
+            <span>Ver reservas</span>
+            <span class="material-symbols-outlined text-[18px] group-hover:translate-x-0.5 transition-transform">arrow_forward</span>
+          </div>
+        </button>
+      </section>
+    </div>
+
+    <!-- State 2: Modo Delivery Activo -->
+    <div id="state-delivery" class="hidden flex-col flex-1">
+      <section class="relative bg-stone-900 text-white px-page-margin pt-6 pb-8">
+        <div class="flex items-center justify-between mb-3">
+          <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-light-primary text-light-on-primary text-label-sm font-semibold">
+            <span class="w-2 h-2 rounded-full bg-white"></span>
+            Delivery a domicilio
+          </span>
+          <button type="button" onclick="resetMode()" class="text-label-sm text-stone-300 hover:text-white underline">
+            Cambiar opción
+          </button>
+        </div>
+        <p class="text-amber-400 text-label-sm uppercase tracking-wider font-semibold">Chifa Yemheng</p>
+        <h1 class="font-headline font-bold text-headline-lg-mobile text-white mt-0.5">
+          Pide para recibir en casa
+        </h1>
+        <p class="font-body text-body-md text-stone-300 mt-1">
+          Explora el menú, elige tus platos y coordina la entrega a tu domicilio.
+        </p>
+      </section>
+
+      <section class="px-page-margin -mt-3 flex flex-col gap-3 relative z-10">
+        <button type="button" class="group p-6 rounded-3xl bg-light-surface-container border-2 border-light-outline/70 shadow-sm flex flex-col items-start justify-between hover:border-light-primary transition-all w-full">
+          <div class="flex items-center gap-4">
+            <div class="w-16 h-16 rounded-2xl bg-light-primary text-light-on-primary flex items-center justify-center shrink-0">
+              <span class="material-symbols-outlined text-[32px]">restaurant_menu</span>
+            </div>
+            <div class="flex-1">
+              <h3 class="font-title text-title-lg font-bold text-light-on-surface">Ver menú</h3>
+              <p class="font-body text-body-md text-stone-600">Explora platos para tu pedido a domicilio.</p>
+            </div>
+          </div>
+          <span class="material-symbols-outlined text-stone-400 group-hover:translate-x-1 transition-transform">chevron_right</span>
+        </button>
+
+        <button type="button" class="group p-6 rounded-3xl bg-light-surface-container border-2 border-light-outline/70 shadow-sm flex flex-col items-start justify-between hover:border-light-primary transition-all w-full">
+          <div class="flex items-center gap-4">
+            <div class="w-16 h-16 rounded-2xl bg-stone-800 text-white flex items-center justify-center shrink-0">
+              <span class="material-symbols-outlined text-[32px]">local_shipping</span>
+            </div>
+            <div class="flex-1">
+              <h3 class="font-title text-title-lg font-bold text-light-on-surface">Dirección de entrega</h3>
+              <p class="font-body text-body-md text-stone-600">Indica dónde recibir tu pedido.</p>
+            </div>
+          </div>
+          <span class="material-symbols-outlined text-stone-400 group-hover:translate-x-1 transition-transform">chevron_right</span>
+        </button>
+
+        <button type="button" onclick="resetMode()" class="w-full mt-2 py-3 rounded-lg border border-light-outline text-stone-700 font-label text-label-lg font-semibold flex items-center justify-center gap-2 hover:bg-light-surface-container transition-colors">
+          <span class="material-symbols-outlined text-[20px]">arrow_back</span>
+          Volver a selección
+        </button>
+      </section>
+    </div>
+
+    <!-- State 3: Modo Reserva Activo -->
+    <div id="state-reserva" class="hidden flex-col flex-1">
+      <section class="relative bg-stone-900 text-white px-page-margin pt-6 pb-8">
+        <div class="flex items-center justify-between mb-3">
+          <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-accent text-white text-label-sm font-semibold">
+            <span class="w-2 h-2 rounded-full bg-white"></span>
+            Reservar mesa
+          </span>
+          <button type="button" onclick="resetMode()" class="text-label-sm text-stone-300 hover:text-white underline">
+            Cambiar opción
+          </button>
+        </div>
+        <p class="text-amber-400 text-label-sm uppercase tracking-wider font-semibold">Chifa Yemheng</p>
+        <h1 class="font-headline font-bold text-headline-lg-mobile text-white mt-0.5">
+          Reserva tu mesa
+        </h1>
+        <p class="font-body text-body-md text-stone-300 mt-1">
+          Asegura tu mesa para cumpleaños, cenas o tu próxima visita.
+        </p>
+      </section>
+
+      <section class="px-page-margin -mt-3 flex flex-col gap-3 relative z-10">
+        <button type="button" class="group p-6 rounded-3xl bg-light-surface-container border-2 border-light-outline/70 shadow-sm flex flex-col items-start justify-between hover:border-accent transition-all w-full">
+          <div class="flex items-center gap-4">
+            <div class="w-16 h-16 rounded-2xl bg-accent text-white flex items-center justify-center shrink-0">
+              <span class="material-symbols-outlined text-[32px]">calendar_month</span>
+            </div>
+            <div class="flex-1">
+              <h3 class="font-title text-title-lg font-bold text-light-on-surface">Seleccionar fecha</h3>
+              <p class="font-body text-body-md text-stone-600">Elige el día para tu reserva.</p>
+            </div>
+          </div>
+          <span class="material-symbols-outlined text-stone-400 group-hover:translate-x-1 transition-transform">chevron_right</span>
+        </button>
+
+        <button type="button" class="group p-6 rounded-3xl bg-light-surface-container border-2 border-light-outline/70 shadow-sm flex flex-col items-start justify-between hover:border-accent transition-all w-full">
+          <div class="flex items-center gap-4">
+            <div class="w-16 h-16 rounded-2xl bg-stone-800 text-white flex items-center justify-center shrink-0">
+              <span class="material-symbols-outlined text-[32px]">access_time</span>
+            </div>
+            <div class="flex-1">
+              <h3 class="font-title text-title-lg font-bold text-light-on-surface">Seleccionar hora</h3>
+              <p class="font-body text-body-md text-stone-600">Elige la hora de tu reserva.</p>
+            </div>
+          </div>
+          <span class="material-symbols-outlined text-stone-400 group-hover:translate-x-1 transition-transform">chevron_right</span>
+        </button>
+
+        <button type="button" onclick="resetMode()" class="w-full mt-2 py-3 rounded-lg border border-light-outline text-stone-700 font-label text-label-lg font-semibold flex items-center justify-center gap-2 hover:bg-light-surface-container transition-colors">
+          <span class="material-symbols-outlined text-[20px]">arrow_back</span>
+          Volver a selección
+        </button>
+      </section>
+    </div>
+  </main>
+
+  <!-- Interactive QR Scanner Simulation Modal -->
+  <div id="qr-modal" class="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm hidden items-center justify-center p-4">
+    <div class="w-full max-w-sm bg-light-surface rounded-2xl overflow-hidden shadow-2xl border border-stone-700">
+      <div class="p-4 bg-stone-900 text-white flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <span class="material-symbols-outlined text-amber-400">qr_code_scanner</span>
+          <h2 class="font-title text-title-md font-bold">Escanear QR de Mesa</h2>
+        </div>
+        <button type="button" onclick="closeScannerModal()" class="w-8 h-8 rounded-full bg-stone-800 flex items-center justify-center text-stone-300 hover:text-white">
+          <span class="material-symbols-outlined text-[18px]">close</span>
+        </button>
+      </div>
+
+      <div class="p-6 flex flex-col items-center text-center">
+        <!-- Viewfinder Reticle -->
+        <div class="relative w-52 h-52 rounded-xl border-2 border-dashed border-light-primary flex items-center justify-center bg-stone-950/5 overflow-hidden mb-4">
+          <div class="absolute inset-x-2 h-0.5 bg-red-500 shadow-[0_0_8px_#ef4444] animate-pulse top-1/2"></div>
+          <span class="material-symbols-outlined text-stone-400 text-[64px] opacity-40">qr_code_2</span>
+        </div>
+        <p class="font-body text-body-md text-stone-600 mb-4">
+          Apunta la cámara al código QR impreso en el acrílico de tu mesa.
+        </p>
+
+        <!-- Quick Demo Scanner Action buttons -->
+        <div class="w-full flex flex-col gap-2">
+          <button type="button" onclick="simulateScan('04')" class="w-full py-2.5 px-4 rounded-lg bg-light-primary text-light-on-primary font-label text-label-lg font-semibold shadow hover:bg-red-800 transition-colors">
+            Simular Mesa 04
+          </button>
+          <button type="button" onclick="simulateScan('12')" class="w-full py-2 px-4 rounded-lg bg-light-surface-container text-stone-700 font-label text-label-sm font-semibold hover:bg-light-surface-container-high transition-colors">
+            Simular Mesa 12 (Terraza)
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Interactive State Controller Script -->
+  <script>
+    let currentMode = null;
+    let mesaIdentificada = null;
+
+    function openScannerModal() {
+      const modal = document.getElementById('qr-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeScannerModal() {
+      const modal = document.getElementById('qr-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function simulateScan(mesaNum) {
+      mesaIdentificada = mesaNum;
+      closeScannerModal();
+    }
+
+    function selectMode(mode) {
+      currentMode = mode;
+      document.getElementById('state-seleccion').classList.add('hidden');
+      document.getElementById('state-delivery').classList.add('hidden');
+      document.getElementById('state-reserva').classList.add('hidden');
+
+      if (mode === 'delivery') {
+        document.getElementById('state-delivery').classList.remove('hidden');
+      } else if (mode === 'reserva') {
+        document.getElementById('state-reserva').classList.remove('hidden');
+      }
+    }
+
+    function resetMode() {
+      currentMode = null;
+      mesaIdentificada = null;
+      document.getElementById('state-seleccion').classList.remove('hidden');
+      document.getElementById('state-delivery').classList.add('hidden');
+      document.getElementById('state-reserva').classList.add('hidden');
+    }
+  </script>
+
+
+</body></html>

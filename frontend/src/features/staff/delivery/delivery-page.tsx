@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, useMemo } from 'react';
+import { NumericInput } from '../../../components/numeric-input';
 import { api } from '@/shared/services/api-client';
 import { DeliveryStatusBadge } from '@/shared/ui/Badge';
 import { Button } from '@/shared/ui/Button';
@@ -15,6 +16,8 @@ interface Delivery {
   repartidorId: number | null;
   costo: number;
   estado: 'P' | 'R' | 'E' | 'C';
+  estadoSolicitud: 'P' | 'A' | 'R';
+  platosListos: boolean;
   fechaCreacion: string;
   fechaSalida: string | null;
   fechaEntrega: string | null;
@@ -57,12 +60,14 @@ function esHistorialEntrega(
 export function StaffDeliveryPage() {
   const [page, setPage] = useState(1);
   const [estado, setEstado] = useState<'P' | 'R' | 'E' | 'C' | ''>('');
+  const hoyISO = new Date().toISOString().slice(0, 10);
   const [modal, setModal] = useState(false);
   const [form, setForm] = useState({ pedidoId: 0, direccion: '', referencia: '', telefono: '', costo: 0 });
   const [guardando, setGuardando] = useState(false);
   const [deliveries, setDeliveries] = useState<Delivery[]>([]);
   const [fechasEntregaDetectadas, setFechasEntregaDetectadas] = useState<Record<number, number>>({});
   const [total, setTotal] = useState(0);
+  const [pantallaCompletaAbierta, setPantallaCompletaAbierta] = useState(false);
   const [ahora, setAhora] = useState(Date.now);
   const [retrasoHistorialSegundos, setRetrasoHistorialSegundos] = useState(RETRASO_HISTORIAL_DEFAULT_SEGUNDOS);
   const [retrasoHistorialDraft, setRetrasoHistorialDraft] = useState(String(RETRASO_HISTORIAL_DEFAULT_SEGUNDOS));
@@ -78,7 +83,7 @@ export function StaffDeliveryPage() {
   /* Modal asignar repartidor */
   const [modalAsignar, setModalAsignar] = useState(false);
   const [deliveryAsignarId, setDeliveryAsignarId] = useState<number | null>(null);
-  const [formAsignar, setFormAsignar] = useState({ repartidorId: 0 });
+  const [formAsignar, setFormAsignar] = useState({ repartidorId: 0, costoEnvio: '' });
   const [guardandoAsignar, setGuardandoAsignar] = useState(false);
 
   /* Modal anular */
@@ -231,24 +236,21 @@ export function StaffDeliveryPage() {
       ahora,
       retrasoHistorialMs,
       fechasEntregaDetectadas[delivery.id],
-    ))
+    ) && delivery.fechaEntrega?.slice(0, 10) === hoyISO)
     .sort((a, b) => (
       (timestampInicioHistorial(b, fechasEntregaDetectadas[b.id]) ?? 0)
       - (timestampInicioHistorial(a, fechasEntregaDetectadas[a.id]) ?? 0)
     )),
-  [deliveries, ahora, retrasoHistorialMs, fechasEntregaDetectadas]);
+  [deliveries, ahora, retrasoHistorialMs, fechasEntregaDetectadas, hoyISO]);
   const entregasTablero = useMemo(
     () => deliveries.filter((delivery) => !esHistorialEntrega(
       delivery,
       ahora,
       retrasoHistorialMs,
       fechasEntregaDetectadas[delivery.id],
-    )),
-    [deliveries, ahora, retrasoHistorialMs, fechasEntregaDetectadas],
+    ) && delivery.fechaCreacion?.slice(0, 10) === hoyISO),
+    [deliveries, ahora, retrasoHistorialMs, fechasEntregaDetectadas, hoyISO],
   );
-  const entregasSinFechaEntrega = deliveries.filter(
-    (delivery) => delivery.estado === 'E' && timestampFechaEntrega(delivery.fechaEntrega) === null,
-  ).length;
   const totalPaginasHistorial = Math.max(1, Math.ceil(entregasHistorial.length / TAMANO_PAGINA_HISTORIAL));
   const entregasHistorialPagina = useMemo(() => {
     const inicio = (paginaHistorial - 1) * TAMANO_PAGINA_HISTORIAL;
@@ -281,15 +283,16 @@ export function StaffDeliveryPage() {
   };
 
   const handleAsignar = async () => {
-    if (!formAsignar.repartidorId || !deliveryAsignarId) return;
+    const costoEnvio = Number(formAsignar.costoEnvio);
+    if (!formAsignar.repartidorId || !deliveryAsignarId || !formAsignar.costoEnvio.trim() || !Number.isFinite(costoEnvio) || costoEnvio < 0) return;
     setGuardandoAsignar(true);
     try {
-      await api.asignarRepartidor(deliveryAsignarId, formAsignar.repartidorId);
+      await api.asignarRepartidor(deliveryAsignarId, formAsignar.repartidorId, costoEnvio);
       setModalAsignar(false);
       setDeliveryAsignarId(null);
-      setFormAsignar({ repartidorId: 0 });
+      setFormAsignar({ repartidorId: 0, costoEnvio: '' });
       await cargar();
-      toast({ title: 'Repartidor asignado', description: 'La entrega ha sido asignada correctamente.' });
+      toast({ title: 'Repartidor asignado', description: 'El pedido quedó designado y puede despacharse.' });
     } catch (e) {
       toast({ title: 'Error', description: (e as Error).message || 'No se pudo asignar el repartidor.', variant: 'destructive' });
     } finally {
@@ -461,15 +464,34 @@ export function StaffDeliveryPage() {
                         </div>
                       )}
                       <div className="mt-2 flex flex-wrap gap-2 border-t pt-2">
-                        {d.estado === 'P' && !d.repartidorId && (
+                        {d.estado === 'P' && !d.repartidorId && d.estadoSolicitud === 'P' && (
+                          <Button variant="secondary" size="sm" disabled>
+                            Pendiente de aceptación
+                          </Button>
+                        )}
+                        {d.estado === 'P' && !d.repartidorId && d.estadoSolicitud === 'A' && !d.platosListos && (
+                          <Button variant="secondary" size="sm" disabled>
+                            Esperando cocina
+                          </Button>
+                        )}
+                        {d.estado === 'P' && !d.repartidorId && d.estadoSolicitud === 'A' && d.platosListos && (
                           <Button
                             variant="outline"
                             size="sm"
                             className="min-w-0 flex-1 whitespace-normal break-words leading-tight"
-                            onClick={() => { setDeliveryAsignarId(d.id); setModalAsignar(true); }}
+                            onClick={() => {
+                              setDeliveryAsignarId(d.id);
+                              setFormAsignar({ repartidorId: 0, costoEnvio: String(d.costo) });
+                              setModalAsignar(true);
+                            }}
                             disabled={cargandoRepartidores || repartidores.length === 0}
                           >
-                            Asignar
+                            Designar repartidor
+                          </Button>
+                        )}
+                        {d.estado === 'P' && !d.repartidorId && d.estadoSolicitud === 'R' && (
+                          <Button variant="destructive" size="sm" disabled>
+                            Rechazado
                           </Button>
                         )}
                         {d.estado === 'P' && d.repartidorId && (
@@ -553,11 +575,6 @@ export function StaffDeliveryPage() {
         <h2 id="delivery-history-title" className="mb-4 font-semibold text-gray-700">
           Historial de entregas ({entregasHistorial.length})
         </h2>
-        {entregasSinFechaEntrega > 0 && (
-          <p role="status" className="mb-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-800">
-            {entregasSinFechaEntrega} entrega(s) no tienen fecha de entrega guardada; para ellas el tiempo se cuenta desde la primera carga.
-          </p>
-        )}
         {entregasHistorial.length === 0 ? (
           <p className="py-4 text-center text-sm text-gray-500">Aún no hay entregas en el historial.</p>
         ) : (
@@ -655,7 +672,7 @@ export function StaffDeliveryPage() {
           <div className="flex flex-col gap-3">
             <label className="flex flex-col gap-1">
               <span className="text-xs font-bold uppercase opacity-60">Pedido ID *</span>
-              <input type="number" value={form.pedidoId} onChange={(e) => setForm({ ...form, pedidoId: Number(e.target.value) })} className="rounded-lg bg-gray-50 px-3 py-2 text-sm" />
+              <NumericInput value={form.pedidoId} onChange={(e) => setForm({ ...form, pedidoId: Number(e.target.value) })} className="rounded-lg bg-gray-50 px-3 py-2 text-sm" />
             </label>
             <label className="flex flex-col gap-1">
               <span className="text-xs font-bold uppercase opacity-60">Dirección *</span>
@@ -671,7 +688,7 @@ export function StaffDeliveryPage() {
             </label>
             <label className="flex flex-col gap-1">
               <span className="text-xs font-bold uppercase opacity-60">Costo</span>
-              <input type="number" value={form.costo} onChange={(e) => setForm({ ...form, costo: Number(e.target.value) })} className="rounded-lg bg-gray-50 px-3 py-2 text-sm" />
+              <NumericInput value={form.costo} onChange={(e) => setForm({ ...form, costo: Number(e.target.value) })} className="rounded-lg bg-gray-50 px-3 py-2 text-sm" />
             </label>
           </div>
           <div className="flex justify-end gap-3 mt-4">
@@ -690,9 +707,20 @@ export function StaffDeliveryPage() {
     return (
       <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
         <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
-          <h2 className="text-xl font-bold text-[#7F1518] mb-4">Asignar Repartidor</h2>
-          <p className="text-sm text-gray-500 mb-4">Selecciona el repartidor para la entrega.</p>
+          <h2 className="text-xl font-bold text-[#7F1518] mb-4">Designar repartidor</h2>
+          <p className="text-sm text-gray-500 mb-4">Confirma el costo y selecciona el repartidor que realizará la entrega.</p>
           <div className="flex flex-col gap-3">
+            <label className="flex flex-col gap-1">
+              <span className="text-xs font-bold uppercase opacity-60">Costo de envío final (S/) *</span>
+              <input
+                type="number"
+                min="0"
+                step="0.01"
+                value={formAsignar.costoEnvio}
+                onChange={(e) => setFormAsignar((actual) => ({ ...actual, costoEnvio: e.target.value }))}
+                className="rounded-lg border bg-white px-3 py-2 text-sm"
+              />
+            </label>
             <label className="flex flex-col gap-1">
               <span className="text-xs font-bold uppercase opacity-60">Repartidor *</span>
               <select
@@ -716,8 +744,18 @@ export function StaffDeliveryPage() {
           </div>
           <div className="flex justify-end gap-3 mt-6">
             <Button variant="secondary" onClick={() => setModalAsignar(false)}>Cancelar</Button>
-            <Button onClick={() => void handleAsignar()} disabled={guardandoAsignar || !formAsignar.repartidorId || repartidores.length === 0}>
-              {guardandoAsignar ? 'Asignando…' : 'Asignar'}
+            <Button
+              onClick={() => void handleAsignar()}
+              disabled={
+                guardandoAsignar
+                || !formAsignar.repartidorId
+                || !formAsignar.costoEnvio.trim()
+                || !Number.isFinite(Number(formAsignar.costoEnvio))
+                || Number(formAsignar.costoEnvio) < 0
+                || repartidores.length === 0
+              }
+            >
+              {guardandoAsignar ? 'Asignando…' : 'Asignar repartidor'}
             </Button>
           </div>
         </div>
@@ -766,8 +804,7 @@ export function StaffDeliveryPage() {
             <div className="flex flex-col gap-2">
               <label className="flex flex-col gap-1">
                 <span className="text-xs font-bold uppercase opacity-60">Monto cobrado *</span>
-                <input
-                  type="number"
+                <NumericInput
                   step="0.01"
                   min="0"
                   value={formVenta.monto}
@@ -840,6 +877,109 @@ export function StaffDeliveryPage() {
     );
   };
 
+  const renderPantallaCompleta = () => {
+    if (!pantallaCompletaAbierta) return null;
+    const entregasOrdenadas = [...entregasHistorial].sort((a, b) => {
+      const fa = timestampInicioHistorial(a, fechasEntregaDetectadas[a.id]) ?? 0;
+      const fb = timestampInicioHistorial(b, fechasEntregaDetectadas[b.id]) ?? 0;
+      return fb - fa;
+    });
+    return (
+      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+        <div
+          className="w-full max-w-5xl max-h-[90vh] rounded-2xl bg-white shadow-2xl flex flex-col"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div className="flex items-center justify-between bg-gray-50 px-6 py-4 rounded-t-2xl border-b shrink-0 z-10">
+            <h2 className="text-xl font-bold text-gray-900">Historial de Entregas — Pantalla Completa</h2>
+            <div className="flex items-center gap-2 text-sm text-gray-500">
+              <span>Hoy: {hoyISO}</span>
+              <span className="text-gray-300">·</span>
+              <span>{entregasOrdenadas.length} entrega(s)</span>
+            </div>
+            <button
+              onClick={() => setPantallaCompletaAbierta(false)}
+              className="rounded-lg p-2 text-gray-500 hover:bg-gray-100 hover:text-gray-900 transition-colors"
+            >
+              <span className="material-symbols-outlined text-[24px]">close</span>
+            </button>
+          </div>
+          <div className="flex-1 min-h-0 overflow-y-auto p-6">
+            {entregasOrdenadas.length === 0 ? (
+              <div className="text-center py-12 text-gray-500">
+                <p>No hay entregas para hoy ({hoyISO}).</p>
+              </div>
+            ) : (
+              <>
+                <div className="overflow-x-auto mb-6">
+                  <table className="w-full text-sm border-collapse">
+                    <thead className="bg-gray-50">
+                      <tr>
+                        <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Fecha de entrega</th>
+                        <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Delivery</th>
+                        <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Pedido</th>
+                        <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Dirección</th>
+                        <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Repartidor</th>
+                        <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Estado</th>
+                        <th className="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase">Costo</th>
+                        <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Método de pago</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-gray-200">
+                      {entregasOrdenadas.map((delivery) => {
+                        const timestamp = timestampInicioHistorial(delivery, fechasEntregaDetectadas[delivery.id]);
+                        return (
+                          <tr key={delivery.id} className="hover:bg-gray-50">
+                            <td className="px-4 py-3 text-sm whitespace-nowrap">
+                              {timestamp === null ? '—' : new Date(timestamp).toLocaleString('es-PE', {
+                                day: '2-digit', month: '2-digit', year: 'numeric',
+                                hour: '2-digit', minute: '2-digit',
+                              })}
+                            </td>
+                            <td className="px-4 py-3 text-sm font-mono">#{delivery.id}</td>
+                            <td className="px-4 py-3 text-sm font-mono">#{delivery.pedidoId}</td>
+                            <td className="px-4 py-3 text-sm text-gray-600 max-w-xs truncate">
+                              {delivery.direccion}{delivery.distrito ? `, ${delivery.distrito}` : ''}
+                            </td>
+                            <td className="px-4 py-3 text-sm">{delivery.repartidor || <span className="text-gray-400">Sin asignar</span>}</td>
+                            <td className="px-4 py-3">
+                              <DeliveryStatusBadge estado={delivery.estado} />
+                            </td>
+                            <td className="px-4 py-3 text-sm font-medium text-right whitespace-nowrap">
+                              S/ {delivery.costo.toFixed(2)}
+                            </td>
+                            <td className="px-4 py-3 text-sm">
+                              {delivery.metodoPago || '—'}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+                <div className="flex items-center justify-between border-t pt-4">
+                  <p className="text-sm text-gray-500">
+                    {entregasOrdenadas.length} entrega(s) hoy ({hoyISO})
+                  </p>
+                  <button
+                    onClick={() => setPantallaCompletaAbierta(false)}
+                    className="rounded-lg px-4 py-2 text-sm font-semibold text-gray-600 bg-gray-100 hover:bg-gray-200 transition-colors"
+                  >
+                    Cerrar
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+        <div
+          className="fixed inset-0 z-40"
+          onClick={() => setPantallaCompletaAbierta(false)}
+        />
+      </div>
+    );
+  };
+
   return (
     <div className="mx-auto w-full max-w-6xl min-w-0 p-6">
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
@@ -863,9 +1003,6 @@ export function StaffDeliveryPage() {
             Configurar tiempo
           </Button>
           <Button variant="outline" size="sm" onClick={() => void cargar()}>Refrescar</Button>
-          <Button onClick={() => setModal(true)} size="lg">
-            + Nueva Entrega
-          </Button>
         </div>
       </div>
 
@@ -885,8 +1022,7 @@ export function StaffDeliveryPage() {
           >
             <label className="grid gap-1.5 text-sm">
               Segundos antes de mover al historial
-              <input
-                type="number"
+              <NumericInput
                 min={RETRASO_HISTORIAL_MIN_SEGUNDOS}
                 max={RETRASO_HISTORIAL_MAX_SEGUNDOS}
                 step={1}
@@ -916,6 +1052,7 @@ export function StaffDeliveryPage() {
       {renderModalAsignar()}
       {renderModalAnular()}
       {renderModalVenta()}
+      {renderPantallaCompleta()}
     </div>
   );
 }

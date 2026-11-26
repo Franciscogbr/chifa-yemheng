@@ -6,7 +6,11 @@ import { useAuth } from '../features/auth/login/auth-context';
 import { useTheme } from '../theme/theme-context';
 import DemoBadge from '../components/DemoBadge';
 import Logo from '../components/Logo';
-import { cambiarClaveRequest, leerPermisos } from '../features/auth/login/auth-service';
+import {
+  completarCambioClavePorCodigo,
+  leerPermisos,
+  solicitarCambioClavePorCodigo,
+} from '../features/auth/login/auth-service';
 import { ADMIN_ROLES } from '../routes/admin-access';
 
 type L = { to: string; label: string; roles: readonly string[]; permisos?: string[]; icon: typeof Flame };
@@ -18,6 +22,7 @@ const SECTIONS: { title: string; links: L[] }[] = [
     { to: '/admin/cocina', label: 'Cocina KDS', roles: ADMIN_ROLES.kitchen, icon: Flame },
     { to: '/admin/mozo', label: 'Mozo', roles: ADMIN_ROLES.waiter, icon: Users },
     { to: '/admin/caja', label: 'Caja', roles: ADMIN_ROLES.cashier, icon: Wallet },
+    { to: '/admin/supervision-caja', label: 'Supervisión de caja', roles: ADMIN_ROLES.adminSupervisor, permisos: ['CAJ_VALIDAR_CIERRE'], icon: ShieldCheck },
     { to: '/admin/rendiciones', label: 'Rendiciones', roles: ADMIN_ROLES.cashier, permisos: ['REN_VER'], icon: Wallet },
     { to: '/admin/delivery', label: 'Delivery', roles: ADMIN_ROLES.delivery, icon: Bike },
     { to: '/admin/reservas-admin', label: 'Reservas', roles: ADMIN_ROLES.reservations, icon: CalendarDays },
@@ -50,11 +55,11 @@ export default function StaffLayout() {
   const permisos = leerPermisos();
   const [open, setOpen] = useState(false);
   const [verClave, setVerClave] = useState(false);
-  const [actual, setActual] = useState('');
+  const [codigo, setCodigo] = useState('');
   const [nueva, setNueva] = useState('');
   const [repetir, setRepetir] = useState('');
+  const [codigoEnviado, setCodigoEnviado] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [ok, setOk] = useState(false);
   const [guardando, setGuardando] = useState(false);
 
   const rol = (usuario?.tipo ?? '').toUpperCase();
@@ -67,31 +72,37 @@ export default function StaffLayout() {
     nav('/auth/login', { replace: true });
   };
 
-  const guardarClave = async () => {
+  const enviarCodigoClave = async () => {
     setError(null);
-    setOk(false);
-    if (!actual || !nueva || !repetir) { setError('Completa los 3 campos.'); return; }
-    if (nueva.length < 4) { setError('La nueva debe tener mínimo 4 caracteres.'); return; }
-    if (nueva === actual) { setError('La nueva debe ser distinta a la actual.'); return; }
-    if (nueva !== repetir) { setError('Repetir no coincide con la nueva.'); return; }
+    if (!usuario?.logeo) { setError('No se pudo identificar la cuenta.'); return; }
     setGuardando(true);
     try {
-      await cambiarClaveRequest(actual, nueva);
-      setOk(true);
-      setActual(''); setNueva(''); setRepetir('');
+      await solicitarCambioClavePorCodigo(usuario.logeo);
+      setCodigoEnviado(true);
     } catch (e) {
-      const codigo = (e as Error).message;
-      setError(
-        codigo === 'ACTUAL_INCORRECTA' ? 'La contraseña actual es incorrecta.'
-        : codigo === 'BLOQUEADO' ? 'Usuario bloqueado. Contacte al administrador.'
-        : codigo === 'INACTIVO' ? 'Usuario inactivo.'
-        : 'No se pudo cambiar. Reintente.',
-      );
+      setError((e as Error).message === 'EMAIL_RATE_LIMIT' ? 'Se solicitaron demasiados códigos. Inténtalo más tarde.' : 'No se pudo enviar el código al correo registrado.');
     } finally {
       setGuardando(false);
     }
   };
 
+  const guardarClave = async () => {
+    setError(null);
+    if (!codigo.trim()) { setError('Ingresa el código recibido por correo.'); return; }
+    if (nueva.length < 8) { setError('La nueva contraseña debe tener mínimo 8 caracteres.'); return; }
+    if (nueva !== repetir) { setError('Repetir no coincide con la nueva.'); return; }
+    setGuardando(true);
+    try {
+      await completarCambioClavePorCodigo(codigo.trim(), nueva);
+      logout();
+      nav('/auth/login?clave_actualizada=1', { replace: true });
+    } catch (e) {
+      const code = (e as Error).message;
+      setError(code === 'INVALID_CODE' ? 'El código es incorrecto o venció.' : 'No se pudo cambiar. Solicita un nuevo código e inténtalo otra vez.');
+    } finally {
+      setGuardando(false);
+    }
+  };
   return (
     <div className="staff" style={{ display: 'flex' }}>
       <a href="#contenido" className="skip">Saltar al contenido</a>
@@ -152,15 +163,15 @@ export default function StaffLayout() {
               </button>
             </div>
             {error && <div role="alert" className="mt-3 rounded-lg border border-[#DC2626]/30 bg-[#DC2626]/10 p-3 text-sm">{error}</div>}
-            {ok && <div role="status" className="mt-3 rounded-lg border border-[#22C55E]/30 bg-[#22C55E]/10 p-3 text-sm">Clave actualizada. La sesión sigue activa.</div>}
+            {codigoEnviado && <div role="status" className="mt-3 rounded-lg border border-[#22C55E]/30 bg-[#22C55E]/10 p-3 text-sm">Si la cuenta tiene correo registrado, recibirás un código.</div>}
             <div className="mt-3 flex flex-col gap-3">
+              {codigoEnviado && <label className="flex flex-col gap-1.5">
+                <span className="text-[11px] font-bold tracking-wider uppercase opacity-60">Código recibido</span>
+                <input type="text" inputMode="numeric" autoComplete="one-time-code" value={codigo} onChange={(e) => setCodigo(e.target.value)} className="rounded-lg bg-[#F5F5F5] px-3 py-2.5 text-sm outline-none focus:bg-white focus:ring-1 focus:ring-[#A61E22] dark:bg-white/10 dark:focus:bg-white/15" />
+              </label>}
               <label className="flex flex-col gap-1.5">
-                <span className="text-[11px] font-bold tracking-wider uppercase opacity-60">Actual</span>
-                <input type="password" value={actual} onChange={(e) => setActual(e.target.value)} className="rounded-lg bg-[#F5F5F5] px-3 py-2.5 text-sm outline-none focus:bg-white focus:ring-1 focus:ring-[#A61E22] dark:bg-white/10 dark:focus:bg-white/15" />
-              </label>
-              <label className="flex flex-col gap-1.5">
-                <span className="text-[11px] font-bold tracking-wider uppercase opacity-60">Nueva (mín 4)</span>
-                <input type="password" value={nueva} onChange={(e) => setNueva(e.target.value)} className="rounded-lg bg-[#F5F5F5] px-3 py-2.5 text-sm outline-none focus:bg-white focus:ring-1 focus:ring-[#A61E22] dark:bg-white/10 dark:focus:bg-white/15" />
+                <span className="text-[11px] font-bold tracking-wider uppercase opacity-60">Nueva (mín. 8)</span>
+                <input type="password" autoComplete="new-password" value={nueva} onChange={(e) => setNueva(e.target.value)} className="rounded-lg bg-[#F5F5F5] px-3 py-2.5 text-sm outline-none focus:bg-white focus:ring-1 focus:ring-[#A61E22] dark:bg-white/10 dark:focus:bg-white/15" />
               </label>
               <label className="flex flex-col gap-1.5">
                 <span className="text-[11px] font-bold tracking-wider uppercase opacity-60">Repetir nueva</span>
@@ -169,7 +180,7 @@ export default function StaffLayout() {
             </div>
             <div className="mt-4 flex justify-end gap-2">
               <button type="button" onClick={() => setVerClave(false)} className="cursor-pointer rounded-xl bg-[#F5F5F5] px-5 py-2.5 text-sm font-semibold transition-colors hover:bg-[#D9D9D9] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A61E22]/50 dark:bg-white/10 dark:hover:bg-white/20">Cancelar</button>
-              <button type="button" onClick={() => void guardarClave()} disabled={guardando} className="cursor-pointer rounded-xl bg-[#A61E22] px-6 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#7F1518] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A61E22]/50 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:bg-[#A61E22]">{guardando ? 'Guardando…' : 'Guardar clave'}</button>
+              <button type="button" onClick={() => void (codigoEnviado ? guardarClave() : enviarCodigoClave())} disabled={guardando} className="cursor-pointer rounded-xl bg-[#A61E22] px-6 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#7F1518] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A61E22]/50 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:bg-[#A61E22]">{guardando ? 'Procesando…' : codigoEnviado ? 'Cambiar contraseña' : 'Enviar código'}</button>
             </div>
           </div>
         </div>

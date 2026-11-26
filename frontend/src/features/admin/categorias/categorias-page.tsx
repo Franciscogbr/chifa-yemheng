@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Loading } from '../../../components/ui';
 import {
   actualizarCategoria,
   cambiarEstadoCategoria,
@@ -9,7 +10,7 @@ import type { AreaDespacho, Categoria, CategoriaForm } from './categorias-types'
 
 const LIMITE = 20;
 
-const VACIO: CategoriaForm = { nombre: '', descripcion: '', area: 'COCINA', orden: 0, estado: 'A' };
+const VACIO: CategoriaForm = { nombre: '', descripcion: '', area: 'COCINA', estado: 'A' };
 
 /** /admin/categorias — ABM de categorías (categorias.md). Responsive: tabla/cards/modal. */
 export function CategoriasPage() {
@@ -52,7 +53,7 @@ export function CategoriasPage() {
   const platos = datos.reduce((acc, d) => acc + d.productosAsociados, 0);
 
   const abrirNuevo = () => {
-    setForm({ ...VACIO, orden: Math.max(0, ...datos.map((d) => d.orden)) + 1 });
+    setForm({ ...VACIO });
     setFormError(null);
     setModal({ editando: null });
   };
@@ -62,7 +63,6 @@ export function CategoriasPage() {
       nombre: cat.nombre,
       descripcion: cat.descripcion ?? '',
       area: cat.area,
-      orden: cat.orden,
       estado: cat.estado,
     });
     setFormError(null);
@@ -207,11 +207,7 @@ export function CategoriasPage() {
 
       {/* Contenido */}
       {cargando ? (
-        <div className="rounded-xl bg-white p-6 shadow-sm">
-          <div className="h-8 animate-pulse rounded bg-[#F5F5F5]" />
-          <div className="mt-3 h-8 animate-pulse rounded bg-[#F5F5F5]" />
-          <div className="mt-3 h-8 animate-pulse rounded bg-[#F5F5F5]" />
-        </div>
+        <Loading text="Cargando categorías…" />
       ) : error ? (
         <div className="rounded-xl bg-white p-6 text-center shadow-sm">
           <p>{error}</p>
@@ -246,23 +242,17 @@ export function CategoriasPage() {
               <table className="w-full border-collapse text-left">
                 <thead className="sticky top-0 z-10">
                   <tr className="bg-[#F5F5F5] text-[11px] tracking-wider text-[#333333]/60 uppercase">
-                    <th className="w-16 px-4 py-3 text-center">Orden</th>
                     <th className="px-6 py-3">Categoría</th>
                     <th className="px-6 py-3">Descripción</th>
                     <th className="px-6 py-3 text-center">Área</th>
                     <th className="px-6 py-3 text-center">Productos</th>
                     <th className="px-6 py-3 text-center">Estado</th>
-                    <th className="w-44 px-6 py-3 text-right">Acciones</th>
+                    <th className="w-56 px-6 py-3 text-right">Acciones</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#F5F5F5] text-sm">
                   {datos.map((cat) => (
                     <tr key={cat.id} className="transition-colors hover:bg-[#F5F5F5]">
-                      <td className="px-4 py-4 text-center">
-                        <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-[#333333]/10 text-sm font-bold text-[#7F1518]">
-                          {cat.orden}
-                        </span>
-                      </td>
                       <td className="px-6 py-4">
                         <div className="font-semibold text-[#7F1518]">{cat.nombre}</div>
                         <div className="text-[11px] tracking-wider text-[#333333]/50 uppercase">
@@ -338,7 +328,7 @@ export function CategoriasPage() {
                   <div>
                     <h3 className="font-bold text-[#7F1518]">{cat.nombre}</h3>
                     <p className="text-xs text-[#333333]/50">
-                      ID {cat.id} · Orden {cat.orden} · {cat.area}
+                      ID {cat.id} · {cat.area}
                     </p>
                   </div>
                   <Badge estado={cat.estado} />
@@ -431,18 +421,6 @@ export function CategoriasPage() {
                 <span className="text-right text-[11px] opacity-50">{form.descripcion.length}/100 (BD)</span>
               </label>
               <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                <label className="flex flex-col gap-1.5">
-                  <span className="text-[11px] font-bold tracking-wider uppercase opacity-60">
-                    Orden en carta
-                  </span>
-                  <input
-                    type="number"
-                    min={0}
-                    value={form.orden}
-                    onChange={(e) => setForm({ ...form, orden: Number(e.target.value) })}
-                    className="rounded-lg bg-[#F5F5F5] px-3.5 py-2.5 text-sm outline-none"
-                  />
-                </label>
                 <div className="flex flex-col gap-1.5">
                   <span className="text-[11px] font-bold tracking-wider uppercase opacity-60">Estado</span>
                   <div className="flex gap-2">

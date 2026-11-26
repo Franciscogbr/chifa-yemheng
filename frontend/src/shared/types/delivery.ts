@@ -33,6 +33,7 @@ export interface DeliveryShared {
   costo: number;
   costoConfirmado?: boolean;
   estado: EstadoDelivery;
+  estadoSolicitud?: 'P' | 'A' | 'R';
   fechaCreacion: string;
   fechaSalida?: string | null;
   fechaEntrega?: string | null;

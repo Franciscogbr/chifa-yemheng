@@ -71,7 +71,8 @@ export type SeguridadErrorCode =
   | 'ULTIMO_ADMINISTRADOR'
   | 'PERMISO_INVALIDO'
   | 'PRIVILEGE_ESCALATION'
-  | 'MOTIVO_REQUERIDO';
+  | 'MOTIVO_REQUERIDO'
+  | 'NO_BLOQUEADO';
 
 export class SeguridadError extends Error {
   readonly code: SeguridadErrorCode;

@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
+import { NumericInput } from '../../../components/numeric-input';
+import { Loading } from '../../../components/ui';
 import { leerToken } from '../../auth/login/auth-service';
 
 import { API_URL } from '../../../lib/api-url';
@@ -90,7 +92,7 @@ export function AdminAuditoriaPage() {
       <h1 className="text-2xl font-bold mb-4" style={{ color: 'var(--fg)' }}>Auditoría</h1>
 
       <div className="flex flex-wrap gap-2 mb-4">
-        <input type="number" min="1" step="1" placeholder="ID de usuario" value={usuarioId} onChange={(e) => { setUsuarioId(e.target.value); setPage(1); }} className="rounded-lg bg-[#F5F5F5] px-3 py-2 text-sm" />
+        <NumericInput min="1" step="1" placeholder="ID de usuario" value={usuarioId} onChange={(e) => { setUsuarioId(e.target.value); setPage(1); }} className="rounded-lg bg-[#F5F5F5] px-3 py-2 text-sm" />
         <input placeholder="Tabla" value={tabla} onChange={(e) => { setTabla(e.target.value); setPage(1); }} className="rounded-lg bg-[#F5F5F5] px-3 py-2 text-sm" />
         <input placeholder="Acción" value={accion} onChange={(e) => { setAccion(e.target.value); setPage(1); }} className="rounded-lg bg-[#F5F5F5] px-3 py-2 text-sm" />
         <input type="date" value={desde} onChange={(e) => { setDesde(e.target.value); setPage(1); }} className="rounded-lg bg-[#F5F5F5] px-3 py-2 text-sm" />
@@ -100,47 +102,49 @@ export function AdminAuditoriaPage() {
       {error ? (
         <div role="alert" className="mb-4 rounded-lg bg-red-100 p-3 text-sm text-red-700">{error}</div>
       ) : cargando ? (
-        <div className="y-panel" style={{ padding: 24, textAlign: 'center' }}>Cargando...</div>
+        <Loading text="Cargando auditoría…" />
       ) : datos.length === 0 ? (
         <div className="y-panel" style={{ padding: 24, textAlign: 'center' }}>No hay registros de auditoría.</div>
       ) : (
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="bg-[#F5F5F5] text-left text-xs uppercase tracking-wider text-[#333]/60">
-                <th className="px-3 py-2">ID</th>
-                <th className="px-3 py-2">Usuario</th>
-                <th className="px-3 py-2">Tabla</th>
-                <th className="px-3 py-2">Acción</th>
-                <th className="px-3 py-2">Registro</th>
-                <th className="px-3 py-2">Fecha</th>
-                <th className="px-3 py-2">Terminal</th>
-                <th className="px-3 py-2">IP</th>
-                <th className="px-3 py-2">Detalle</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[#F5F5F5]">
-              {datos.map((a) => (
-                <tr key={a.id} className="hover:bg-[#F5F5F5]">
-                  <td className="px-3 py-2">{a.id}</td>
-                  <td className="px-3 py-2">{a.usuario ? `${a.usuario} (#${a.usuarioId ?? '—'})` : a.usuarioId ? `#${a.usuarioId}` : '—'}</td>
-                  <td className="px-3 py-2">{a.tabla}</td>
-                  <td className="px-3 py-2">
-                    <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs font-bold">{a.accion}</span>
-                  </td>
-                  <td className="px-3 py-2">{a.idRegistro ?? '—'}</td>
-                  <td className="px-3 py-2">{new Date(a.fecha).toLocaleString()}</td>
-                  <td className="px-3 py-2">{a.terminal || '—'}</td>
-                  <td className="px-3 py-2">{a.ip || '—'}</td>
-                  <td className="px-3 py-2">
-                    <button type="button" onClick={() => setDetalle(a)} className="font-semibold text-blue-700 hover:underline">
-                      Ver detalle
-                    </button>
-                  </td>
+        <div className="overflow-hidden rounded-xl bg-white shadow-sm">
+          <div className="max-h-[60vh] overflow-auto">
+            <table className="w-full min-w-[980px] border-collapse text-left text-sm">
+              <thead className="sticky top-0 z-10">
+                <tr className="bg-[#F5F5F5] text-xs uppercase tracking-wider text-[#333]/60">
+                  <th className="px-4 py-3">ID</th>
+                  <th className="px-4 py-3">Usuario</th>
+                  <th className="px-4 py-3">Tabla</th>
+                  <th className="px-4 py-3">Acción</th>
+                  <th className="px-4 py-3">Registro</th>
+                  <th className="px-4 py-3">Fecha</th>
+                  <th className="px-4 py-3">Terminal</th>
+                  <th className="px-4 py-3">IP</th>
+                  <th className="px-4 py-3">Detalle</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody className="divide-y divide-[#F5F5F5]">
+                {datos.map((a) => (
+                  <tr key={a.id} className="transition-colors hover:bg-[#F5F5F5]">
+                    <td className="px-4 py-3">{a.id}</td>
+                    <td className="px-4 py-3">{a.usuario ? `${a.usuario} (#${a.usuarioId ?? '—'})` : a.usuarioId ? `#${a.usuarioId}` : '—'}</td>
+                    <td className="px-4 py-3">{a.tabla}</td>
+                    <td className="px-4 py-3">
+                      <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs font-bold">{a.accion}</span>
+                    </td>
+                    <td className="px-4 py-3">{a.idRegistro ?? '—'}</td>
+                    <td className="px-4 py-3">{new Date(a.fecha).toLocaleString()}</td>
+                    <td className="px-4 py-3">{a.terminal || '—'}</td>
+                    <td className="px-4 py-3">{a.ip || '—'}</td>
+                    <td className="px-4 py-3">
+                      <button type="button" onClick={() => setDetalle(a)} className="font-semibold text-blue-700 hover:underline">
+                        Ver detalle
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
 

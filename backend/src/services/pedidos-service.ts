@@ -1,12 +1,16 @@
-import type { Pedido, PedidoLista } from '../models/pedido.js';
+import type { CuentaMesaMozo, Pedido, PedidoLista } from '../models/pedido.js';
 import { PedidoError } from '../models/pedido.js';
-import type { DetalleAdd, PedidoAbrir, PedidoQuery } from '../schemas/pedido.js';
+import type { ComboPedidoAdd, DetalleAdd, PedidoAbrir, PedidoQuery } from '../schemas/pedido.js';
 import {
+  agregarComboDeCliente as repoAgregarCombo,
   agregarDetalle as repoAgregar,
+  agregarDetalleDeCliente as repoAgregarDetalleDeCliente,
   anularPedido as repoAnular,
   abrirPedidoReservaMozo as repoAbrirPedidoReservaMozo,
   auditar,
   cambiarPreparacion as repoCambiarPrep,
+  cancelarAperturaMesaVacia as repoCancelarAperturaMesaVacia,
+  cerrarMesaCuentasPagadas as repoCerrarMesaCuentasPagadas,
   idEstadoMesaPorNombre,
   listarPedidos as repoListar,
   listarPedidosCocina,
@@ -16,10 +20,12 @@ import {
   abrirPedido as repoAbrir,
   pedidosAbiertosPorMesa,
   pedirCuentaMesa,
+  listarParticipantesPedido,
+  listarCuentasMesaMozo as repoListarCuentasMesaMozo,
+  solicitarCuentaParticipanteMozo as repoSolicitarCuentaParticipanteMozo,
   registrarEntregaMozo,
   recalcularPedido as repoRecalcular,
 } from '../repositories/pedidos-repository.js';
-import { descontarInsumosPorDetalle } from './inventario-service.js';
 
 export function listarService(q: PedidoQuery): Promise<PedidoLista> {
   return repoListar(q);
@@ -59,8 +65,8 @@ export async function obtenerService(id: number): Promise<Pedido> {
 export async function abrirService(
   input: PedidoAbrir,
   idUsuario: number,
-  _logeo: string,
-  _pc = '',
+  logeo: string,
+  pc = '',
 ): Promise<Pedido> {
   const result = await repoAbrir(
     input.tipo,
@@ -70,6 +76,10 @@ export async function abrirService(
     input.empleado ?? null,
     input.comensales ?? 1,
     input.obs ?? '',
+    'PRESENCIAL',
+    input.nombresCuentas ?? [],
+    logeo,
+    pc,
   );
   await auditar(idUsuario, 'ABRIR_PEDIDO', result.id, `Pedido ${result.numero}`);
   const pedido = await repoObtener(result.id);
@@ -97,13 +107,62 @@ export async function agregarDetalleService(
   if (roles.includes('MOZO') && pedido.canalOrigen !== 'PRESENCIAL') {
     throw new PedidoError('MOZO_PEDIDO_DIGITAL');
   }
-  await repoAgregar(pedidoId, input.producto, input.cantidad, input.nota ?? '', input.descuento ?? 0);
+  const participantes = input.cliente !== undefined || pedido.modoPagoMesa === 'POR_CONSUMO'
+    ? await listarParticipantesPedido(pedidoId)
+    : [];
+  if (input.cliente !== undefined && !participantes.some((participante) => participante.clienteId === input.cliente)) {
+    throw new PedidoError('NO_PARTICIPANTE');
+  }
+  if (pedido.modoPagoMesa === 'POR_CONSUMO' && input.cliente === undefined) {
+    throw new PedidoError('COMBO_CLIENTE_REQUERIDO');
+  }
+  if (input.cliente !== undefined) {
+    await repoAgregarDetalleDeCliente(
+      pedidoId,
+      input.producto,
+      input.cantidad,
+      input.nota ?? '',
+      input.descuento ?? 0,
+      input.cliente,
+    );
+  } else {
+    await repoAgregar(pedidoId, input.producto, input.cantidad, input.nota ?? '', input.descuento ?? 0);
+  }
   await repoRecalcular(pedidoId);
   await auditar(idUsuario, 'AGREGAR_DETALLE', pedidoId, `Producto ${input.producto} x${input.cantidad}`);
   const updated = await repoObtener(pedidoId);
   if (!updated) {
     throw new PedidoError('NOT_FOUND');
   }
+  return updated;
+}
+
+export async function agregarComboService(
+  pedidoId: number,
+  input: ComboPedidoAdd,
+  idUsuario: number,
+): Promise<Pedido> {
+  const pedido = await repoObtener(pedidoId);
+  if (!pedido) throw new PedidoError('NOT_FOUND');
+  if (pedido.facturado === 'S') throw new PedidoError('PEDIDO_FACTURADO');
+  if (pedido.anulado === 'S') throw new PedidoError('PEDIDO_ANULADO');
+  if (pedido.canalOrigen !== 'PRESENCIAL' || pedido.mesaId === null) {
+    throw new PedidoError('MOZO_PEDIDO_DIGITAL');
+  }
+
+  const participantes = await listarParticipantesPedido(pedidoId);
+  const clienteId = input.cliente ?? null;
+  if (clienteId === null && pedido.modoPagoMesa === 'POR_CONSUMO') {
+    throw new PedidoError('COMBO_CLIENTE_REQUERIDO');
+  }
+  if (clienteId !== null && !participantes.some((participante) => participante.clienteId === clienteId)) {
+    throw new PedidoError('NO_PARTICIPANTE');
+  }
+
+  await repoAgregarCombo(pedidoId, clienteId, input.combo, input.cantidad, input.nota ?? '');
+  await auditar(idUsuario, 'AGREGAR_COMBO_MOZO', pedidoId, `Combo ${input.combo} x${input.cantidad}`);
+  const updated = await repoObtener(pedidoId);
+  if (!updated) throw new PedidoError('NOT_FOUND');
   return updated;
 }
 
@@ -200,6 +259,42 @@ export async function pedirCuentaStaffService(
   return { ok: true as const, pedidoId, estado: 'POR COBRAR' };
 }
 
+export async function listarCuentasMesaMozoService(pedidoId: number): Promise<CuentaMesaMozo[]> {
+  const pedido = await repoObtener(pedidoId);
+  if (!pedido) throw new PedidoError('NOT_FOUND');
+  if (pedido.canalOrigen !== 'PRESENCIAL' || pedido.mesaId === null || pedido.modoPagoMesa !== 'POR_CONSUMO') {
+    throw new PedidoError('CUENTA_NO_DISPONIBLE');
+  }
+  return repoListarCuentasMesaMozo(pedidoId);
+}
+
+export async function solicitarCuentaParticipanteMozoService(
+  pedidoId: number,
+  cuentaId: number,
+  idUsuario: number,
+): Promise<void> {
+  const pedido = await repoObtener(pedidoId);
+  if (!pedido) throw new PedidoError('NOT_FOUND');
+  if (pedido.canalOrigen !== 'PRESENCIAL' || pedido.mesaId === null || pedido.modoPagoMesa !== 'POR_CONSUMO') {
+    throw new PedidoError('CUENTA_NO_DISPONIBLE');
+  }
+  await repoSolicitarCuentaParticipanteMozo(pedidoId, cuentaId);
+  await auditar(idUsuario, 'PEDIR_CUENTA_STAFF', pedidoId, `Cuenta ${cuentaId} solicitada desde Mozo`);
+}
+
+export async function cerrarMesaCuentasPagadasService(
+  pedidoId: number,
+  idUsuario: number,
+): Promise<void> {
+  const pedido = await repoObtener(pedidoId);
+  if (!pedido) throw new PedidoError('NOT_FOUND');
+  if (pedido.canalOrigen !== 'PRESENCIAL' || pedido.mesaId === null || pedido.modoPagoMesa !== 'POR_CONSUMO') {
+    throw new PedidoError('CIERRE_MESA_NO_DISPONIBLE');
+  }
+  await repoCerrarMesaCuentasPagadas(pedidoId, idUsuario);
+  await auditar(idUsuario, 'CERRAR_MESA', pedidoId, 'Todas las cuentas individuales pagadas');
+}
+
 export async function anularService(
   pedidoId: number,
   idUsuario: number,
@@ -224,6 +319,27 @@ export async function anularService(
   await auditar(idUsuario, 'ANULAR_PEDIDO', pedidoId, motivo);
 }
 
+export async function cancelarAperturaMesaVaciaService(
+  pedidoId: number,
+  idUsuario: number,
+): Promise<void> {
+  const pedido = await repoObtener(pedidoId);
+  if (!pedido) {
+    throw new PedidoError('NOT_FOUND');
+  }
+  if (pedido.mesaId === null || pedido.canalOrigen !== 'PRESENCIAL') {
+    throw new PedidoError('CANCELACION_MESA_NO_DISPONIBLE');
+  }
+  if (pedido.facturado === 'S') {
+    throw new PedidoError('PEDIDO_FACTURADO');
+  }
+  if (pedido.anulado === 'S') {
+    throw new PedidoError('PEDIDO_ANULADO');
+  }
+  await repoCancelarAperturaMesaVacia(pedidoId, idUsuario);
+  await auditar(idUsuario, 'ANULAR_PEDIDO', pedidoId, 'Cierre de mesa sin pedido');
+}
+
 export async function cambiarPreparacionService(
   detalleId: number,
   estado: string,
@@ -231,36 +347,16 @@ export async function cambiarPreparacionService(
   usucre: string,
   pc = '',
 ): Promise<void> {
-  await repoCambiarPrep(detalleId, estado);
-
-  // Cuando el plato pasa a Listo, descontar insumos de la receta automáticamente
+  const productosDescontados = await repoCambiarPrep(detalleId, estado, idUsuario, usucre, pc);
   if (estado === 'L') {
-    try {
-      const resultado = await descontarInsumosPorDetalle(detalleId, idUsuario, usucre, pc);
-      if (resultado.errores.length > 0) {
-        await auditar(
-          idUsuario,
-          'DESCUENTO_INSUMOS_PARCIAL',
-          detalleId,
-          `Insumos descontados: ${resultado.insumos.join(', ')}. Errores: ${resultado.errores.join('; ')}`,
-        );
-      } else if (resultado.descontado) {
-        await auditar(
-          idUsuario,
-          'DESCUENTO_INSUMOS',
-          detalleId,
-          `Insumos descontados: ${resultado.insumos.join(', ')}`,
-        );
-      }
-    } catch (err) {
-      // No bloquear el cambio de estado por error de inventario
-      await auditar(
-        idUsuario,
-        'DESCUENTO_INSUMOS_ERROR',
-        detalleId,
-        err instanceof Error ? err.message : String(err),
-      );
-    }
+    await auditar(
+      idUsuario,
+      'DESCUENTO_STOCK',
+      detalleId,
+      productosDescontados.length > 0
+        ? `Stock descontado: ${productosDescontados.join(', ')}`
+        : 'No se generó movimiento de stock',
+    );
   } else {
     await auditar(idUsuario, 'CAMBIAR_PREPARACION', detalleId, estado);
   }

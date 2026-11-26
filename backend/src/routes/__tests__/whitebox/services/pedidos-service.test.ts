@@ -3,21 +3,22 @@ import {
   obtenerService,
   abrirService,
   agregarDetalleService,
+  agregarComboService,
   anularService,
   cambiarPreparacionService,
   recalcularService,
   pedirCuentaStaffService,
+  cancelarAperturaMesaVaciaService,
+  cerrarMesaCuentasPagadasService,
+  listarCuentasMesaMozoService,
+  solicitarCuentaParticipanteMozoService,
   entregasPendientesMozoService,
 } from '../../../../services/pedidos-service.js';
 import * as pedidosRepo from '../../../../repositories/pedidos-repository.js';
 import { PedidoError } from '../../../../models/pedido.js';
 import type { Pedido } from '../../../../models/pedido.js';
-import { descontarInsumosPorDetalle } from '../../../../services/inventario-service.js';
 
 vi.mock('../../../../repositories/pedidos-repository.js');
-vi.mock('../../../../services/inventario-service.js', () => ({
-  descontarInsumosPorDetalle: vi.fn(),
-}));
 
 const mockPedido: Pedido = {
   id: 1, numero: 'PED-001', clienteId: null, mesaId: 1, mesaNumero: '1',
@@ -51,7 +52,9 @@ describe('Caja blanca - pedidos-service', () => {
       vi.spyOn(pedidosRepo, 'obtenerPedido').mockResolvedValue(mockPedido);
       const result = await abrirService({ tipo: 1, mesa: 1, comensales: 2 }, 1, 'user1', 'PC-01');
       expect(result).toEqual(mockPedido);
-      expect(pedidosRepo.abrirPedido).toHaveBeenCalledWith(1, 1, 1, null, null, 2, '');
+      expect(pedidosRepo.abrirPedido).toHaveBeenCalledWith(
+        1, 1, 1, null, null, 2, '', 'PRESENCIAL', [], 'user1', 'PC-01',
+      );
     });
 
     it('lanza NOT_FOUND si no se puede obtener después de abrir', async () => {
@@ -59,6 +62,67 @@ describe('Caja blanca - pedidos-service', () => {
       vi.spyOn(pedidosRepo, 'auditar').mockResolvedValue(undefined);
       vi.spyOn(pedidosRepo, 'obtenerPedido').mockResolvedValue(null);
       await expect(abrirService({ tipo: 1, mesa: 1 }, 1, 'user1')).rejects.toThrow(PedidoError);
+    });
+  });
+
+  describe('cancelarAperturaMesaVaciaService', () => {
+    it('cancela una apertura presencial vacía', async () => {
+      vi.spyOn(pedidosRepo, 'obtenerPedido').mockResolvedValue(mockPedido);
+      vi.spyOn(pedidosRepo, 'cancelarAperturaMesaVacia').mockResolvedValue(undefined);
+      vi.spyOn(pedidosRepo, 'auditar').mockResolvedValue(undefined);
+
+      await cancelarAperturaMesaVaciaService(1, 7);
+
+      expect(pedidosRepo.cancelarAperturaMesaVacia).toHaveBeenCalledWith(1, 7);
+    });
+
+    describe('cuentas individuales de mozo', () => {
+      it('lista el estado de cuentas de pedidos presenciales por consumo', async () => {
+        vi.spyOn(pedidosRepo, 'obtenerPedido').mockResolvedValue({
+          ...mockPedido,
+          modoPagoMesa: 'POR_CONSUMO',
+        });
+        vi.spyOn(pedidosRepo, 'listarCuentasMesaMozo').mockResolvedValue([]);
+
+        await expect(listarCuentasMesaMozoService(1)).resolves.toEqual([]);
+        expect(pedidosRepo.listarCuentasMesaMozo).toHaveBeenCalledWith(1);
+      });
+
+      it('solicita solo la cuenta individual elegida', async () => {
+        vi.spyOn(pedidosRepo, 'obtenerPedido').mockResolvedValue({
+          ...mockPedido,
+          modoPagoMesa: 'POR_CONSUMO',
+        });
+        vi.spyOn(pedidosRepo, 'solicitarCuentaParticipanteMozo').mockResolvedValue(undefined);
+        vi.spyOn(pedidosRepo, 'auditar').mockResolvedValue(undefined);
+
+        await solicitarCuentaParticipanteMozoService(1, 21, 7);
+
+        expect(pedidosRepo.solicitarCuentaParticipanteMozo).toHaveBeenCalledWith(1, 21);
+      });
+
+      it('rechaza cerrar la mesa si no es una comanda de cuentas individuales', async () => {
+        vi.spyOn(pedidosRepo, 'obtenerPedido').mockResolvedValue(mockPedido);
+        const cerrar = vi.spyOn(pedidosRepo, 'cerrarMesaCuentasPagadas');
+
+        await expect(cerrarMesaCuentasPagadasService(1, 7)).rejects.toMatchObject({
+          code: 'CIERRE_MESA_NO_DISPONIBLE',
+        });
+        expect(cerrar).not.toHaveBeenCalled();
+      });
+    });
+
+    it('rechaza pedidos que no sean presenciales sin llamar al RPC', async () => {
+      vi.spyOn(pedidosRepo, 'obtenerPedido').mockResolvedValue({
+        ...mockPedido,
+        canalOrigen: 'QR',
+      });
+      const cancelar = vi.spyOn(pedidosRepo, 'cancelarAperturaMesaVacia');
+
+      await expect(cancelarAperturaMesaVaciaService(1, 7)).rejects.toMatchObject({
+        code: 'CANCELACION_MESA_NO_DISPONIBLE',
+      });
+      expect(cancelar).not.toHaveBeenCalled();
     });
   });
 
@@ -74,6 +138,34 @@ describe('Caja blanca - pedidos-service', () => {
         1, 'user1', 'PC-01', ['MOZO'],
       );
       expect(result).toEqual(mockPedido);
+      expect(pedidosRepo.agregarDetalle).toHaveBeenCalledWith(1, 1, 2, 'Sin cebolla', 0);
+    });
+
+    it('asigna el detalle al participante seleccionado en pago por consumo', async () => {
+      vi.spyOn(pedidosRepo, 'obtenerPedido').mockResolvedValue({
+        ...mockPedido,
+        modoPagoMesa: 'POR_CONSUMO',
+      });
+      vi.spyOn(pedidosRepo, 'listarParticipantesPedido').mockResolvedValue([
+        { clienteId: 8, nombre: 'Comensal', esOrganizador: false, esComensalTemporal: true },
+      ]);
+      vi.spyOn(pedidosRepo, 'agregarDetalleDeCliente').mockResolvedValue(undefined);
+      vi.spyOn(pedidosRepo, 'recalcularPedido').mockResolvedValue(undefined);
+      vi.spyOn(pedidosRepo, 'auditar').mockResolvedValue(undefined);
+
+      await agregarDetalleService(1, { producto: 3, cantidad: 1, cliente: 8 }, 1, 'user1');
+
+      expect(pedidosRepo.agregarDetalleDeCliente).toHaveBeenCalledWith(1, 3, 1, '', 0, 8);
+      expect(pedidosRepo.agregarDetalle).not.toHaveBeenCalled();
+    });
+
+    it('rechaza asignar un detalle a un cliente que no participa del pedido', async () => {
+      vi.spyOn(pedidosRepo, 'obtenerPedido').mockResolvedValue(mockPedido);
+      vi.spyOn(pedidosRepo, 'listarParticipantesPedido').mockResolvedValue([]);
+
+      await expect(
+        agregarDetalleService(1, { producto: 3, cantidad: 1, cliente: 99 }, 1, 'user1'),
+      ).rejects.toMatchObject({ code: 'NO_PARTICIPANTE' });
     });
 
     it('lanza NOT_FOUND si el pedido no existe', async () => {
@@ -95,6 +187,57 @@ describe('Caja blanca - pedidos-service', () => {
       await expect(
         agregarDetalleService(1, { producto: 1, cantidad: 1 }, 1, 'user1', 'PC', ['MOZO']),
       ).rejects.toThrow(PedidoError);
+    });
+  });
+
+  describe('agregarComboService', () => {
+    it('agrega un combo a un pedido presencial sin cliente asociado', async () => {
+      vi.spyOn(pedidosRepo, 'obtenerPedido').mockResolvedValue(mockPedido);
+      vi.spyOn(pedidosRepo, 'listarParticipantesPedido').mockResolvedValue([]);
+      vi.spyOn(pedidosRepo, 'agregarComboDeCliente').mockResolvedValue({
+        pedidoComboId: 7,
+        totalCombo: 30,
+        mesaId: 1,
+      });
+      vi.spyOn(pedidosRepo, 'auditar').mockResolvedValue(undefined);
+
+      const result = await agregarComboService(1, { combo: 3, cantidad: 1, nota: '' }, 1);
+
+      expect(result).toEqual(mockPedido);
+      expect(pedidosRepo.agregarComboDeCliente).toHaveBeenCalledWith(1, null, 3, 1, '');
+    });
+
+    it('requiere un participante para agregar combos en pago por consumo', async () => {
+      vi.spyOn(pedidosRepo, 'obtenerPedido').mockResolvedValue({
+        ...mockPedido,
+        modoPagoMesa: 'POR_CONSUMO',
+      });
+      vi.spyOn(pedidosRepo, 'listarParticipantesPedido').mockResolvedValue([]);
+
+      await expect(
+        agregarComboService(1, { combo: 3, cantidad: 1, nota: '' }, 1),
+      ).rejects.toMatchObject({ code: 'COMBO_CLIENTE_REQUERIDO' });
+      expect(pedidosRepo.agregarComboDeCliente).not.toHaveBeenCalled();
+    });
+
+    it('asigna el combo al participante seleccionado cuando la mesa divide el consumo', async () => {
+      vi.spyOn(pedidosRepo, 'obtenerPedido').mockResolvedValue({
+        ...mockPedido,
+        modoPagoMesa: 'POR_CONSUMO',
+      });
+      vi.spyOn(pedidosRepo, 'listarParticipantesPedido').mockResolvedValue([
+        { clienteId: 8, nombre: 'Comensal', esOrganizador: true },
+      ]);
+      vi.spyOn(pedidosRepo, 'agregarComboDeCliente').mockResolvedValue({
+        pedidoComboId: 7,
+        totalCombo: 30,
+        mesaId: 1,
+      });
+      vi.spyOn(pedidosRepo, 'auditar').mockResolvedValue(undefined);
+
+      await agregarComboService(1, { combo: 3, cantidad: 1, nota: '', cliente: 8 }, 1);
+
+      expect(pedidosRepo.agregarComboDeCliente).toHaveBeenCalledWith(1, 8, 3, 1, '');
     });
   });
 
@@ -120,18 +263,19 @@ describe('Caja blanca - pedidos-service', () => {
 
   describe('cambiarPreparacionService', () => {
     it('cambia el estado de preparación a Listo', async () => {
-      vi.spyOn(pedidosRepo, 'cambiarPreparacion').mockResolvedValue(undefined);
+      vi.spyOn(pedidosRepo, 'cambiarPreparacion').mockResolvedValue(['Gaseosa']);
       vi.spyOn(pedidosRepo, 'auditar').mockResolvedValue(undefined);
       await cambiarPreparacionService(1, 'L', 1, 'user1', 'PC-01');
-      expect(pedidosRepo.cambiarPreparacion).toHaveBeenCalledWith(1, 'L');
+      expect(pedidosRepo.cambiarPreparacion).toHaveBeenCalledWith(1, 'L', 1, 'user1', 'PC-01');
+      expect(pedidosRepo.auditar).toHaveBeenCalledWith(1, 'DESCUENTO_STOCK', 1, 'Stock descontado: Gaseosa');
     });
 
-    it('audita error de inventario sin bloquear', async () => {
-      vi.spyOn(pedidosRepo, 'cambiarPreparacion').mockResolvedValue(undefined);
-      vi.mocked(descontarInsumosPorDetalle).mockRejectedValue(new Error('Fallo insumos'));
+    it('no marca como listo si el inventario no tiene stock suficiente', async () => {
+      vi.spyOn(pedidosRepo, 'cambiarPreparacion').mockRejectedValue(new PedidoError('STOCK_INSUFICIENTE'));
       vi.spyOn(pedidosRepo, 'auditar').mockResolvedValue(undefined);
-      await cambiarPreparacionService(1, 'L', 1, 'user1', 'PC-01');
-      expect(pedidosRepo.auditar).toHaveBeenCalledWith(1, 'DESCUENTO_INSUMOS_ERROR', 1, 'Fallo insumos');
+      await expect(cambiarPreparacionService(1, 'L', 1, 'user1', 'PC-01'))
+        .rejects.toMatchObject({ code: 'STOCK_INSUFICIENTE' });
+      expect(pedidosRepo.auditar).not.toHaveBeenCalled();
     });
   });
 

@@ -1,7 +1,7 @@
 import type { Request, Response } from 'express';
 import type { ClienteAuthenticatedRequest } from '../middlewares/cliente-auth-guard.js';
 import { z } from 'zod';
-import { crearDeliveryClienteService, sugerirCostoClienteService, getDeliveryDetalleClienteService, getDeliveryUbicacionClienteService, getDeliveryComprobanteClienteService, getCoberturaDeliveryClienteService, getDeliveryActivoClienteService } from '../services/cliente-delivery-service.js';
+import { crearDeliveryClienteService, sugerirCostoClienteService, getDeliveryDetalleClienteService, getDeliveryUbicacionClienteService, getDeliveryComprobanteClienteService, getCoberturaDeliveryClienteService, getDeliveryActivoClienteService, getDeliveriesClienteService } from '../services/cliente-delivery-service.js';
 import { DeliveryError } from '../models/delivery.js';
 import { getPc } from '../utils/auditoria.js';
 
@@ -10,7 +10,12 @@ const clienteDeliveryCreateSchema = z.object({
     productoId: z.number().int().positive(),
     cantidad: z.number().int().positive(),
     nota: z.string().max(150).optional(),
-  }).strict()).min(1),
+  }).strict()).min(0),
+  combos: z.array(z.object({
+    comboId: z.number().int().positive(),
+    cantidad: z.number().int().positive(),
+    nota: z.string().max(150).optional(),
+  }).strict()).optional().default([]),
   direccion: z.string().trim().min(1).max(150),
   distritoId: z.number().int().positive(),
   referencia: z.string().max(150).optional(),
@@ -18,6 +23,13 @@ const clienteDeliveryCreateSchema = z.object({
   latCliente: z.number().min(-90).max(90).optional(),
   lngCliente: z.number().min(-180).max(180).optional(),
 }).superRefine((data, ctx) => {
+  if (data.items.length === 0 && data.combos.length === 0) {
+    ctx.addIssue({
+      code: 'custom',
+      message: 'Debe incluir al menos un producto o combo.',
+      path: ['items'],
+    });
+  }
   if ((data.latCliente === undefined) !== (data.lngCliente === undefined)) {
     ctx.addIssue({
       code: 'custom',
@@ -61,6 +73,10 @@ export async function postClienteDelivery(req: Request, res: Response): Promise<
         res.status(409).json({ error: e.code });
         return;
       }
+      if (e.code === 'DELIVERY_ACTIVE_EXISTS') {
+        res.status(409).json({ error: e.code });
+        return;
+      }
       if (e.code === 'DISTRITO_NOT_FOUND') {
         res.status(400).json({ error: 'DISTRITO_NOT_FOUND' });
         return;
@@ -101,6 +117,11 @@ export async function getCoberturaDeliveryCliente(_req: Request, res: Response):
 export async function getClienteDeliveryActivo(req: Request, res: Response): Promise<void> {
   const s = sesion(req);
   res.json({ idPedidoDelivery: await getDeliveryActivoClienteService(s.id) });
+}
+
+export async function getClienteDeliveries(req: Request, res: Response): Promise<void> {
+  const s = sesion(req);
+  res.json(await getDeliveriesClienteService(s.id));
 }
 
 export async function getClienteDeliveryDetalle(req: Request, res: Response): Promise<void> {

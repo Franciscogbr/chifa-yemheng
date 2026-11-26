@@ -1,22 +1,47 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { ArrowLeft, Clock3, LoaderCircle } from 'lucide-react';
 import { Ico } from '../../../components/Icon';
 import { QrScannerModal } from '../../../components/QrScannerModal';
 import { Loading } from '../../../components/ui';
 import { useClienteAuth } from '../auth/cliente-auth-context';
+import { limpiarModoCliente, limpiarQrValidado } from '../auth/cliente-mode';
 import { useCart } from '../../../contexts/CartContext';
+import { API_URL } from '../../../lib/api-url';
+import {
+  guardarVisitaPagada,
+  guardarVisitaSesion,
+  guardarPedidoMesa,
+  leerQrMesa,
+  leerVisitaSesion,
+  limpiarVisitaSesion,
+  VISITA_PAGADA_EVENT,
+  pedidoMesaSessionKey,
+} from './visita-session';
+
 interface MiCuentaResponse {
+  sinConsumo?: boolean;
   cuenta: {
     idCuenta: number;
     idVenta: number | null;
     estadoCuenta: 'ABIERTA' | 'PAGADA';
     saldoPendiente: number;
     montoPagado: number;
-  };
+    platos: {
+      id: number;
+      producto: string;
+      cantidad: number;
+      precioUnitario: number;
+      subTotal: number;
+      estadoPreparacion: string;
+    }[];
+  } | null;
 }
-import { ComprobanteFactura } from '../../staff/caja/ComprobanteFactura';
 
-import { API_URL } from '../../../lib/api-url';
+interface ModalCuenta {
+  titulo: string;
+  mensaje: string;
+}
 
 interface ComandaActiva {
   id: number;
@@ -28,22 +53,31 @@ interface ComandaActiva {
   cantidadDetalles: number;
   mesaEstado: string | null;
   modoPagoMesa: 'CUENTA_UNICA' | 'POR_CONSUMO';
-  esOrganizador: boolean;
-  participantes: {
-    clienteId: number;
-    nombre: string;
-    esOrganizador: boolean;
-    consumoEstimado: number;
-  }[];
+}
+
+interface PlatoCuenta {
+  id: number;
+  producto: string;
+  cantidad: number;
+  precioUnitario: number;
+  subTotal: number;
+  estadoPreparacion: string;
+}
+
+interface LineaCuenta {
+  id: string;
+  nombre: string;
+  cantidad: number;
+  precioUnitario: number;
+  subtotal: number;
 }
 
 interface MiCuentaEstado {
-  estadoCuenta: 'ABIERTA' | 'PAGADA';
+  estadoCuenta: 'ABIERTA' | 'PAGADA' | 'SIN_CONSUMO';
   saldoPendiente: number;
   montoPagado: number;
+  idVenta: number | null;
 }
-
-type ModalInfo = 'mesa' | null;
 
 const ESTUDIOS: Record<string, string> = {
   'EN PREPARACION': 'f59e0b',
@@ -51,70 +85,321 @@ const ESTUDIOS: Record<string, string> = {
   ABIERTO: '6c757d',
 };
 
+const ETIQUETAS_ESTADO_COMANDA: Record<string, string> = {
+  'EN PREPARACION': 'En preparación',
+  SERVIDO: 'Servido',
+  ABIERTO: 'Abierto',
+};
+
+function crearLineasCuenta(platos: PlatoCuenta[]): LineaCuenta[] {
+  const agrupados = new Map<string, LineaCuenta>();
+
+  for (const plato of platos) {
+    const clave = `${plato.producto}|${plato.precioUnitario}`;
+    const existente = agrupados.get(clave);
+    if (existente) {
+      existente.cantidad += plato.cantidad;
+      existente.subtotal += plato.subTotal;
+    } else {
+      agrupados.set(clave, {
+        id: `plato-${clave}`,
+        nombre: plato.producto,
+        cantidad: plato.cantidad,
+        precioUnitario: plato.precioUnitario,
+        subtotal: plato.subTotal,
+      });
+    }
+  }
+
+  return [...agrupados.values()];
+}
+
 export function ClienteMiConsumoPage() {
-  const { mesaId, setMesaId } = useCart();
+  const { mesaId, setMesaId, clear } = useCart();
   const { token, cliente, logoutCliente } = useClienteAuth();
   const navigate = useNavigate();
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(() =>
+    Boolean(mesaId || (cliente?.id != null && leerVisitaSesion(cliente.id))),
+  );
+  const [visitaSesion, setVisitaSesion] = useState(() =>
+    cliente?.id == null ? null : leerVisitaSesion(cliente.id),
+  );
   const [comanda, setComanda] = useState<ComandaActiva | null>(null);
-  const [modalInfo, setModalInfo] = useState<ModalInfo>(null);
+  const [lineasCuenta, setLineasCuenta] = useState<LineaCuenta[]>([]);
   const [err, setErr] = useState<string | null>(null);
   const [pidiendo, setPidiendo] = useState(false);
-  const [msgCuenta, setMsgCuenta] = useState<string | null>(null);
+  const [modalCuenta, setModalCuenta] = useState<ModalCuenta | null>(null);
   const [scannerOpen, setScannerOpen] = useState(false);
-  const [comprobanteAbierto, setComprobanteAbierto] = useState<{ idVenta: number; tipoDocumento: string } | null>(null);
   const [miEstadoCuenta, setMiEstadoCuenta] = useState<MiCuentaEstado | null>(null);
+  const solicitudEnviandose = useRef(false);
+  const mesaIdVisita = mesaId || visitaSesion?.mesaId || '';
 
-  const miConsumoPropio = useCallback(() => {
-    if (!cliente || !comanda?.participantes) return null;
-    return comanda.participantes.find((p) => p.clienteId === cliente.id) ?? null;
-  }, [cliente, comanda]);
+  const cargar = useCallback(async (): Promise<boolean> => {
+    const visitaGuardada = cliente?.id == null ? null : leerVisitaSesion(cliente.id);
+    const mesaIdConsulta = mesaId || visitaGuardada?.mesaId || '';
+    if (!mesaIdConsulta || !token) {
+      setLoading(false);
+      return false;
+    }
 
-  const cargar = useCallback(async () => {
-    if (!mesaId || !token) return;
     setLoading(true);
     setErr(null);
-    try {
-      const res = await fetch(`${API_URL}/cliente/pedidos/comanda?mesaId=${Number(mesaId)}`, {
-        headers: { Authorization: `Bearer ${token}` },
+    const pedidoCacheKey = pedidoMesaSessionKey(cliente?.id ?? 0, mesaIdConsulta);
+    const visitaDeEstaMesa = visitaGuardada?.mesaId === mesaIdConsulta ? visitaGuardada : null;
+    const visitaPagada = visitaDeEstaMesa?.estado === 'PAGADA';
+    const pedidoGuardado = Number(
+      sessionStorage.getItem(pedidoCacheKey) ?? localStorage.getItem(pedidoCacheKey) ?? '',
+    );
+    const tienePedidoGuardado = Number.isSafeInteger(pedidoGuardado) && pedidoGuardado > 0;
+    if (visitaPagada) {
+      setMiEstadoCuenta({
+        estadoCuenta: 'PAGADA',
+        saldoPendiente: 0,
+        montoPagado: visitaDeEstaMesa.montoPagado,
+        idVenta: visitaDeEstaMesa.ventaId,
       });
-      if (!res.ok) {
-        if (res.status === 401) {
-          void logoutCliente();
-          return;
-        }
-        setErr('No se pudo cargar tu consumo.');
-        return;
+    }
+    try {
+      if (
+        visitaPagada &&
+        Number.isSafeInteger(visitaDeEstaMesa.ventaId) &&
+        Number(visitaDeEstaMesa.ventaId) > 0
+      ) {
+        setComanda(null);
+        setLineasCuenta([]);
+        return true;
       }
-      const data = (await res.json()) as ComandaActiva | null;
-      setComanda(data && 'id' in data ? data : null);
 
-      if (data && 'id' in data && data.id) {
-        const cuentaRes = await fetch(`${API_URL}/cliente/pedidos/${data.id}/mi-cuenta`, {
+      let pedidoId: number | null = visitaDeEstaMesa?.pedidoId ?? null;
+      let comandaActual: ComandaActiva | null = null;
+      const recuperarComprobanteMesa = async (): Promise<boolean | null> => {
+        const comprobanteRes = await fetch(
+          `${API_URL}/cliente/pedidos/comprobante-mesa?mesaId=${Number(mesaIdConsulta)}${pedidoId ? `&pedidoId=${pedidoId}` : ''}`,
+          { headers: { Authorization: `Bearer ${token}` } },
+        );
+        if (comprobanteRes.status === 401) {
+          void logoutCliente();
+          return null;
+        }
+        if (!comprobanteRes.ok) {
+          setErr('No se pudo verificar el comprobante de esta mesa.');
+          return null;
+        }
+        const comprobanteData = await comprobanteRes.json() as unknown;
+        if (comprobanteData === null) return false;
+        if (typeof comprobanteData !== 'object' || Array.isArray(comprobanteData)) {
+          setErr('No se pudo verificar el comprobante de esta mesa.');
+          return null;
+        }
+        const comprobante = comprobanteData as Record<string, unknown>;
+        const ventaId = comprobante['idVenta'];
+        const montoPagado = comprobante['total'];
+        if (
+          typeof ventaId !== 'number' ||
+          !Number.isSafeInteger(ventaId) ||
+          ventaId <= 0 ||
+          typeof montoPagado !== 'number' ||
+          !Number.isFinite(montoPagado)
+        ) {
+          setErr('No se pudo verificar el comprobante de esta mesa.');
+          return null;
+        }
+        setLineasCuenta([]);
+        setMiEstadoCuenta({
+          estadoCuenta: 'PAGADA',
+          saldoPendiente: 0,
+          montoPagado,
+          idVenta: ventaId,
+        });
+        if (cliente?.id != null) {
+          guardarVisitaPagada({
+            clienteId: cliente.id,
+            mesaId: mesaIdConsulta,
+            pedidoId: visitaDeEstaMesa?.pedidoId ?? pedidoId,
+            ventaId,
+            montoPagado,
+            mesaQr: leerQrMesa(cliente.id, mesaIdConsulta) ?? undefined,
+          });
+          setVisitaSesion(leerVisitaSesion(cliente.id));
+        }
+        return true;
+      };
+
+      if (visitaPagada) {
+        setComanda(null);
+      } else {
+        const res = await fetch(`${API_URL}/cliente/pedidos/comanda?mesaId=${Number(mesaIdConsulta)}`, {
           headers: { Authorization: `Bearer ${token}` },
         });
-        if (cuentaRes.status === 401) {
-          void logoutCliente();
-          return;
+        if (!res.ok) {
+          if (res.status === 401) {
+            void logoutCliente();
+            return false;
+          }
+          if (res.status !== 404 || !tienePedidoGuardado) {
+            setErr('No se pudo cargar tu consumo.');
+            return false;
+          }
         }
-        if (!cuentaRes.ok) {
-          setErr('No se pudo cargar el estado de tu cuenta.');
-          return;
+
+        const data = res.ok ? (await res.json()) as ComandaActiva | null : null;
+        const comandaEncontrada = data && typeof data === 'object' && 'id' in data ? data : null;
+        const pedidoIdGuardado = visitaDeEstaMesa?.pedidoId ??
+          (tienePedidoGuardado ? pedidoGuardado : null);
+        comandaActual = pedidoIdGuardado && comandaEncontrada?.id !== pedidoIdGuardado
+          ? null
+          : comandaEncontrada;
+        pedidoId = pedidoIdGuardado ?? comandaActual?.id ?? null;
+        setComanda(comandaActual);
+
+        if (comandaActual) {
+          if (pedidoGuardado !== comandaActual.id) {
+            setMiEstadoCuenta(null);
+          }
+          if (cliente?.id != null) {
+            guardarPedidoMesa(cliente.id, mesaIdConsulta, comandaActual.id);
+            if (!visitaPagada) {
+              guardarVisitaSesion({
+                clienteId: cliente.id,
+                mesaId: mesaIdConsulta,
+                pedidoId: comandaActual.id,
+                ventaId: null,
+                montoPagado: 0,
+                estado: 'ACTIVA',
+                cuentaSolicitada: visitaDeEstaMesa?.cuentaSolicitada === true ||
+                  comandaActual.mesaEstado?.trim().toUpperCase().replace(/_/g, ' ') === 'POR COBRAR',
+                mesaQr: leerQrMesa(cliente.id, mesaIdConsulta) ?? undefined,
+              });
+              setVisitaSesion(leerVisitaSesion(cliente.id));
+            }
+          }
+        } else if (pedidoId === null && !visitaDeEstaMesa) {
+          sessionStorage.removeItem(pedidoCacheKey);
+          localStorage.removeItem(pedidoCacheKey);
+          setLineasCuenta([]);
+          setMiEstadoCuenta(null);
         }
-        const cuentaData = (await cuentaRes.json()) as MiCuentaResponse;
-        if (cuentaData.cuenta.idVenta) {
-          setComprobanteAbierto({ idVenta: cuentaData.cuenta.idVenta, tipoDocumento: '03' });
-        }
-        setMiEstadoCuenta({
-          estadoCuenta: cuentaData.cuenta.estadoCuenta,
-          saldoPendiente: cuentaData.cuenta.saldoPendiente,
-          montoPagado: cuentaData.cuenta.montoPagado,
-        });
       }
+
+      if (!pedidoId) {
+        if (visitaPagada) {
+          return (await recuperarComprobanteMesa()) !== null;
+        }
+        if (visitaDeEstaMesa) return visitaDeEstaMesa.cuentaSolicitada;
+        return (await recuperarComprobanteMesa()) === true;
+      }
+
+      const cuentaRes = await fetch(`${API_URL}/cliente/pedidos/${pedidoId}/mi-cuenta`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (cuentaRes.status === 401) {
+        void logoutCliente();
+        return false;
+      }
+      if (!cuentaRes.ok) {
+        if (!comandaActual && cuentaRes.status === 404) {
+          if (visitaDeEstaMesa) {
+            if (visitaDeEstaMesa.estado === 'PAGADA') {
+              setMiEstadoCuenta({
+                estadoCuenta: 'PAGADA',
+                saldoPendiente: 0,
+                montoPagado: visitaDeEstaMesa.montoPagado,
+                idVenta: visitaDeEstaMesa.ventaId,
+              });
+            }
+          }
+          return (await recuperarComprobanteMesa()) !== null;
+        }
+        setErr('No se pudo cargar el estado de tu cuenta.');
+        return false;
+      }
+      const cuentaData = (await cuentaRes.json()) as MiCuentaResponse;
+      const cuenta = cuentaData.cuenta;
+      if (cuentaData.sinConsumo === true && cuenta === null) {
+        const comprobanteRecuperado = await recuperarComprobanteMesa();
+        if (comprobanteRecuperado === true) return true;
+        if (comprobanteRecuperado === null) return false;
+        if (visitaDeEstaMesa?.cuentaSolicitada) return true;
+        setLineasCuenta([]);
+        setMiEstadoCuenta({
+          estadoCuenta: 'SIN_CONSUMO',
+          saldoPendiente: 0,
+          montoPagado: 0,
+          idVenta: null,
+        });
+        return true;
+      }
+      if (!cuenta) {
+        setErr('No se pudo cargar el estado de tu cuenta.');
+        return false;
+      }
+      if (visitaPagada && cuenta.estadoCuenta !== 'PAGADA') {
+        await recuperarComprobanteMesa();
+        return true;
+      }
+      const ventaId = Number.isSafeInteger(cuenta.idVenta) && Number(cuenta.idVenta) > 0
+        ? cuenta.idVenta
+        : null;
+      setLineasCuenta(crearLineasCuenta(Array.isArray(cuenta.platos) ? cuenta.platos : []));
+      setMiEstadoCuenta({
+        estadoCuenta: cuenta.estadoCuenta,
+        saldoPendiente: cuenta.saldoPendiente,
+        montoPagado: cuenta.montoPagado,
+        idVenta: ventaId,
+      });
+      if (cuenta.estadoCuenta === 'PAGADA' && cliente?.id != null) {
+        guardarVisitaPagada({
+          clienteId: cliente.id,
+          mesaId: mesaIdConsulta,
+          pedidoId,
+          ventaId,
+          montoPagado: cuenta.montoPagado,
+          mesaQr: leerQrMesa(cliente.id, mesaIdConsulta) ?? undefined,
+        });
+        setVisitaSesion(leerVisitaSesion(cliente.id));
+      } else if (cliente?.id != null && !visitaPagada) {
+        const cuentaSolicitada = visitaDeEstaMesa?.cuentaSolicitada === true ||
+          comandaActual?.mesaEstado?.trim().toUpperCase().replace(/_/g, ' ') === 'POR COBRAR';
+        guardarVisitaSesion({
+          clienteId: cliente.id,
+          mesaId: mesaIdConsulta,
+          pedidoId,
+          ventaId,
+          montoPagado: cuenta.montoPagado,
+          estado: 'ACTIVA',
+          cuentaSolicitada,
+          mesaQr: leerQrMesa(cliente.id, mesaIdConsulta) ?? undefined,
+        });
+        setVisitaSesion(leerVisitaSesion(cliente.id));
+      }
+      if (cuenta.estadoCuenta === 'PAGADA') {
+        if (!ventaId) await recuperarComprobanteMesa();
+        return true;
+      }
+      if (!comandaActual) {
+        const comprobanteRecuperado = await recuperarComprobanteMesa();
+        return comprobanteRecuperado !== null;
+      }
+      return true;
+    } catch (error) {
+      setErr(error instanceof Error ? 'No se pudo actualizar tu consumo. Revisa tu conexión e inténtalo nuevamente.' : 'No se pudo actualizar tu consumo.');
+      return false;
     } finally {
       setLoading(false);
     }
-  }, [mesaId, token, logoutCliente]);
+  }, [mesaId, token, cliente?.id, logoutCliente]);
+
+  useEffect(() => {
+    const actualizarVisita = () => {
+      setVisitaSesion(cliente?.id == null ? null : leerVisitaSesion(cliente.id));
+    };
+    window.addEventListener(VISITA_PAGADA_EVENT, actualizarVisita);
+    window.addEventListener('storage', actualizarVisita);
+    return () => {
+      window.removeEventListener(VISITA_PAGADA_EVENT, actualizarVisita);
+      window.removeEventListener('storage', actualizarVisita);
+    };
+  }, [cliente?.id]);
 
   useEffect(() => {
     void cargar();
@@ -123,247 +408,497 @@ export function ClienteMiConsumoPage() {
   }, [cargar]);
 
   useEffect(() => {
-    if (!modalInfo) return;
+    if (mesaIdVisita || cliente?.id == null) return;
+    const visita = leerVisitaSesion(cliente.id);
+    if (visita?.estado !== 'PAGADA') return;
+    setMiEstadoCuenta({
+      estadoCuenta: 'PAGADA',
+      saldoPendiente: 0,
+      montoPagado: visita.montoPagado,
+      idVenta: visita.ventaId,
+    });
+  }, [cliente?.id, mesaIdVisita]);
+
+  useEffect(() => {
+    if (!modalCuenta) return;
     const cerrarConEscape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setModalInfo(null);
+      if (event.key === 'Escape') setModalCuenta(null);
     };
     window.addEventListener('keydown', cerrarConEscape);
     return () => window.removeEventListener('keydown', cerrarConEscape);
-  }, [modalInfo]);
+  }, [modalCuenta]);
 
   async function pedirLaCuenta() {
-    const mesaParaCuenta = comanda?.mesaId ?? mesaId;
+    if (solicitudEnviandose.current) return;
+    const visitaActual = cliente?.id == null ? null : leerVisitaSesion(cliente.id);
+    const mesaParaCuenta = comanda?.mesaId ?? mesaIdVisita;
+    if (mesaPorCobrar || visitaActual?.cuentaSolicitada) {
+      solicitudEnviandose.current = true;
+      setPidiendo(true);
+      try {
+        const estadoVerificado = await cargar();
+        const visitaActualizada = cliente?.id == null ? null : leerVisitaSesion(cliente.id);
+        if (visitaActualizada?.estado === 'PAGADA') {
+          if (Number.isSafeInteger(visitaActualizada.ventaId) && Number(visitaActualizada.ventaId) > 0) {
+            navigate(`/cliente/comprobante/${visitaActualizada.ventaId}`);
+          } else {
+            setModalCuenta({
+              titulo: 'Boleta en preparación',
+              mensaje: 'El pago ya fue confirmado. Estamos preparando el comprobante; seguirá disponible aquí y en el historial.',
+            });
+          }
+        } else if (estadoVerificado) {
+          setModalCuenta({
+            titulo: 'Cuenta pendiente en Caja',
+            mensaje: 'Caja ya recibió la solicitud de cuenta y todavía la está procesando. No necesitas volver a solicitarla.',
+          });
+        } else {
+          setModalCuenta({
+            titulo: 'No se pudo verificar el pago',
+            mensaje: 'No pudimos actualizar el estado de tu cuenta. Inténtalo nuevamente antes de volver a solicitarla.',
+          });
+        }
+      } finally {
+        solicitudEnviandose.current = false;
+        setPidiendo(false);
+      }
+      return;
+    }
     if (!mesaParaCuenta || !token || pidiendo) return;
+    solicitudEnviandose.current = true;
     setPidiendo(true);
-    setMsgCuenta(null);
     try {
-      const res = await fetch(`${API_URL}/cliente/pedidos/cuenta`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ mesaId: Number(mesaParaCuenta) }),
-      });
-      const body = (await res.json().catch(() => ({}))) as { error?: string };
-      if (!res.ok) {
-        setMsgCuenta(
-          body.error === 'YA_POR_COBRAR'
-            ? 'La solicitud de cuenta ya figura para esta mesa.'
-            : body.error === 'NO_COMANDA_ACTIVA'
-              ? 'No hay comanda activa en esta mesa.'
-              : body.error ?? 'No se pudo pedir la cuenta.',
-        );
+      let cajaAbiertaResponse: Response;
+      try {
+        cajaAbiertaResponse = await fetch(`${API_URL}/cliente/pedidos/caja-abierta`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+      } catch {
+        setModalCuenta({
+          titulo: 'No se pudo verificar Caja',
+          mensaje: 'No fue posible confirmar si hay una caja abierta. Verifica tu conexión e inténtalo nuevamente.',
+        });
         return;
       }
-      setMsgCuenta('Solicitud de cuenta enviada.');
-      await cargar();
+
+      const cajaAbiertaData = (await cajaAbiertaResponse.json().catch(() => ({}))) as {
+        abierta?: boolean;
+      };
+      if (!cajaAbiertaResponse.ok || typeof cajaAbiertaData.abierta !== 'boolean') {
+        setModalCuenta({
+          titulo: 'No se pudo verificar Caja',
+          mensaje: 'No fue posible confirmar si hay una caja abierta. Inténtalo nuevamente.',
+        });
+        return;
+      }
+      if (!cajaAbiertaData.abierta) {
+        setModalCuenta({
+          titulo: 'Caja cerrada',
+          mensaje: 'En este momento no hay ninguna caja abierta. El personal debe abrir un turno de Caja antes de que puedas solicitar la cuenta o pagar.',
+        });
+        return;
+      }
+
+      let res: Response;
+      try {
+        res = await fetch(`${API_URL}/cliente/pedidos/cuenta`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+          body: JSON.stringify({ mesaId: Number(mesaParaCuenta) }),
+        });
+      } catch {
+        setModalCuenta({
+          titulo: 'Error de conexión',
+          mensaje: 'No se pudo enviar la solicitud. Verifica tu conexión e inténtalo nuevamente.',
+        });
+        return;
+      }
+
+      const body = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) {
+        if (body.error === 'PLATOS_PENDIENTES') {
+          setModalCuenta({
+            titulo: 'No se puede pedir la cuenta todavía',
+            mensaje: 'Hay platos de tu pedido que siguen pendientes en cocina. La cuenta se habilitará cuando todos los platos activos de todas tus tandas aparezcan como “Listo”.',
+          });
+        } else if (body.error === 'YA_POR_COBRAR') {
+          registrarSolicitudCuenta(Number(mesaParaCuenta));
+          setModalCuenta({
+            titulo: 'Cuenta pendiente en Caja',
+            mensaje: 'Caja ya recibió la solicitud de cuenta y todavía la está procesando. No necesitas volver a solicitarla.',
+          });
+        } else if (body.error === 'NO_COMANDA_ACTIVA') {
+          setModalCuenta({
+            titulo: 'No hay comanda activa',
+            mensaje: 'No hay una comanda activa en esta mesa.',
+          });
+        } else if (body.error === 'NO_CAJA_ABIERTA') {
+          setModalCuenta({
+            titulo: 'Caja cerrada',
+            mensaje: 'Ya no hay ninguna caja abierta. El personal debe abrir un turno de Caja antes de solicitar la cuenta o registrar el pago.',
+          });
+        } else {
+          setModalCuenta({
+            titulo: 'No se pudo pedir la cuenta',
+            mensaje: body.error ?? 'Inténtalo nuevamente.',
+          });
+        }
+        return;
+      }
+      registrarSolicitudCuenta(Number(mesaParaCuenta));
+      setModalCuenta({
+        titulo: 'Solicitud enviada',
+        mensaje: 'La solicitud de cuenta fue enviada.',
+      });
+      try {
+        await cargar();
+      } catch {
+        setModalCuenta({
+          titulo: 'Solicitud enviada',
+          mensaje: 'La solicitud fue enviada, pero no se pudo actualizar el estado de la mesa.',
+        });
+      }
     } finally {
+      solicitudEnviandose.current = false;
       setPidiendo(false);
     }
   }
 
-  const porCobrar = comanda?.mesaEstado === 'POR COBRAR' || msgCuenta != null;
-  const miConsumo = miConsumoPropio();
-  const miSaldoPendiente = miEstadoCuenta?.saldoPendiente ?? miConsumo?.consumoEstimado ?? 0;
-  const cuentaYaPagada = miEstadoCuenta?.estadoCuenta === 'PAGADA';
-  const cuentaAbierta = miEstadoCuenta?.estadoCuenta === 'ABIERTA' || miEstadoCuenta === null;
+  const cuentaYaPagada = miEstadoCuenta?.estadoCuenta === 'PAGADA' ||
+    visitaSesion?.estado === 'PAGADA';
+  const ventaIdComprobante = miEstadoCuenta?.idVenta ?? visitaSesion?.ventaId ?? null;
+  const boletaLista = cuentaYaPagada &&
+    Number.isSafeInteger(ventaIdComprobante) &&
+    Number(ventaIdComprobante) > 0;
+  const pagoConfirmadoSinBoleta = cuentaYaPagada && !boletaLista;
+  const sinConsumo = miEstadoCuenta?.estadoCuenta === 'SIN_CONSUMO';
+  const mesaPorCobrar = comanda?.mesaEstado?.trim().toUpperCase().replace(/_/g, ' ') === 'POR COBRAR' ||
+    visitaSesion?.cuentaSolicitada === true;
+  const etiquetaBotonCuenta = pidiendo
+    ? mesaPorCobrar ? 'Consultando estado…' : 'Enviando solicitud…'
+    : mesaPorCobrar ? 'Esperando boleta' : 'Pedir la cuenta';
+  const totalCuentaCliente = cuentaYaPagada
+    ? miEstadoCuenta?.montoPagado ?? visitaSesion?.montoPagado ?? 0
+    : miEstadoCuenta?.saldoPendiente ?? 0;
+  const cantidadProductosCuenta = lineasCuenta.reduce((total, linea) => total + linea.cantidad, 0);
+  const puedeSolicitarCuenta = Boolean(
+    !cuentaYaPagada &&
+    !sinConsumo &&
+    !err &&
+    (mesaPorCobrar || (comanda && miEstadoCuenta && totalCuentaCliente > 0)),
+  );
 
-  if (!mesaId) {
+  function finalizarVisita() {
+    if (cliente?.id != null) limpiarVisitaSesion(cliente.id);
+    clear();
+    setMesaId('');
+    limpiarModoCliente();
+    limpiarQrValidado();
+    navigate('/cliente/inicio');
+  }
+
+  function registrarSolicitudCuenta(mesaIdSolicitud: number) {
+    if (cliente?.id == null) return;
+    const visita = leerVisitaSesion(cliente.id) ?? {
+      clienteId: cliente.id,
+      mesaId: String(mesaIdSolicitud),
+      pedidoId: comanda?.id ?? null,
+      ventaId: null,
+      montoPagado: 0,
+      estado: 'ACTIVA' as const,
+      cuentaSolicitada: false,
+    };
+    guardarVisitaSesion({ ...visita, cuentaSolicitada: true });
+    setVisitaSesion(leerVisitaSesion(cliente.id));
+  }
+
+  function verBoleta() {
+    if (boletaLista && ventaIdComprobante) {
+      navigate(`/cliente/comprobante/${ventaIdComprobante}`);
+      return;
+    }
+    setModalCuenta({
+      titulo: 'Boleta en preparación',
+      mensaje: 'El pago ya fue confirmado. Estamos preparando el comprobante; seguirá disponible aquí y en el historial.',
+    });
+    void cargar();
+  }
+
+  function renderPagoConfirmado() {
+    return (
+      <section className="y-panel" style={{ marginTop: 12, padding: 18, textAlign: 'center' }} aria-live="polite">
+        <Ico n={boletaLista ? 'ok' : 'alert'} size={24} />
+        <h2 style={{ margin: '8px 0 4px', fontSize: 18 }}>
+          Pago confirmado · S/ {totalCuentaCliente.toFixed(2)}
+        </h2>
+        <p style={{ color: 'var(--muted)', fontSize: 13, margin: '0 0 16px' }}>
+          La mesa fue liberada. {boletaLista
+            ? 'Tu boleta también estará disponible desde el historial de tu perfil.'
+            : 'Boleta en preparación; aparecerá aquí cuando esté disponible.'}
+        </p>
+        <div style={{ display: 'flex', justifyContent: 'center', gap: 8, flexWrap: 'wrap' }}>
+          <button type="button" className="y-btn y-btn-hero" onClick={verBoleta}>
+            Ver mi boleta
+          </button>
+          <button type="button" className="y-btn line" onClick={finalizarVisita}>
+            Finalizar visita e ir al inicio
+          </button>
+          <button type="button" className="y-btn line" onClick={() => setScannerOpen(true)}>
+            Escanear otra mesa disponible
+          </button>
+        </div>
+      </section>
+    );
+  }
+
+  if (!mesaIdVisita) {
     return (
       <div className="y-shell" style={{ padding: '24px 16px 140px', maxWidth: 520, margin: '0 auto' }}>
         <section className="y-flow-hero y-cliente-flow-hero" aria-labelledby="consumo-scan-title">
           <div className="y-flow-hero__content">
             <span className="y-flow-hero__eyebrow">Autoconsumo QR</span>
-            <h1 id="consumo-scan-title" className="y-flow-hero__title">Escanea tu mesa y comparte el consumo.</h1>
+            <h1 id="consumo-scan-title" className="y-flow-hero__title">
+              Escanea tu mesa y comparte el consumo.
+            </h1>
             <p className="y-flow-hero__description">
               Todas las personas de la mesa pueden seguir los pedidos y consultar el total acumulado.
             </p>
             <div className="y-flow-hero__actions">
-              {token ? (
-                <button className="y-btn line" onClick={() => setScannerOpen(true)}>Escanear mesa</button>
-              ) : (
-                <Link className="y-btn line" to="/cliente/login">Iniciar sesión para escanear</Link>
-              )}
+              {token
+                ? <button className="y-btn line" onClick={() => setScannerOpen(true)}>Escanear mesa</button>
+                : <Link className="y-btn line" to="/cliente/login">Iniciar sesión para escanear</Link>}
             </div>
           </div>
         </section>
-        <div className="y-panel" style={{ padding: 24, textAlign: 'center' }}>
-          <Ico n="alert" size={24} />
-          <h2 style={{ margin: '8px 0 4px', fontSize: 18 }}>Mi consumo</h2>
-          <p style={{ color: 'var(--muted)', fontSize: 13, margin: 0 }}>
-            Escanea el QR de tu mesa para ver tu comanda en vivo.
-          </p>
-          <div style={{ display: 'flex', gap: 10, justifyContent: 'center', marginTop: 16, flexWrap: 'wrap' }}>
-            <Link className="y-btn line" to="/cliente/inicio">Volver</Link>
-          </div>
-        </div>
         <QrScannerModal
           open={scannerOpen}
           onClose={() => setScannerOpen(false)}
-          onScan={(codigo) => {
-            setMesaId(codigo);
+          onScan={(_mesaId, _ambiente, codigoQr) => {
             setScannerOpen(false);
+            navigate(`/cliente/mesa/${encodeURIComponent(codigoQr)}`);
           }}
         />
       </div>
     );
   }
 
-  if (loading && !comanda) return <div className="y-shell" style={{ padding: 24 }}><Loading text="Cargando tu consumo…" /></div>;
+  if (loading && !comanda && !cuentaYaPagada && !visitaSesion) {
+    return <div className="y-shell" style={{ padding: 24 }}><Loading text="Cargando tu consumo…" /></div>;
+  }
 
   return (
     <div className="y-shell" style={{ padding: '24px 16px 140px', maxWidth: 520, margin: '0 auto' }}>
       <section className="y-flow-hero y-cliente-flow-hero" aria-labelledby="consumo-hero-title">
         <div className="y-flow-hero__content">
-          <span className="y-flow-hero__eyebrow">Mesa {mesaId}</span>
-          <h1 id="consumo-hero-title" className="y-flow-hero__title">Tu consumo, siempre a la vista.</h1>
+          <span className="y-flow-hero__eyebrow">Mesa {mesaIdVisita}</span>
+          <h1 id="consumo-hero-title" className="y-flow-hero__title">
+            {boletaLista ? 'Tu boleta' : pagoConfirmadoSinBoleta ? 'Pago confirmado' : 'Tu cuenta'}
+          </h1>
           <p className="y-flow-hero__description">
-            Revisa el resumen de la mesa y consulta los productos asociados a tu pedido.
+            {boletaLista
+              ? 'El pago está confirmado. Esta visita ya terminó.'
+              : pagoConfirmadoSinBoleta
+                ? 'Estamos preparando tu comprobante. No necesitas volver a solicitar el pago.'
+                : 'Resumen de tu mesa y sus pagos.'}
           </p>
-          <div className="y-flow-hero__actions y-client-actions">
-            {comanda ? (
-              <>
-                <button
-                  className="y-btn y-btn-hero-secondary y-client-action-secondary"
-                  onClick={() => setModalInfo('mesa')}
-                >
-                  Ver mi comanda
-                </button>
-                <button className="y-btn y-btn-hero-secondary y-client-action-secondary" onClick={() => navigate(`/cliente/pedido/${comanda.id}`)}>
-                  Ver seguimiento
-                </button>
-                <Link className="y-btn y-btn-hero-secondary y-client-action-secondary" to="/cliente/menu">
-                  Agregar otra tanda
-                </Link>
-                <button
-                  className="y-btn y-btn-hero y-client-action-primary"
-                  disabled={pidiendo || porCobrar || comanda.mesaEstado === 'POR COBRAR'}
-                  onClick={() => void pedirLaCuenta()}
-                >
-                  {porCobrar ? 'Cuenta pedida ✔' : pidiendo ? 'Pidiendo…' : 'Pedir la cuenta'}
-                </button>
-              </>
-            ) : null}
-          </div>
         </div>
         </section>
 
         {err && <div className="y-banner" style={{ borderColor: '#ba1a1a', background: '#ffdad6', color: '#93000a' }}>{err}</div>}
-        {msgCuenta && <div className="y-banner">{msgCuenta}</div>}
-
-        {comanda ? (
-          <div className="y-panel" style={{ padding: 18 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8 }}>
-              <b className="font-d" style={{ fontSize: 16 }}>{comanda.numero}</b>
-              <span style={{ fontSize: 12, color: 'var(--muted)' }}>Mesa {comanda.mesaId}</span>
+        {comanda && !cuentaYaPagada ? (
+          <div className="y-panel" style={{ padding: 20, display: 'grid', gap: 18 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
+              <div>
+                <span style={{ display: 'block', fontSize: 11, color: 'var(--muted)', marginBottom: 3 }}>Tu mesa</span>
+                <b className="font-d" style={{ fontSize: 18 }}>Mesa {comanda.mesaId}</b>
+              </div>
+              <span
+                className="y-chip"
+                aria-label={`Estado del pedido: ${ETIQUETAS_ESTADO_COMANDA[comanda.estadoComandaDerivado] ?? comanda.estadoComandaDerivado}`}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 7,
+                  padding: '7px 11px',
+                  border: '1px solid var(--border)',
+                  background: 'var(--surface-lowest)',
+                  color: 'var(--ink)',
+                  fontSize: 12,
+                  fontWeight: 700,
+                }}
+              >
+                <span style={{ width: 8, height: 8, borderRadius: '50%', background: `#${ESTUDIOS[comanda.estadoComandaDerivado] ?? '6c757d'}`, display: 'inline-block' }} />
+                {ETIQUETAS_ESTADO_COMANDA[comanda.estadoComandaDerivado] ?? comanda.estadoComandaDerivado}
+              </span>
             </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 6 }}>
-              <span style={{ width: 8, height: 8, borderRadius: '50%', background: ESTUDIOS[comanda.estadoComandaDerivado] ?? '#6c757d', display: 'inline-block' }} />
-              <b style={{ fontSize: 13 }}>{comanda.estadoComandaDerivado}</b>
-            </div>
-            {comanda.mesaEstado === 'POR COBRAR' && (
+            {mesaPorCobrar && (
               <div className="y-banner" style={{ marginTop: 12 }}>La solicitud de cuenta está registrada para esta mesa.</div>
             )}
-            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, marginTop: 14 }}>
-              <span>{comanda.cantidadDetalles} ítems enviados</span>
-              <b className="y-price">S/ {comanda.total.toFixed(2)}</b>
-            </div>
-            <section style={{ marginTop: 16, paddingTop: 14, borderTop: '1px solid var(--border)' }}>
-              <label style={{ display: 'block', fontSize: 12, color: 'var(--muted)' }}>Forma de liquidar la cuenta</label>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 6 }}>
-                <span className="y-chip" style={{ background: 'var(--surface-lowest)', border: '1px solid var(--border)', color: 'var(--ink)' }}>
-                  {comanda.modoPagoMesa === 'POR_CONSUMO' ? 'Cada quien paga su parte' : 'Pago único de la mesa'}
-                </span>
-                <span style={{ fontSize: 11, color: 'var(--muted)' }}>Modo automático según participantes en la mesa</span>
+            <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 0.8fr) minmax(0, 1.2fr)', gap: 10 }}>
+              <div style={{ padding: 14, borderRadius: 14, background: 'var(--surface-lowest)', border: '1px solid var(--border)' }}>
+                <span style={{ display: 'block', fontSize: 11, color: 'var(--muted)', marginBottom: 5 }}>Tus productos</span>
+                <b style={{ fontSize: 17 }}>{cantidadProductosCuenta} {cantidadProductosCuenta === 1 ? 'ítem' : 'ítems'}</b>
               </div>
-              <p style={{ margin: '6px 0 0', fontSize: 11, color: 'var(--muted)' }}>
-                Se ajusta solo: si hay varios en la mesa, cada uno paga su consumo. Si estás solo, pagas la cuenta completa.
-              </p>
-              {comanda.modoPagoMesa === 'POR_CONSUMO' && (
-                <div style={{ display: 'grid', gap: 6, marginTop: 10 }}>
-                  {comanda.participantes.map((participante) => (
-                    <div key={participante.clienteId} className="y-comanda-item" style={{ display: 'flex', alignItems: 'center', gap: 12, padding: 12, border: '1px solid var(--border)', borderRadius: 12, background: 'var(--surface-lowest)' }}>
-                      <div className="participante-info" style={{ flex: 1 }}>
-                        <div className="participante-nombre">
-                          {participante.nombre}{participante.clienteId === cliente?.id ? ' (Tú)' : ''}
-                        </div>
-                        <small style={{ color: 'var(--muted)', fontSize: 12, textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                          {participante.esOrganizador ? 'Organizador' : 'Participante'}
-                        </small>
-                      </div>
-                      <div className="participante-consumo">
-                        <span className={`consumo-estimado ${participante.esOrganizador ? 'organizador' : ''}`}>
-                          S/ {participante.consumoEstimado.toFixed(2)}
-                        </span>
-                        <span className={`consumo-estado ${cuentaYaPagada ? 'pagado' : 'pendiente'}`}>
-                          {cuentaYaPagada ? 'PAGADO' : 'Pendiente'}
-                        </span>
-                      </div>
+              <div style={{ padding: 14, borderRadius: 14, background: 'var(--surface-lowest)', border: '1px solid var(--border)' }}>
+                <span style={{ display: 'block', fontSize: 11, color: 'var(--muted)', marginBottom: 5 }}>
+                  {cuentaYaPagada ? 'Total pagado' : 'Total de tu cuenta'}
+                </span>
+                <b className="y-price" style={{ fontSize: 20 }}>S/ {totalCuentaCliente.toFixed(2)}</b>
+              </div>
+            </div>
+            <section aria-labelledby="consumo-detalle-title" style={{ paddingTop: 16, borderTop: '1px solid var(--border)' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 10, marginBottom: 10 }}>
+                <h2 id="consumo-detalle-title" style={{ margin: 0, fontSize: 15 }}>Detalle del pedido</h2>
+                <span style={{ fontSize: 11, color: 'var(--muted)' }}>Cantidad · precio · subtotal</span>
+              </div>
+              {lineasCuenta.length > 0 ? (
+                <div style={{ display: 'grid', gap: 8 }}>
+                  {lineasCuenta.map((linea) => (
+                    <div
+                      key={linea.id}
+                      style={{
+                        display: 'grid',
+                        gridTemplateColumns: 'minmax(0, 1fr) auto',
+                        gap: '5px 12px',
+                        alignItems: 'center',
+                        padding: '11px 12px',
+                        border: '1px solid var(--border)',
+                        borderRadius: 12,
+                        background: 'var(--surface-lowest)',
+                      }}
+                    >
+                      <b style={{ fontSize: 13 }}>{linea.cantidad} × {linea.nombre}</b>
+                      <b style={{ gridColumn: 2, gridRow: '1 / span 2', fontSize: 14, whiteSpace: 'nowrap' }}>
+                        S/ {linea.subtotal.toFixed(2)}
+                      </b>
+                      <span style={{ fontSize: 11, color: 'var(--muted)' }}>
+                        S/ {linea.precioUnitario.toFixed(2)} c/u
+                      </span>
                     </div>
                   ))}
                 </div>
+              ) : (
+                <p style={{ margin: 0, color: 'var(--muted)', fontSize: 12 }}>
+                  No hay productos activos en este pedido.
+                </p>
               )}
             </section>
+            <section style={{ paddingTop: 16, borderTop: '1px solid var(--border)' }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+                <span style={{ fontSize: 12, color: 'var(--muted)' }}>Forma de pago</span>
+                <span className="y-chip" style={{ background: 'var(--surface-lowest)', border: '1px solid var(--border)', color: 'var(--ink)', fontSize: 12 }}>
+                  {comanda.modoPagoMesa === 'POR_CONSUMO' ? 'Tu cuenta individual' : 'Cuenta única'}
+                </span>
+              </div>
+            </section>
 
-            {comanda.modoPagoMesa === 'POR_CONSUMO' && cliente && miConsumo && miConsumo.consumoEstimado > 0 && cuentaAbierta && !cuentaYaPagada && (
+            {sinConsumo && (
+              <div className="y-banner" style={{ marginTop: 16 }}>
+                Aún no tienes pedidos en esta mesa. No tienes nada que pagar. Puedes agregar una tanda desde la carta.
+              </div>
+            )}
+
+            {puedeSolicitarCuenta && (
               <button
                 className="y-btn y-btn-hero"
                 style={{ width: '100%', marginTop: 16 }}
                 onClick={() => void pedirLaCuenta()}
+                disabled={pidiendo}
+                aria-busy={pidiendo || mesaPorCobrar}
               >
-                Pagar mi cuenta · S/ {miSaldoPendiente.toFixed(2)}
+                {(pidiendo || mesaPorCobrar) && (
+                  <LoaderCircle size={16} className="animate-spin" aria-hidden="true" />
+                )}
+                {etiquetaBotonCuenta}
               </button>
             )}
 
-            {comanda.modoPagoMesa === 'POR_CONSUMO' && cliente && cuentaYaPagada && comprobanteAbierto && (
-              <button
-                className="y-btn y-btn-hero y-btn-hero-secondary"
-                style={{ width: '100%', marginTop: 16 }}
-                onClick={() => setComprobanteAbierto(comprobanteAbierto)}
-              >
-                🧾 Ver mi boleta · S/ {miEstadoCuenta?.montoPagado.toFixed(2)}
-              </button>
-            )}
-
-            {comanda.modoPagoMesa === 'CUENTA_UNICA' && cliente && cuentaYaPagada && comprobanteAbierto && (
-              <button
-                className="y-btn y-btn-hero y-btn-hero-secondary"
-                style={{ width: '100%', marginTop: 16 }}
-                onClick={() => setComprobanteAbierto(comprobanteAbierto)}
-              >
-                🧾 Ver comprobante de la mesa · S/ {miEstadoCuenta?.montoPagado.toFixed(2)}
-              </button>
-            )}
           </div>
-        ) : (
+        ) : !cuentaYaPagada && !err && (!loading || visitaSesion) ? (
           <div className="y-panel" style={{ padding: 24, textAlign: 'center' }}>
-            <p style={{ color: 'var(--muted)', margin: 0 }}>No hay una comanda activa para esta mesa.</p>
+            <Ico n="alert" size={24} />
+            <h2 style={{ margin: '8px 0 4px', fontSize: 18 }}>
+              {visitaSesion ? 'Estamos recuperando el estado de tu visita.' : 'Aún no has pedido en esta mesa.'}
+            </h2>
+            <p style={{ color: 'var(--muted)', margin: '0 0 16px' }}>
+              {visitaSesion?.cuentaSolicitada
+                ? 'Tu cuenta está pendiente de atención en Caja.'
+                : visitaSesion
+                  ? 'Conservamos los datos de tu visita y volveremos a consultar tu comanda.'
+                  : 'Explora la carta y agrega productos para iniciar tu comanda.'}
+            </p>
+            {puedeSolicitarCuenta ? (
+              <button
+                type="button"
+                className="y-btn y-btn-hero"
+                onClick={() => void pedirLaCuenta()}
+                disabled={pidiendo}
+                aria-busy={pidiendo || mesaPorCobrar}
+              >
+                {(pidiendo || mesaPorCobrar) && (
+                  <LoaderCircle size={16} className="animate-spin" aria-hidden="true" />
+                )}
+                {etiquetaBotonCuenta}
+              </button>
+            ) : visitaSesion ? (
+              <button type="button" className="y-btn line" onClick={() => void cargar()} disabled={loading}>
+                {loading ? 'Actualizando…' : 'Actualizar estado'}
+              </button>
+            ) : (
+              <Link className="y-btn line" to="/cliente/menu">Ver la carta</Link>
+            )}
           </div>
-        )}
+        ) : null}
 
-        {comprobanteAbierto && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50">
-            <div className="bg-white p-6 rounded-lg shadow-lg max-w-[280mm] w-full overflow-y-auto max-h-[85vh]">
-              <div className="flex justify-between items-start mb-4">
-                <div className="flex-1">
-                  <h2 className="text-xl font-bold text-brown-800 tracking-tighter uppercase">YEMHENG</h2>
-                  <p className="text-xs text-gray-600">Comprobante de Pago Individual</p>
-                </div>
-                <button className="y-btn line" onClick={() => setComprobanteAbierto(null)}>Cerrar</button>
-              </div>
-              {comprobanteAbierto.tipoDocumento === '01' && (
-                <ComprobanteFactura ventaId={comprobanteAbierto.idVenta} onClose={() => setComprobanteAbierto(null)} />
+        {cuentaYaPagada && renderPagoConfirmado()}
+
+        {modalCuenta && (
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
+            role="presentation"
+          >
+            <section
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="consumo-modal-cuenta-title"
+              className="y-panel"
+              style={{ width: 'min(440px, 100%)', padding: 24, textAlign: 'center' }}
+            >
+              {modalCuenta.titulo === 'No se puede pedir la cuenta todavía' && (
+                <Clock3 size={28} color="#925500" aria-hidden="true" />
               )}
-            </div>
+              <h2 id="consumo-modal-cuenta-title" style={{ margin: '12px 0 8px', fontSize: 20 }}>
+                {modalCuenta.titulo}
+              </h2>
+              <p style={{ margin: '0 0 20px', color: 'var(--muted)' }}>{modalCuenta.mensaje}</p>
+              <div style={{ display: 'flex', justifyContent: 'center', gap: 8, flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  className="y-btn y-btn-hero-secondary"
+                  onClick={() => setModalCuenta(null)}
+                  autoFocus
+                >
+                  Entendido
+                </button>
+              </div>
+            </section>
           </div>
         )}
 
         <QrScannerModal
           open={scannerOpen}
           onClose={() => setScannerOpen(false)}
-          onScan={(codigo) => {
-            setMesaId(codigo);
+          onScan={(_mesaId, _ambiente, codigoQr) => {
             setScannerOpen(false);
+            navigate(`/cliente/mesa/${encodeURIComponent(codigoQr)}`);
           }}
         />
+        {comanda && (
+          <Link className="y-cliente-mesa-prev" to="/cliente/mi-mesa">
+            <ArrowLeft size={19} aria-hidden="true" />
+            <span>Regresar al pedido</span>
+          </Link>
+        )}
       </div>
     );
   }

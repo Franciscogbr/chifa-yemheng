@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { AlertTriangle, X } from 'lucide-react';
 import { ErrorBox, Loading, PageHeader } from '../../../components/ui';
 import {
   anularPedidoAdmin,
@@ -75,6 +76,7 @@ export function AdminPedidosPage() {
   const { toast } = useToast();
   const [pedidoParaAnular, setPedidoParaAnular] = useState<PedidoAdmin | null>(null);
   const [motivoAnular, setMotivoAnular] = useState('');
+  const [anulacionBloqueada, setAnulacionBloqueada] = useState<{ pedidoId: number; mensaje: string } | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -117,6 +119,15 @@ export function AdminPedidosPage() {
       });
     return () => controller.abort();
   }, [pedidoIdSeleccionado, versionDetalle]);
+
+  useEffect(() => {
+    if (!anulacionBloqueada) return;
+    const cerrarConEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setAnulacionBloqueada(null);
+    };
+    window.addEventListener('keydown', cerrarConEscape);
+    return () => window.removeEventListener('keydown', cerrarConEscape);
+  }, [anulacionBloqueada]);
 
   const pedidosVisibles = useMemo(() => {
     const query = buscar.trim().toLocaleLowerCase();
@@ -164,9 +175,15 @@ export function AdminPedidosPage() {
       const err = e as Error & { error?: string; detail?: string };
       const detailError = err.detail ?? err.message;
       const codigo = err.error ?? detailError;
-      if (codigo === 'DELIVERY_NO_CANCELABLE') {
+      if (codigo === 'DELIVERY_PREPARACION_INICIADA' || codigo === 'DELIVERY_NO_CANCELABLE') {
         setNoCancelablesIds((actual) => new Set(actual).add(pedidoParaAnular.id));
-        setError('Esta comanda pertenece a un delivery que ya no se puede anular.');
+        cerrarAnular();
+        setAnulacionBloqueada({
+          pedidoId: pedidoParaAnular.id,
+          mensaje: codigo === 'DELIVERY_PREPARACION_INICIADA'
+            ? 'La cocina ya inició la preparación de esta comanda, por eso ya no se puede anular. Coordina directamente con el equipo de cocina.'
+            : mensajeError(codigo),
+        });
       } else {
         setError(mensajeError(codigo) || 'No fue posible anular la comanda.');
       }
@@ -315,7 +332,7 @@ export function AdminPedidosPage() {
               <button className="btn btn-ghost" onClick={() => setPedidoIdSeleccionado(null)} aria-label="Cerrar detalle">Cerrar</button>
             </div>
             {errorDetalle && <ErrorBox msg={errorDetalle} retry={() => setVersionDetalle((valor) => valor + 1)} />}
-            {cargandoDetalle && !errorDetalle && <Loading text="Cargando detalle..." />}
+            {cargandoDetalle && !errorDetalle && <Loading text="Cargando detalle..." compact />}
             {detalle && !cargandoDetalle && (
               <>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 10, marginBottom: 16 }}>
@@ -401,6 +418,81 @@ export function AdminPedidosPage() {
                 style={{ background: '#ef4444', color: '#fff' }}
               >
                 {accionPedidoId === pedidoParaAnular.id ? 'Anulando…' : 'Anular comanda'}
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
+
+      {anulacionBloqueada && (
+        <div
+          role="presentation"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setAnulacionBloqueada(null);
+          }}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 1100,
+            display: 'grid',
+            placeItems: 'center',
+            padding: 16,
+            background: 'color-mix(in srgb, var(--text) 58%, transparent)',
+            backdropFilter: 'blur(3px)',
+          }}
+        >
+          <section
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="anulacion-bloqueada-titulo"
+            aria-describedby="anulacion-bloqueada-mensaje"
+            className="y-panel"
+            style={{
+              width: 'min(440px, 100%)',
+              padding: 24,
+              borderColor: 'color-mix(in srgb, var(--warning) 45%, var(--outline-variant))',
+              boxShadow: 'var(--shadow)',
+            }}
+          >
+            <header style={{ display: 'flex', alignItems: 'flex-start', gap: 14 }}>
+              <span
+                aria-hidden="true"
+                style={{
+                  display: 'grid',
+                  width: 44,
+                  height: 44,
+                  flex: 'none',
+                  placeItems: 'center',
+                  borderRadius: 14,
+                  background: 'var(--warning-container)',
+                  color: 'var(--gold-dark)',
+                }}
+              >
+                <AlertTriangle size={22} />
+              </span>
+              <div style={{ flex: 1 }}>
+                <h2 id="anulacion-bloqueada-titulo" style={{ margin: 0, color: 'var(--text)' }}>
+                  No se puede anular
+                </h2>
+                <p style={{ margin: '6px 0 0', color: 'var(--muted)', fontSize: 13 }}>
+                  Comanda #{anulacionBloqueada.pedidoId}
+                </p>
+              </div>
+              <button
+                type="button"
+                className="y-icon-btn"
+                aria-label="Cerrar aviso"
+                onClick={() => setAnulacionBloqueada(null)}
+              >
+                <X size={18} />
+              </button>
+            </header>
+            <p id="anulacion-bloqueada-mensaje" style={{ margin: '18px 0 22px', color: 'var(--text)', lineHeight: 1.6 }}>
+              {anulacionBloqueada.mensaje}
+            </p>
+            <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+              <button type="button" className="y-btn red" onClick={() => setAnulacionBloqueada(null)}>
+                Entendido
               </button>
             </div>
           </section>

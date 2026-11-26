@@ -1,18 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
-import { ChefHat, Receipt } from 'lucide-react';
+import { ArrowRight, Ban, CheckCircle2, Clock3, ReceiptText } from 'lucide-react';
 import { Loading } from '../../../components/ui';
 import DishImg from '../../../components/DishImg';
 import { useClienteAuth } from '../auth/cliente-auth-context';
-import { EstadoBadge } from '../../../shared/ui/EstadoBadge';
 import { useRealtimePedido } from '../../../shared/hooks/useRealtimePedido';
 
 import { API_URL } from '../../../lib/api-url';
-
-const PASOS = [
-  { id: 'pendiente', label: 'Pendiente', icon: Receipt },
-  { id: 'listo', label: 'Listo', icon: ChefHat },
-];
 
 interface DetalleDTO {
   id: number;
@@ -23,12 +17,18 @@ interface DetalleDTO {
   precioUnitario: number;
   subTotal: number;
   fechaAtencion: string | null;
+  pedidoComboId?: number | null;
+  comboId?: number | null;
+  nombreComboSnapshot?: string | null;
+  comboNumeroUnidad?: number | null;
+  comboImagenUrl?: string | null;
 }
 
 interface PedidoDTO {
   id: number;
   numero: string;
   mesaId: number | null;
+  mesaEstado: string | null;
   estado: string;
   estadoComandaDerivado: string;
   total: number;
@@ -37,10 +37,120 @@ interface PedidoDTO {
   detalles: DetalleDTO[];
 }
 
-function pasoDeEstado(e: string): number {
-  const estado = (e ?? '').toUpperCase();
-  if (estado === 'LISTO' || estado === 'SERVIDO') return 1;
-  return 0; // ABIERTO / PENDIENTE / RECIBIDO
+type FilaSeguimiento =
+  | { tipo: 'plato'; detalle: DetalleDTO }
+  | {
+    tipo: 'combo';
+    id: number;
+    unidad: number;
+    totalUnidades: number;
+    nombre: string;
+    imagenUrl: string | null;
+    componentesListos: number;
+    totalComponentes: number;
+    fechaAtencion: string | null;
+  };
+
+function crearFilasSeguimiento(detalles: DetalleDTO[]): FilaSeguimiento[] {
+  const activos = detalles.filter(
+    (detalle) => detalle.estadoRegistro === 'A' && detalle.estadoPreparacion !== 'A',
+  );
+  const componentesPorCombo = new Map<number, DetalleDTO[]>();
+  for (const detalle of detalles) {
+    if (detalle.pedidoComboId == null) continue;
+    const componentes = componentesPorCombo.get(detalle.pedidoComboId) ?? [];
+    componentes.push(detalle);
+    componentesPorCombo.set(detalle.pedidoComboId, componentes);
+  }
+
+  const filas: FilaSeguimiento[] = [];
+  const combosAgregados = new Set<string>();
+  for (const detalle of activos) {
+    if (detalle.pedidoComboId == null) {
+      filas.push({ tipo: 'plato', detalle });
+      continue;
+    }
+    const numeroUnidad = detalle.comboNumeroUnidad ?? 1;
+    const clave = `${detalle.pedidoComboId}-${numeroUnidad}`;
+    if (combosAgregados.has(clave)) continue;
+    combosAgregados.add(clave);
+
+    const componentes = (componentesPorCombo.get(detalle.pedidoComboId) ?? [detalle])
+      .filter((componente) =>
+        (componente.comboNumeroUnidad ?? 1) === numeroUnidad &&
+        componente.estadoRegistro === 'A' &&
+        componente.estadoPreparacion !== 'A',
+      );
+    const componentesListos = componentes.filter(
+      (componente) => componente.estadoPreparacion === 'L',
+    ).length;
+    const totalUnidades = new Set(
+      (componentesPorCombo.get(detalle.pedidoComboId) ?? [detalle])
+        .filter((componente) => componente.estadoRegistro === 'A')
+        .map((componente) => componente.comboNumeroUnidad ?? 1),
+    ).size || 1;
+    const fechasListas = componentes
+      .filter((componente) => componente.estadoPreparacion === 'L' && componente.fechaAtencion)
+      .map((componente) => componente.fechaAtencion as string)
+      .sort((a, b) => Date.parse(b) - Date.parse(a));
+
+    filas.push({
+      tipo: 'combo',
+      id: detalle.pedidoComboId,
+      unidad: numeroUnidad,
+      totalUnidades,
+      nombre: detalle.nombreComboSnapshot ?? `Combo ${detalle.comboId ?? ''}`.trim(),
+      imagenUrl: detalle.comboImagenUrl ?? null,
+      componentesListos,
+      totalComponentes: componentes.length,
+      fechaAtencion: componentesListos === componentes.length && componentes.length > 0
+        ? fechasListas[0] ?? null
+        : null,
+    });
+  }
+  return filas;
+}
+
+function EstadoPlato({
+  estado,
+  fechaAtencion,
+}: {
+  estado: DetalleDTO['estadoPreparacion'];
+  fechaAtencion: string | null;
+}) {
+  const config = {
+    P: { etiqueta: 'Pendiente', Icono: Clock3, color: '#925500', fondo: '#FFF7E6', borde: '#F3D69A' },
+    L: { etiqueta: 'Listo', Icono: CheckCircle2, color: '#167A3D', fondo: '#EAF8EE', borde: '#BDE6C8' },
+    A: { etiqueta: 'Anulado', Icono: Ban, color: '#B42318', fondo: '#FEF0EF', borde: '#F5C2BC' },
+  }[estado];
+  const tooltip = estado === 'L' && fechaAtencion
+    ? `Listo · ${new Date(fechaAtencion).toLocaleTimeString()}`
+    : config.etiqueta;
+
+  return (
+    <span
+      title={tooltip}
+      aria-label={`Estado del plato: ${config.etiqueta}`}
+      style={{
+        display: 'inline-flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 6,
+        padding: '6px 10px',
+        border: `1px solid ${config.borde}`,
+        borderRadius: 9999,
+        color: config.color,
+        background: config.fondo,
+        fontSize: 12,
+        fontWeight: 700,
+        lineHeight: 1,
+        whiteSpace: 'nowrap',
+      }}
+    >
+      <config.Icono size={15} strokeWidth={2.5} aria-hidden="true" />
+      {config.etiqueta}
+    </span>
+  );
 }
 
 export function ClientePedidoTrackingPage() {
@@ -49,9 +159,6 @@ export function ClientePedidoTrackingPage() {
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState<string | null>(null);
   const [pedido, setPedido] = useState<PedidoDTO | null>(null);
-  const [pidiendo, setPidiendo] = useState(false);
-  const [msgCuenta, setMsgCuenta] = useState<string | null>(null);
-  const [errCuenta, setErrCuenta] = useState<string | null>(null);
 
   const cargar = useCallback(async () => {
     if (!token || !id) return;
@@ -81,35 +188,6 @@ export function ClientePedidoTrackingPage() {
 
   useRealtimePedido(pedido ? Number(id) : null, () => void cargar());
 
-  async function pedirCuenta() {
-    if (!pedido || !token || pedido.mesaId == null || pidiendo) return;
-    setPidiendo(true);
-    setMsgCuenta(null);
-    setErrCuenta(null);
-    try {
-      const res = await fetch(`${API_URL}/cliente/pedidos/cuenta`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ mesaId: pedido.mesaId }),
-      });
-      const body = (await res.json().catch(() => ({}))) as { error?: string };
-      if (!res.ok) {
-        setErrCuenta(
-          body.error === 'YA_POR_COBRAR'
-            ? 'La solicitud de cuenta ya figura para esta mesa.'
-            : body.error === 'NO_COMANDA_ACTIVA'
-              ? 'No hay comanda activa en tu mesa.'
-              : body.error ?? 'No se pudo pedir la cuenta.',
-        );
-        return;
-      }
-      setMsgCuenta('Solicitud de cuenta enviada.');
-      await cargar();
-    } finally {
-      setPidiendo(false);
-    }
-  }
-
   if (loading) return <div className="y-shell" style={{ padding: 24 }}><Loading text="Cargando tu pedido…" /></div>;
 
   if (err || !pedido) {
@@ -124,10 +202,8 @@ export function ClientePedidoTrackingPage() {
     );
   }
 
-  const step = pedido.anulado === 'S' ? -1 : pasoDeEstado(pedido.estadoComandaDerivado);
   const activos = pedido.detalles.filter((d) => d.estadoRegistro === 'A' && d.estadoPreparacion !== 'A');
-  const puedePedirCuenta = pedido.mesaId != null && pedido.anulado === 'N' && pedido.estadoComandaDerivado !== 'FACTURADO';
-  const porCobrar = pedido.mesaId != null && (step >= 1 || msgCuenta != null);
+  const filasSeguimiento = crearFilasSeguimiento(pedido.detalles);
 
   return (
     <div className="y-shell" style={{ padding: '24px 16px 140px', maxWidth: 480, margin: '0 auto' }}>
@@ -136,72 +212,74 @@ export function ClientePedidoTrackingPage() {
           <span className="y-flow-hero__eyebrow">
             {pedido.mesaId ? `Mesa ${pedido.mesaId}` : 'Seguimiento de pedido'}
           </span>
-          <h1 id="pedido-hero-title" className="y-flow-hero__title">Sigue cada paso de tu pedido.</h1>
+          <h1 id="pedido-hero-title" className="y-flow-hero__title">Mis pedidos</h1>
           <p className="y-flow-hero__description">
-            Pedido {pedido.numero} · {pedido.estadoComandaDerivado}
+            Consulta el estado de cada plato y sigue tu pedido en tiempo real.
           </p>
-          <div className="y-flow-hero__actions y-client-actions">
-            {pedido.mesaId != null && pedido.anulado === 'N' && pedido.estadoComandaDerivado !== 'FACTURADO' && (
-              <Link className="y-btn y-btn-hero y-client-action-primary" to="/cliente/menu">
-                Agregar otra tanda
-              </Link>
-            )}
-            {pedido.mesaId != null && (
-              <Link className="y-btn y-btn-hero-secondary y-client-action-secondary" to="/cliente/mi-consumo">
-                Ver mi mesa
-              </Link>
-            )}
-            {puedePedirCuenta && (
-              <button
-                className="y-btn y-btn-hero-secondary y-client-action-secondary"
-                disabled={pidiendo || porCobrar}
-                onClick={() => void pedirCuenta()}
-              >
-                {porCobrar ? 'Cuenta pedida ✔' : pidiendo ? 'Pidiendo…' : 'Pedir la cuenta'}
-              </button>
-            )}
-          </div>
         </div>
       </section>
       <div className="y-panel" style={{ padding: 18 }}>
         <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', marginBottom: 12 }}>
-          <h2 className="font-d" style={{ margin: 0, fontSize: 20 }}>{pedido.numero}</h2>
+          <h2 className="font-d" style={{ margin: 0, fontSize: 20 }}>Detalle de tu pedido</h2>
         </div>
 
-        {pedido.anulado === 'S' ? (
+        {pedido.anulado === 'S' && (
           <div className="y-banner" style={{ marginBottom: 12 }}>Tu pedido fue anulado.</div>
-        ) : (
-          <div className="y-track">
-            {PASOS.map((p, i) => {
-              const done = i < step;
-              const now = i === step;
-              return (
-                <div key={p.id} className={`y-tstep ${done ? 'done' : ''} ${now ? 'now' : ''}`}>
-                  <div className="dot"><p.icon size={16} /></div>
-                  <div>
-                    <b>{p.label}</b>
-                    <small>{done ? 'Completado' : now ? 'En curso' : 'Pendiente'}</small>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
         )}
 
         <div style={{ marginTop: 16 }}>
-          <b style={{ fontSize: 13 }}>Platos enviados</b>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 8 }}>
-             {activos.map((it) => (
-               <div key={it.id} className="y-line">
-                 <DishImg alt={it.producto} style={{ width: 44, height: 44, borderRadius: 10 }} />
+             {filasSeguimiento.map((fila) => fila.tipo === 'plato' ? (
+               <div
+                 key={fila.detalle.id}
+                 className="y-line"
+                 style={{
+                   alignItems: 'center',
+                   gap: 12,
+                   padding: '10px 12px',
+                   border: '1px solid var(--line2)',
+                   borderRadius: 14,
+                   background: 'var(--surface-lowest)',
+                 }}
+               >
+                 <DishImg alt={fila.detalle.producto} style={{ width: 44, height: 44, borderRadius: 10 }} />
                  <div style={{ flex: 1 }}>
-                   <b style={{ fontSize: 13 }}>{it.producto}</b>
-                   <div style={{ fontSize: 11, color: 'var(--muted)' }}>x{it.cantidad}</div>
+                   <b style={{ fontSize: 13 }}>{fila.detalle.producto}</b>
+                   <div style={{ fontSize: 11, color: 'var(--muted)' }}>x{fila.detalle.cantidad}</div>
                  </div>
-                 <EstadoBadge
-                   estado={it.estadoPreparacion}
-                   size="sm"
-                   tooltip={it.fechaAtencion ? new Date(it.fechaAtencion).toLocaleTimeString() : undefined}
+                 <EstadoPlato
+                   estado={fila.detalle.estadoPreparacion}
+                   fechaAtencion={fila.detalle.fechaAtencion}
+                 />
+               </div>
+             ) : (
+               <div
+                 key={`combo-${fila.id}-${fila.unidad}`}
+                 className="y-line"
+                 style={{
+                   alignItems: 'center',
+                   gap: 12,
+                   padding: '10px 12px',
+                   border: '1px solid var(--line2)',
+                   borderRadius: 14,
+                   background: 'var(--surface-lowest)',
+                 }}
+               >
+                 <DishImg
+                   src={fila.imagenUrl}
+                   alt={fila.nombre}
+                   style={{ width: 56, height: 56, borderRadius: 10, objectFit: 'cover' }}
+                 />
+                 <div style={{ flex: 1 }}>
+                   <b style={{ fontSize: 13 }}>{fila.nombre}</b>
+                   <div style={{ fontSize: 11, color: 'var(--muted)' }}>
+                     {fila.totalUnidades > 1 && `Unidad ${fila.unidad} de ${fila.totalUnidades} · `}
+                     {fila.componentesListos} de {fila.totalComponentes} productos listos
+                   </div>
+                 </div>
+                 <EstadoPlato
+                   estado={fila.componentesListos === fila.totalComponentes ? 'L' : 'P'}
+                   fechaAtencion={fila.fechaAtencion}
                  />
                </div>
              ))}
@@ -209,17 +287,14 @@ export function ClientePedidoTrackingPage() {
           </div>
         </div>
 
-        {(step >= 2 || msgCuenta) && !errCuenta && (
-          <div className="y-banner" style={{ marginTop: 14 }}>✓ Tu comanda está servida/lista para servir.</div>
-        )}
-        {msgCuenta && (
-          <div className="y-banner" style={{ marginTop: 14 }}>{msgCuenta}</div>
-        )}
-        {errCuenta && (
-          <div className="y-banner" style={{ marginTop: 14, borderColor: '#ba1a1a', background: '#ffdad6', color: '#93000a' }}>{errCuenta}</div>
-        )}
-
       </div>
+      {pedido.mesaId != null && (
+        <Link className="y-cliente-cart-next" to="/cliente/mi-consumo">
+          <ReceiptText size={19} aria-hidden="true" />
+          <span>Ver cuenta</span>
+          <ArrowRight size={20} aria-hidden="true" />
+        </Link>
+      )}
     </div>
   );
 }

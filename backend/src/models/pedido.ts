@@ -33,7 +33,17 @@ export interface Pedido {
   /** Situación del delivery asociado, null cuando el pedido no tiene delivery. */
   deliverySituacion?: 'P' | 'R' | 'E' | 'C' | null;
   detalles?: DetallePedido[];
+  combos?: PedidoComboLinea[];
   participantes?: ParticipantePedido[];
+}
+
+export interface PedidoComboLinea {
+  id: number;
+  nombre: string;
+  cantidad: number;
+  precioUnitario: number;
+  subTotal: number;
+  clienteId?: number | null;
 }
 
 export interface DetallePedido {
@@ -53,6 +63,11 @@ export interface DetallePedido {
   fechaEntregaMozo: string | null;
   clienteId: number | null;
   estadoRegistro: EstadoPedido;
+  pedidoComboId?: number | null;
+  comboId?: number | null;
+  nombreComboSnapshot?: string | null;
+  comboNumeroUnidad?: number | null;
+  comboImagenUrl?: string | null;
 }
 
 export interface PedidoLista {
@@ -67,6 +82,13 @@ export type PedidoErrorCode =
   | 'NOT_FOUND'
   | 'TIPO_INVALIDO'
   | 'MESA_OCUPADA'
+  | 'MESA_CON_PEDIDO'
+  | 'CANCELACION_MESA_NO_DISPONIBLE'
+  | 'CIERRE_MESA_NO_DISPONIBLE'
+  | 'CUENTA_NO_SOLICITADA'
+  | 'CUENTA_NO_DISPONIBLE'
+  | 'CAPACIDAD_INSUFICIENTE'
+  | 'COMENSALES_INVALIDOS'
   | 'RESERVA_REQUIERE_ID'
   | 'PEDIDO_FACTURADO'
   | 'PEDIDO_ANULADO'
@@ -76,24 +98,60 @@ export type PedidoErrorCode =
   | 'NO_COMANDA_ACTIVA'
   | 'MESA_POR_COBRAR'
   | 'YA_POR_COBRAR'
+  | 'NO_CAJA_ABIERTA'
+  | 'PLATOS_PENDIENTES'
   | 'MOZO_PEDIDO_DIGITAL'
   | 'ENTREGA_NO_DISPONIBLE'
   | 'RESERVA_NO_ESPERA_MOZO'
   | 'RESERVA_NO_ATENDIDA'
   | 'RESERVA_NOT_FOUND'
+  | 'STOCK_INSUFICIENTE'
+  | 'INSUMO_INVALIDO'
   | 'RESERVA_MESA_NO_COINCIDE'
   | 'RESERVA_CONTINUAR_NO_DISPONIBLE'
+  | 'RESERVA_COMANDA_NO_DISPONIBLE'
   | 'RESERVA_CANAL_YA_ELEGIDO'
   | 'VALIDATION_ERROR'
   | 'LA_MESA_NO_ADMITE_NUEVOS_PARTICIPANTES'
   | 'MODO_PAGO_BLOQUEADO'
-  | 'SIN_CUENTA';
+  | 'SIN_CUENTA'
+  | 'COMBO_CANTIDAD_INVALIDA'
+  | 'COMBO_NO_ENCONTRADO'
+  | 'COMBO_INACTIVO'
+  | 'COMBO_NO_INICIADO'
+  | 'COMBO_FINALIZADO'
+  | 'COMBO_SIN_COMPONENTES'
+  | 'COMBO_COMPONENTE_NO_DISPONIBLE'
+  | 'COMBO_CLIENTE_REQUERIDO';
 
 export interface ParticipantePedido {
   clienteId: number;
   nombre: string;
   esOrganizador: boolean;
   consumoEstimado?: number;
+  esComensalTemporal?: boolean;
+  cuentaSolicitada?: boolean;
+}
+
+export interface CuentaMesaMozo {
+  idCuenta: number;
+  clienteId: number;
+  nombre: string;
+  estadoCuenta: 'ABIERTA' | 'PAGADA';
+  solicitudCuenta: string | null;
+  saldoPendiente: number;
+  montoPagado: number;
+  idVenta: number | null;
+  serieComprobante: string | null;
+  numeroComprobante: string | null;
+  items: {
+    id: number;
+    nombre: string;
+    cantidad: number;
+    subtotal: number;
+    estadoPreparacion: string;
+    combo: boolean;
+  }[];
 }
 
 export class PedidoError extends Error {

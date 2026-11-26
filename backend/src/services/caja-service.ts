@@ -22,7 +22,13 @@ import {
   historialCajero, type HistorialCajeroRow,
   historialCaja, type HistorialTurno,
   getComprobante, type ComprobanteData,
+  clienteTieneCuentaVenta,
+  buscarComprobanteMesaCliente,
+  listarComprobantesCliente,
+  listarComprobantesTurno,
+  type ComprobanteHistorialPagina,
   type CierrePendiente,
+  hayCajaAbierta,
 } from '../repositories/caja-repository.js';
 export type { ComprobanteData };
 import { listarPedidosPorCobrar, obtenerPedido } from '../repositories/pedidos-repository.js';
@@ -45,16 +51,35 @@ export async function pendientesCajaService(): Promise<Pedido[]> {
   return listarPedidosPorCobrar();
 }
 
+export async function hayCajaAbiertaService(): Promise<boolean> {
+  return hayCajaAbierta();
+}
+
+async function verificarPedidosCobrados(): Promise<void> {
+  const pendientes = await listarPedidosPorCobrar();
+  if (pendientes.length > 0) {
+    throw new Error('PEDIDOS_POR_COBRAR');
+  }
+}
+
 export async function abrirCajaService(
   cajaId: number,
   usuarioId: number,
   montoInicial: number,
   observacion = '',
 ): Promise<{ id: number; mensaje: string }> {
-  const numeroTurno = new Intl.DateTimeFormat('es-PE', {
-    dateStyle: 'short',
-    timeStyle: 'short',
-  }).format(new Date());
+  const ahora = new Date();
+  const numeroTurno = [
+    String(ahora.getDate()).padStart(2, '0'),
+    '/',
+    String(ahora.getMonth() + 1).padStart(2, '0'),
+    '/',
+    String(ahora.getFullYear()).slice(-2),
+    ' ',
+    String(ahora.getHours()).padStart(2, '0'),
+    ':',
+    String(ahora.getMinutes()).padStart(2, '0'),
+  ].join('');
   return abrirCaja({ cajaId, usuarioId, montoInicial, numeroTurno, observacion });
 }
 
@@ -156,6 +181,7 @@ export async function arqueoCierreService(args: {
 }> {
   const turno = await turnoAbiertoDeCaja(args.cajaId);
   if (!turno) throw new Error('TURNO_NO_ABIERTO');
+  await verificarPedidosCobrados();
   const result = await solicitarCierreArqueo({
     aperturaId: turno.id,
     usuarioId: args.usuarioId,
@@ -256,6 +282,34 @@ export async function getComprobanteService(ventaId: number): Promise<Comprobant
   return getComprobante(ventaId);
 }
 
+export function clienteTieneCuentaVentaService(ventaId: number, clienteId: number): Promise<boolean> {
+  return clienteTieneCuentaVenta(ventaId, clienteId);
+}
+
+export function comprobantesClienteService(
+  clienteId: number,
+  offset: number,
+  limit: number,
+): Promise<ComprobanteHistorialPagina> {
+  return listarComprobantesCliente(clienteId, offset, limit);
+}
+
+export function buscarComprobanteMesaClienteService(
+  clienteId: number,
+  mesaId: number,
+  pedidoId?: number,
+): Promise<{ idVenta: number; total: number } | null> {
+  return buscarComprobanteMesaCliente(clienteId, mesaId, pedidoId);
+}
+
+export function comprobantesTurnoService(
+  aperturaId: number,
+  offset: number,
+  limit: number,
+): Promise<ComprobanteHistorialPagina> {
+  return listarComprobantesTurno(aperturaId, offset, limit);
+}
+
 export async function registrarMovimientoCajaService(args: {
   cajaId: number;
   usuarioId: number;
@@ -303,6 +357,7 @@ export async function solicitarCierreCajaService(args: {
   if (!turno) {
     throw new Error('TURNO_NO_ABIERTO');
   }
+  await verificarPedidosCobrados();
   const result = await solicitarCierreCaja({
     aperturaId: turno.id,
     usuarioId: args.usuarioId,
@@ -316,5 +371,6 @@ export async function confirmarCierreCajaService(
   aperturaId: number,
   supervisorId: number,
 ): Promise<{ sistema: number; declarado: number; diferencia: number; resultado: string }> {
+  await verificarPedidosCobrados();
   return confirmarCierreCaja({ aperturaId, supervisorId });
 }

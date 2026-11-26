@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { NumericInput } from '../../../components/numeric-input';
 import { api } from '@/shared/services/api-client';
 import { leerPermisos } from '@/features/auth/login/auth-service';
 import { toast } from '@/shared/ui/use-toast';
@@ -431,8 +432,7 @@ export function RendicionPage() {
             <div className="space-y-3">
               <label className="block text-sm font-medium">
                 Monto recibido (S/)
-                <input
-                  type="number"
+                <NumericInput
                   min="0"
                   step="0.01"
                   value={montoEntregado}

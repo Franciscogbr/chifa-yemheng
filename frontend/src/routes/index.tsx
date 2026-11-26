@@ -1,5 +1,5 @@
 import { createBrowserRouter, Navigate } from 'react-router-dom';
-import { AuthGuard, PublicGuard, RoleGuard, AreaGuard, ClienteAuthGuard, ClientePublicGuard, ClienteFlowGuard } from './guards';
+import { AuthGuard, PublicGuard, RoleGuard, AreaGuard, ClienteAuthGuard, ClientePublicGuard, ClienteFlowGuard, ClienteComandaFlowGuard } from './guards';
 import { ADMIN_ROLES } from './admin-access';
 import { useAuth } from '../features/auth/login/auth-context';
 import { RouteError } from '../shared/ui/route-error';
@@ -9,9 +9,8 @@ import { PublicShell } from '../layouts/public-shell';
 import RepartidorLayout from '../layouts/repartidor-layout';
 
 // Auth
-import { LoginPage } from '../features/auth/login/login-page';
-import { RepartidorLoginPage } from '../features/repartidor/login-page';
-import { ClienteLoginPage } from '../features/cliente/login/cliente-login-page';
+import { UnifiedLoginPage } from '../features/auth/login/unified-login-page';
+import { CambioClaveObligatorioPage } from '../features/auth/login/cambio-clave-obligatorio-page';
 
 // Landing
 import LandingPage from '../features/landing/landing-page';
@@ -34,11 +33,13 @@ import { RecetasPage } from '../features/admin/recetas/recetas-page';
 import { AdminReservasPage } from '../features/admin/reservas-admin/reservas-admin-page';
 import { ParametrosDeliveryPage } from '../features/admin/parametros-delivery/parametros-delivery-page';
 import { PedidosDeliveryPage } from '../features/admin/pedidos-delivery/PedidosDeliveryPage';
+import { CombosPage } from '../features/admin/combos/combos-page';
 import { AdminPedidosPage } from '../features/admin/pedidos/pedidos-page';
 
 // Staff Pages
 import { StaffMozoPage } from '../features/staff/mozo/mozo-page';
 import { StaffCajaPage } from '../features/staff/caja/caja-page';
+import { SupervisionCajaPage } from '../features/staff/caja/supervision-caja-page';
 import { StaffDeliveryPage } from '../features/staff/delivery/delivery-page';
 import { StaffCocinaPage } from '../features/staff/cocina/cocina-page';
 import { RendicionPage } from '../features/caja/rendicion/RendicionPage';
@@ -53,11 +54,11 @@ import { ClienteHubPage } from '../features/cliente/inicio/cliente-hub-page';
 import { ClienteMenuPage } from '../features/cliente/menu/menu-page';
 import { ClienteComandaPage } from '../features/cliente/comanda/comanda-page';
 import { ClientePerfilPage } from '../features/cliente/perfil/perfil-page';
-import { ClienteHistorialPage } from '../features/cliente/historial/historial-page';
+import { HistorialComprasPage } from '../features/cliente/perfil/historial-compras-page';
 import { ClienteReservasPage } from '../features/cliente/reservas/reservas-page';
-import { ClienteReservaNuevaPage } from '../features/cliente/reservas/reserva-nueva-page';
 import { ClienteDeliveryPage } from '../features/cliente/delivery/delivery-page';
 import { ClientePedidoTrackingPage } from '../features/cliente/pedido/pedido-tracking-page';
+import { ClienteMiMesaPage } from '../features/cliente/pedido/mi-mesa-page';
 import { ClienteComprobantePage } from '../features/cliente/comprobante/cliente-comprobante-page';
 import { ClienteMiConsumoPage } from '../features/cliente/consumo/mi-consumo-page';
 import { ClienteResetClavePage } from '../features/cliente/reset/reset-clave-page';
@@ -84,7 +85,7 @@ export const router = createBrowserRouter([
         path: 'login',
         element: (
           <PublicGuard>
-            <LoginPage />
+            <UnifiedLoginPage />
           </PublicGuard>
         ),
       },
@@ -92,9 +93,13 @@ export const router = createBrowserRouter([
         path: 'repartidor-login',
         element: (
           <PublicGuard>
-            <RepartidorLoginPage />
+            <UnifiedLoginPage />
           </PublicGuard>
         ),
+      },
+      {
+        path: 'cambiar-clave',
+        element: <AuthGuard><CambioClaveObligatorioPage /></AuthGuard>,
       },
     ],
   },
@@ -111,7 +116,7 @@ export const router = createBrowserRouter([
       },
       {
         path: 'cliente/login',
-        element: <ClientePublicGuard><ClienteLoginPage /></ClientePublicGuard>,
+        element: <ClientePublicGuard><UnifiedLoginPage /></ClientePublicGuard>,
       },
       {
         path: 'cliente/mesa/:id',
@@ -127,27 +132,27 @@ export const router = createBrowserRouter([
       },
       {
         path: 'cliente/comanda',
-        element: <ClienteAuthGuard><ClienteFlowGuard modoPermitido="local"><ClienteComandaPage /></ClienteFlowGuard></ClienteAuthGuard>,
+        element: <ClienteAuthGuard><ClienteComandaFlowGuard><ClienteComandaPage /></ClienteComandaFlowGuard></ClienteAuthGuard>,
+      },
+      {
+        path: 'cliente/mi-mesa',
+        element: <ClienteAuthGuard><ClienteFlowGuard modoPermitido="local"><ClienteMiMesaPage /></ClienteFlowGuard></ClienteAuthGuard>,
       },
       {
         path: 'cliente/mi-consumo',
-        element: <ClienteAuthGuard><ClienteFlowGuard modoPermitido="local"><ClienteMiConsumoPage /></ClienteFlowGuard></ClienteAuthGuard>,
+        element: <ClienteAuthGuard><ClienteMiConsumoPage /></ClienteAuthGuard>,
       },
       {
         path: 'cliente/perfil',
         element: <ClienteAuthGuard><ClienteFlowGuard modoPermitido="cualquiera"><ClientePerfilPage /></ClienteFlowGuard></ClienteAuthGuard>,
       },
       {
-        path: 'cliente/historial',
-        element: <ClienteAuthGuard><ClienteFlowGuard modoPermitido="cualquiera"><ClienteHistorialPage /></ClienteFlowGuard></ClienteAuthGuard>,
+        path: 'cliente/compras',
+        element: <ClienteAuthGuard><ClienteFlowGuard modoPermitido="cualquiera"><HistorialComprasPage /></ClienteFlowGuard></ClienteAuthGuard>,
       },
       {
         path: 'cliente/reservas',
-        element: <ClienteFlowGuard modoPermitido="casa"><ClienteReservasPage /></ClienteFlowGuard>,
-      },
-      {
-        path: 'cliente/reservar',
-        element: <ClienteAuthGuard><ClienteFlowGuard modoPermitido="casa"><ClienteReservaNuevaPage /></ClienteFlowGuard></ClienteAuthGuard>,
+        element: <ClienteReservasPage />,
       },
       {
         path: 'cliente/delivery',
@@ -184,6 +189,10 @@ export const router = createBrowserRouter([
         element: <RoleGuard roles={ADMIN_ROLES.adminSupervisor}><ProductosPage /></RoleGuard>,
       },
       {
+        path: 'combos',
+        element: <RoleGuard roles={ADMIN_ROLES.adminSupervisor}><CombosPage /></RoleGuard>,
+      },
+      {
         path: 'unidades',
         element: <RoleGuard roles={ADMIN_ROLES.adminSupervisor}><UnidadesPage /></RoleGuard>,
       },
@@ -210,6 +219,10 @@ export const router = createBrowserRouter([
       {
         path: 'caja',
         element: <RoleGuard roles={ADMIN_ROLES.cashier}><AreaGuard area="CAJA"><StaffCajaPage /></AreaGuard></RoleGuard>,
+      },
+      {
+        path: 'supervision-caja',
+        element: <RoleGuard roles={ADMIN_ROLES.adminSupervisor}><AreaGuard area="CAJA"><SupervisionCajaPage /></AreaGuard></RoleGuard>,
       },
       {
         path: 'rendiciones',
@@ -269,7 +282,7 @@ export const router = createBrowserRouter([
   // 4. REPARTIDOR (RepartidorLayout + AuthGuard + RoleGuard REPARTIDOR)
   {
     path: '/repartidor/login',
-    element: <PublicGuard><RepartidorLoginPage /></PublicGuard>,
+    element: <PublicGuard><UnifiedLoginPage /></PublicGuard>,
     errorElement: <RouteError />,
   },
   {

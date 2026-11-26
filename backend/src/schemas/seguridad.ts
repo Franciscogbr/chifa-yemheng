@@ -20,15 +20,17 @@ export const usuarioCreateSchema = z.object({
 
 export const usuarioUpdateSchema = z.object({
   tipo: z.string().min(1).max(20).optional(),
-  empleadoId: z.number().int().positive().optional(),
-  clave: z.string().min(4).max(100).optional(),
   estado: estadoSchema.optional(),
   motivo: motivoSchema,
 }).refine(
-  ({ tipo, empleadoId, clave, estado }) =>
-    tipo !== undefined || empleadoId !== undefined || clave !== undefined || estado !== undefined,
+  ({ tipo, estado }) =>
+    tipo !== undefined || estado !== undefined,
   { message: 'Debe indicar al menos un cambio de usuario' },
-);
+).strict();
+
+export const usuarioMotivoSchema = z.object({
+  motivo: motivoSchema,
+});
 
 export const usuarioEstadoSchema = z.object({
   estado: estadoSchema,

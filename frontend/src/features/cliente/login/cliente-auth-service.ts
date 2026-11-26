@@ -118,6 +118,25 @@ export async function clienteActualizarClave(
   await client.auth.signOut({ scope: 'local' });
 }
 
+export async function clienteActualizarClaveConCodigo(
+  email: string,
+  token: string,
+  password: string,
+): Promise<void> {
+  const client = getClienteAuthClient();
+  const { data, error: verifyError } = await client.auth.verifyOtp({
+    email,
+    token,
+    type: 'recovery',
+  });
+  if (verifyError || !data.user) {
+    throw new Error('El código es incorrecto o venció. Solicita uno nuevo e inténtalo otra vez.');
+  }
+  const { error } = await client.auth.updateUser({ password });
+  if (error) throw new Error(mensajeErrorAuth(error.message, error.code));
+  await client.auth.signOut({ scope: 'local' });
+}
+
 export async function clienteGoogleLogin(idToken: string): Promise<ClienteSesion> {
   const res = await fetch(`${API_URL}/cliente/oauth/google`, {
     method: 'POST',

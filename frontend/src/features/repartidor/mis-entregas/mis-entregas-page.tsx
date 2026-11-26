@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Bike, ChevronLeft, ChevronRight, MapPin, Phone, RefreshCw } from 'lucide-react';
+import { Loading } from '@/components/ui';
 import { fmtPEN } from '@/lib/format';
 import { usePushNotifications } from '@/shared/hooks/usePushNotifications';
 import { api } from '@/shared/services/api-client';
@@ -145,7 +146,7 @@ export function MisEntregasPage() {
           </div>
         )}
 
-        {loading && !resultado && <div className="y-panel p-6 text-center text-gray-500">Cargando tus entregas…</div>}
+        {loading && !resultado && <Loading text="Cargando tus entregas…" />}
 
         {!loading && !error && resultado?.total === 0 && (
           <div className="y-panel p-8 text-center">

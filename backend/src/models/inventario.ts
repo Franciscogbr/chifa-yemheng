@@ -32,6 +32,20 @@ export interface Receta {
   estado: 'A' | 'I' | 'E';
 }
 
+export interface RecetaGrupo {
+  productoId: number;
+  producto: string;
+  estado: 'A' | 'I' | 'M';
+  insumos: {
+    id: number;
+    insumoId: number;
+    insumo: string;
+    cantidad: number;
+    unidad: string;
+    estado: 'A' | 'I';
+  }[];
+}
+
 export interface StockInsumo {
   idProducto: number;
   producto: string;

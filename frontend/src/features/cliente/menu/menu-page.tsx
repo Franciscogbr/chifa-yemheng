@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { BookOpen, ScanLine, ClipboardCheck, Truck } from 'lucide-react';
+import { Link, useNavigate } from 'react-router-dom';
+import { ArrowRight, BookOpen, ScanLine, ClipboardCheck, Minus, Plus, ShoppingCart } from 'lucide-react';
+import { Loading } from '../../../components/ui';
 import { useCart } from '../../../contexts/CartContext';
 import { QrScannerModal } from '../../../components/QrScannerModal';
 import { useClienteAuth } from '../auth/cliente-auth-context';
+import { useModoCliente } from '../auth/cliente-mode';
 
 import { API_URL } from '../../../lib/api-url';
 
@@ -18,10 +20,50 @@ interface ProductoApi {
   estado: string;
 }
 
+interface ComboApi {
+  id: number;
+  nombre: string;
+  descripcion: string | null;
+  precio: number;
+  imagenUrl: string | null;
+  fechaInicio: string | null;
+  fechaFin: string | null;
+  componentes: Array<{ idProducto: number; producto: string; cantidad: number; nota: string | null }>;
+}
+
+function CardQuantityControl({
+  name,
+  quantity,
+  disabled,
+  onDecrease,
+  onIncrease,
+}: {
+  name: string;
+  quantity: number;
+  disabled: boolean;
+  onDecrease: () => void;
+  onIncrease: () => void;
+}) {
+  return (
+    <div className="y-card-quantity" role="group" aria-label={`Cantidad de ${name}`}>
+      <button type="button" aria-label={`Quitar uno de ${name}`} disabled={disabled} onClick={onDecrease}>
+        <Minus size={16} aria-hidden="true" />
+      </button>
+      <span aria-live="polite">{quantity}</span>
+      <button type="button" aria-label={`Agregar uno de ${name}`} disabled={disabled} onClick={onIncrease}>
+        <Plus size={16} aria-hidden="true" />
+      </button>
+    </div>
+  );
+}
+
 export function ClienteMenuPage() {
-  const { add, mesaId, setMesaId, count } = useCart();
+  const { add, addCombo, actualizarImagenCombo, items, comboItems, setQty, setComboQty, mesaId, count } = useCart();
   const { cliente } = useClienteAuth();
+  const modo = useModoCliente();
+  const navigate = useNavigate();
   const [productos, setProductos] = useState<ProductoApi[]>([]);
+  const [combos, setCombos] = useState<ComboApi[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [cat, setCat] = useState<string>('');
@@ -30,7 +72,13 @@ export function ClienteMenuPage() {
   const [ultimoAgregado, setUltimoAgregado] = useState('');
   const [loginPromptVisible, setLoginPromptVisible] = useState(false);
   const [loginPromptKey, setLoginPromptKey] = useState(0);
+  const [horaActual, setHoraActual] = useState(Date.now());
   const loginPromptTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setHoraActual(Date.now()), 15_000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   useEffect(() => {
     let cancelado = false;
@@ -56,11 +104,36 @@ export function ClienteMenuPage() {
     return () => { cancelado = true; };
   }, []);
 
+  useEffect(() => {
+    let cancelado = false;
+    fetch(`${API_URL}/combos/activos`)
+      .then((res) => res.ok ? res.json() : Promise.reject(new Error('COMBOS_LIST_FAIL')))
+      .then((data: ComboApi[]) => {
+        if (cancelado) return;
+        setCombos(data);
+        data.forEach((combo) => actualizarImagenCombo(combo.id, combo.imagenUrl));
+      })
+      .catch(() => {
+        if (!cancelado) setCombos([]);
+      });
+    return () => { cancelado = true; };
+  }, [actualizarImagenCombo]);
+
   useEffect(() => () => {
     if (loginPromptTimer.current) clearTimeout(loginPromptTimer.current);
   }, []);
 
   const disponibles = productos.filter((p) => p.disponible !== false && p.estado === 'A');
+  const combosVigentes = combos.filter((combo) =>
+    (!combo.fechaInicio || new Date(combo.fechaInicio).getTime() <= horaActual) &&
+    (!combo.fechaFin || new Date(combo.fechaFin).getTime() >= horaActual),
+  );
+  const cantidadesProducto = new Map(items.map(({ producto, cantidad }) => [producto.id_producto, cantidad]));
+  const cantidadesCombo = new Map(comboItems.map(({ id, cantidad }) => [id, cantidad]));
+  const localSinMesa = modo === 'local' && !mesaId;
+  const verComandaAbajo = cliente != null && modo === 'local' && Boolean(mesaId);
+  const revisarDeliveryAbajo = cliente != null && modo === 'casa' && count > 0;
+  const mostrarAccesoAbajo = verComandaAbajo || revisarDeliveryAbajo;
   const categorias = Array.from(new Set(disponibles.map((p) => p.categoria).filter(Boolean))) as string[];
   const filtrados = disponibles.filter((p) => {
     if (cat && p.categoria !== cat) return false;
@@ -68,67 +141,44 @@ export function ClienteMenuPage() {
     return true;
   });
 
+  function agregarProducto(p: ProductoApi) {
+    add({ id_producto: p.id, n_producto: p.nombre, precio: p.precio, disponible: p.disponible ? 'S' : 'N', categoria: p.categoria, imagen: p.imagen, estado: p.estado } as any, 1);
+    setUltimoAgregado(p.nombre);
+  }
+
   return (
     <div className="y-shell">
-      <main className="y-cliente-page">
+      <main className={`y-cliente-page${mostrarAccesoAbajo ? ' y-cliente-page--cart-cta' : ''}`}>
         <section className="y-flow-hero y-cliente-flow-hero" aria-labelledby="cliente-menu-title">
           <div className="y-flow-hero__content">
             <span className="y-flow-hero__eyebrow">Carta</span>
             <h1 id="cliente-menu-title" className="y-flow-hero__title">Elige lo que te provoca.</h1>
             <p className="y-flow-hero__description">
-              Consulta los productos y precios vigentes publicados en la carta.
+              {localSinMesa
+                ? 'Para pedir en el local, primero escanea el QR de una mesa.'
+                : 'Consulta los productos y precios vigentes publicados en la carta.'}
             </p>
             {!loading && !error && (
               <div className="y-cliente-hero__details">
                 <span className="y-cliente-hero__detail">
                   {disponibles.length} {disponibles.length === 1 ? 'producto disponible' : 'productos disponibles'}
                 </span>
-                {mesaId && <span className="y-cliente-hero__detail">Mesa {mesaId}</span>}
-                {cliente && !mesaId && count > 0 && (
+                {modo === 'local' && mesaId && <span className="y-cliente-hero__detail">Mesa {mesaId}</span>}
+                {cliente && modo === 'casa' && count > 0 && (
                   <span className="y-cliente-hero__detail">
                     {count} {count === 1 ? 'plato en tu pedido' : 'platos en tu pedido'}
                   </span>
                 )}
               </div>
             )}
-            <div className="y-flow-hero__actions y-client-actions">
-              {mesaId ? (
-                <>
-                  {count > 0 ? (
-                    <a className="y-btn y-btn-hero y-client-action-primary" href="#carta-productos">
-                      Seguir explorando
-                    </a>
-                  ) : (
-                    <Link className="y-btn y-btn-hero y-client-action-primary" to="/cliente/mi-consumo">
-                      Ver mi comanda
-                    </Link>
-                  )}
-                  {count > 0 && (
-                    <Link className="y-btn y-btn-hero-secondary y-client-action-secondary" to="/cliente/mi-consumo">
-                      Ver mi comanda
-                    </Link>
-                  )}
-                </>
-              ) : cliente ? (
-                <>
-                  {count > 0 ? (
-                    <Link className="y-btn y-btn-hero y-client-action-primary" to="/cliente/delivery">
-                      <Truck size={17} aria-hidden="true" />
-                      Continuar con delivery
-                    </Link>
-                  ) : (
-                    <a className="y-btn y-btn-hero y-client-action-primary" href="#carta-productos">
-                      <Truck size={17} aria-hidden="true" />
-                      Elegir platos para delivery
-                    </a>
-                  )}
-                  <button className="y-btn y-btn-hero-secondary y-client-action-secondary" onClick={() => setScannerOpen(true)}>
-                    <ScanLine size={17} aria-hidden="true" />
-                    Pedir en el local
-                  </button>
-                </>
-              ) : null}
-            </div>
+            {cliente && localSinMesa && (
+              <div className="y-flow-hero__actions y-client-actions">
+                <button className="y-btn y-btn-hero y-client-action-primary" onClick={() => setScannerOpen(true)}>
+                  <ScanLine size={17} aria-hidden="true" />
+                  Escanear QR para pedir
+                </button>
+              </div>
+            )}
           </div>
         </section>
       <div id="carta-productos" style={{ display: 'flex', gap: 10, marginBottom: 16, flexWrap: 'wrap', scrollMarginTop: 96 }}>
@@ -155,8 +205,73 @@ export function ClienteMenuPage() {
         </div>
       )}
 
+      {combosVigentes.length > 0 && (
+        <section className="mb-5" aria-label="Combos disponibles">
+          <h2 className="mb-3 text-xl font-semibold text-[#7F1518]">Combos</h2>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 16 }}>
+            {combosVigentes.map((combo) => {
+              const cantidad = cantidadesCombo.get(combo.id) ?? 0;
+              return (
+                <article key={combo.id} className="y-dish y-panel">
+                  {combo.imagenUrl ? (
+                    <img src={combo.imagenUrl} alt={combo.nombre} loading="lazy" decoding="async" />
+                  ) : (
+                    <div className="y-ph" role="img" aria-label={`Imagen no disponible para ${combo.nombre}`} />
+                  )}
+                  <div className="b">
+                    <b style={{ fontSize: 14 }}>{combo.nombre}</b>
+                    {combo.descripcion && <p style={{ fontSize: 12, color: 'var(--muted)', margin: '4px 0' }}>{combo.descripcion}</p>}
+                    <p style={{ fontSize: 12, color: 'var(--muted)', margin: 0 }}>
+                      {combo.componentes.map((item) => `${item.cantidad}× ${item.producto}`).join(' · ')}
+                    </p>
+                    <div className="row">
+                      <span className="y-price">S/ {Number(combo.precio).toFixed(2)}</span>
+                      {cantidad > 0 ? (
+                        <CardQuantityControl
+                          name={combo.nombre}
+                          quantity={cantidad}
+                          disabled={localSinMesa}
+                          onDecrease={() => setComboQty(combo.id, cantidad - 1)}
+                          onIncrease={() => setComboQty(combo.id, cantidad + 1)}
+                        />
+                      ) : (
+                        <button
+                          className="y-plus"
+                          type="button"
+                          disabled={localSinMesa}
+                          aria-label={`Agregar ${combo.nombre} a tu pedido`}
+                          onClick={() => {
+                            if (!cliente) {
+                              setLoginPromptKey((key) => key + 1);
+                              setLoginPromptVisible(true);
+                              window.dispatchEvent(new Event('cliente:login-required'));
+                              return;
+                            }
+                            addCombo({
+                              id: combo.id,
+                              nombre: combo.nombre,
+                              precio: Number(combo.precio),
+                              imagenUrl: combo.imagenUrl,
+                              descripcion: combo.descripcion,
+                              componentes: combo.componentes,
+                            });
+                            setUltimoAgregado(`${combo.nombre} agregado`);
+                          }}
+                        >
+                          +
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
       {loading ? (
-        <p style={{ color: 'var(--muted)' }}>Cargando carta…</p>
+        <Loading text="Cargando carta…" />
       ) : error ? (
         <div className="y-panel y-cliente-empty" role="alert">
           <b>No pudimos cargar la carta</b>
@@ -173,41 +288,67 @@ export function ClienteMenuPage() {
         </div>
       ) : (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 16 }}>
-          {filtrados.map((p) => (
-            <div key={p.id} className="y-dish y-panel">
-              {p.imagen ? (
-                <img src={p.imagen} alt={p.nombre} loading="lazy" decoding="async" />
-              ) : (
-                <div className="y-ph" role="img" aria-label={`Imagen no disponible para ${p.nombre}`} />
-              )}
-              <div className="b">
-                <b style={{ fontSize: 14 }}>{p.nombre}</b>
-                <p style={{ fontSize: 12, color: 'var(--muted)', margin: 0, lineHeight: 1.4 }}>{p.detalle}</p>
-                <div className="row">
-                  <span className="y-price">S/ {Number(p.precio).toFixed(2)}</span>
-                  <button
-                    className="y-plus"
-                    onClick={() => {
-                      if (!cliente) {
-                        setLoginPromptKey((key) => key + 1);
-                        setLoginPromptVisible(true);
-                        window.dispatchEvent(new Event('cliente:login-required'));
-                        if (loginPromptTimer.current) clearTimeout(loginPromptTimer.current);
-                        loginPromptTimer.current = setTimeout(() => setLoginPromptVisible(false), 2800);
-                        return;
-                      }
-                      add({ id_producto: p.id, n_producto: p.nombre, precio: p.precio, disponible: p.disponible ? 'S' : 'N', categoria: p.categoria, imagen: p.imagen, estado: p.estado } as any, 1);
-                      setUltimoAgregado(p.nombre);
-                    }}
-                    aria-label={cliente ? `Agregar ${p.nombre} a tu pedido` : `Inicia sesión para agregar ${p.nombre}`}
-                    title={cliente ? `Agregar ${p.nombre}` : 'Inicia sesión para pedir'}
-                  >
-                    +
-                  </button>
+          {filtrados.map((p) => {
+            const cantidad = cantidadesProducto.get(p.id) ?? 0;
+            return (
+              <div key={p.id} className="y-dish y-panel">
+                {p.imagen ? (
+                  <img src={p.imagen} alt={p.nombre} loading="lazy" decoding="async" />
+                ) : (
+                  <div className="y-ph" role="img" aria-label={`Imagen no disponible para ${p.nombre}`} />
+                )}
+                <div className="b">
+                  <b style={{ fontSize: 14 }}>{p.nombre}</b>
+                  <p style={{ fontSize: 12, color: 'var(--muted)', margin: 0, lineHeight: 1.4 }}>{p.detalle}</p>
+                  <div className="row">
+                    <span className="y-price">S/ {Number(p.precio).toFixed(2)}</span>
+                    {cantidad > 0 ? (
+                      <CardQuantityControl
+                        name={p.nombre}
+                        quantity={cantidad}
+                        disabled={localSinMesa}
+                        onDecrease={() => setQty(p.id, cantidad - 1)}
+                        onIncrease={() => agregarProducto(p)}
+                      />
+                    ) : (
+                      <button
+                        className="y-plus"
+                        type="button"
+                        disabled={localSinMesa}
+                        onClick={() => {
+                          if (!cliente) {
+                            setLoginPromptKey((key) => key + 1);
+                            setLoginPromptVisible(true);
+                            window.dispatchEvent(new Event('cliente:login-required'));
+                            if (loginPromptTimer.current) clearTimeout(loginPromptTimer.current);
+                            loginPromptTimer.current = setTimeout(() => setLoginPromptVisible(false), 2800);
+                            return;
+                          }
+                          agregarProducto(p);
+                        }}
+                        aria-label={
+                          localSinMesa
+                            ? `Escanea el QR de una mesa para pedir ${p.nombre}`
+                            : cliente
+                              ? `Agregar ${p.nombre} a tu pedido`
+                              : `Inicia sesión para agregar ${p.nombre}`
+                        }
+                        title={
+                          localSinMesa
+                            ? 'Escanea el QR de una mesa para pedir'
+                            : cliente
+                              ? `Agregar ${p.nombre}`
+                              : 'Inicia sesión para pedir'
+                        }
+                      >
+                        +
+                      </button>
+                    )}
+                  </div>
                 </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
 
@@ -248,11 +389,23 @@ export function ClienteMenuPage() {
       <QrScannerModal
         open={scannerOpen}
         onClose={() => setScannerOpen(false)}
-        onScan={(codigo) => {
-          setMesaId(codigo);
+        onScan={(_mesaId, _ambiente, codigoQr) => {
           setScannerOpen(false);
+          navigate(`/cliente/mesa/${encodeURIComponent(codigoQr)}`);
         }}
       />
+      {verComandaAbajo ? (
+        <Link className="y-cliente-cart-next" to="/cliente/comanda">
+          <ShoppingCart size={19} aria-hidden="true" />
+          <span>Ver mi comanda</span>
+          <ArrowRight size={20} aria-hidden="true" />
+        </Link>
+      ) : revisarDeliveryAbajo ? (
+        <Link className="y-cliente-cart-next" to="/cliente/comanda">
+          <span>Revisar pedido</span>
+          <ArrowRight size={20} aria-hidden="true" />
+        </Link>
+      ) : null}
       </main>
     </div>
   );

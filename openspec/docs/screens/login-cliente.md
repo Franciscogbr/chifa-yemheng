@@ -47,6 +47,8 @@ Identificar al cliente en autoconsumo QR y zona cliente con Gmail obligatorio.
 Permite:
 
 - Ingresar con Gmail (OAuth Google).
+- Ingresar con correo y contraseña.
+- Recuperar o cambiar la contraseña mediante código de Supabase Auth enviado al correo.
 - Asociar o reutilizar CLIENTE por EMAIL.
 - Mostrar perfil cargado (nombre/email).
 - Mostrar mesas disponibles si entró por QR.
@@ -291,6 +293,17 @@ Audita cierre en AUDITORIA.
 ---
 
 # Base de Datos
+
+## Recuperación de contraseña
+
+El cliente solicita el restablecimiento con su correo y confirma el código OTP
+en `/cliente/restablecer`, donde define la nueva contraseña. Desde el perfil puede
+solicitar el mismo código para cambiarla. La verificación y el vencimiento del código
+los gestiona Supabase Auth; no se crea una tabla propia de códigos.
+
+La plantilla **Reset password** de Supabase debe incluir `{{ .Token }}` para que el
+cliente reciba el código. `{{ .ConfirmationURL }}` puede conservarse para mantener
+compatibilidad con enlaces de restablecimiento.
 
 ## Tablas
 

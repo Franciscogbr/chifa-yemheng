@@ -1,7 +1,10 @@
 import { useEffect, useState, type CSSProperties } from 'react';
-import { leerToken } from '../../auth/login/auth-service';
+import { NumericInput } from '../../../components/numeric-input';
+import { Loading } from '../../../components/ui';
+import { leerPermisos, leerToken } from '../../auth/login/auth-service';
 import { exportarReportesExcel, exportarReportesPdf, type ReporteExportable } from './reportes-export';
 import { TablaReporte } from '@/shared/ui/TablaReporte';
+import { CajaActa } from '../../staff/caja/CajaActa';
 
 import { API_URL } from '../../../lib/api-url';
 
@@ -151,6 +154,7 @@ function etiquetaEstadoReserva(estado: string): string {
     : estado === 'C' ? 'Confirmada'
       : estado === 'A' ? 'Atendida'
         : estado === 'X' ? 'Anulada'
+          : estado === 'N' ? 'Ausente'
           : estado;
 }
 
@@ -168,6 +172,10 @@ async function fetchReporte<T>(path: string, params: Record<string, string>): Pr
 }
 
 export function AdminReportesPage() {
+  const puedeVerActa = leerPermisos().some((permiso) =>
+    ['CAJ_VALIDAR_CIERRE', 'VEN_COBRAR', 'CAJ_APERTURAR', 'CAJA_APERTURA', 'CAJ_CERRAR'].includes(permiso),
+  );
+  const [actaAbierta, setActaAbierta] = useState<number | null>(null);
   const [categoria, setCategoria] = useState<string>('ventas');
   const [tab, setTab] = useState<ReportTab>('ventas');
   const [desde, setDesde] = useState('');
@@ -177,7 +185,10 @@ export function AdminReportesPage() {
   const [cajaFiltro, setCajaFiltro] = useState('');
   const [estadoTurnoFiltro, setEstadoTurnoFiltro] = useState('');
   const [estadoSunatFiltro, setEstadoSunatFiltro] = useState('');
-  const [responsableFiltro, setResponsableFiltro] = useState('');
+  const [cajeroAperturaFiltro, setCajeroAperturaFiltro] = useState('');
+  const [responsablePagoFiltro, setResponsablePagoFiltro] = useState('');
+  const [responsableComprobanteFiltro, setResponsableComprobanteFiltro] = useState('');
+  const [responsableMovimientoFiltro, setResponsableMovimientoFiltro] = useState('');
   const [medioPagoFiltro, setMedioPagoFiltro] = useState('');
   const [tipoMovimientoFiltro, setTipoMovimientoFiltro] = useState('');
   const [afectaEfectivoFiltro, setAfectaEfectivoFiltro] = useState('');
@@ -278,22 +289,22 @@ export function AdminReportesPage() {
   const arqueoFiltrado = arqueo.filter((row) =>
     (!cajaFiltro || row.caja === cajaFiltro)
     && (!estadoTurnoFiltro || row.situacion === estadoTurnoFiltro)
-    && (!responsableFiltro || row.usuarioApertura === responsableFiltro)
+    && (!cajeroAperturaFiltro || row.usuarioApertura === cajeroAperturaFiltro)
     && cumpleRango(row.montoSistema, montoDesde, montoHasta));
   const pagosFiltrados = pagos.filter((row) =>
     (!medioPagoFiltro || row.metodoPago === medioPagoFiltro)
-    && (!responsableFiltro || row.usuario === responsableFiltro)
+    && (!responsablePagoFiltro || row.usuario === responsablePagoFiltro)
     && (!afectaEfectivoFiltro || String(row.efectivoFisico) === afectaEfectivoFiltro)
     && cumpleRango(row.total, montoDesde, montoHasta));
   const comprobantesFiltrados = comprobantes.filter((row) =>
     (!cajaFiltro || row.caja === cajaFiltro)
-    && (!responsableFiltro || row.usuario === responsableFiltro)
+    && (!responsableComprobanteFiltro || row.usuario === responsableComprobanteFiltro)
     && (!tipoDocumentoFiltro || row.tipoDocumento === tipoDocumentoFiltro)
     && (!termino || `${row.serie} ${row.numero} ${row.usuario} ${row.caja}`.toLocaleLowerCase('es').includes(termino))
     && cumpleRango(row.total, montoDesde, montoHasta));
   const movimientosFiltrados = movimientos.filter((row) =>
     (!cajaFiltro || row.caja === cajaFiltro)
-    && (!responsableFiltro || row.usuario === responsableFiltro)
+    && (!responsableMovimientoFiltro || row.usuario === responsableMovimientoFiltro)
     && (!medioPagoFiltro || row.metodoPago === medioPagoFiltro)
     && (!tipoMovimientoFiltro || row.tipoMovimiento === tipoMovimientoFiltro)
     && (!afectaEfectivoFiltro || String(row.afectaEfectivo) === afectaEfectivoFiltro)
@@ -624,8 +635,10 @@ export function AdminReportesPage() {
     (tab === 'arqueo' || tab === 'caja-resumen') && estadoTurnoFiltro
       ? `estado: ${estadoTurnoFiltro === 'C' ? 'cerrado' : estadoTurnoFiltro === 'P' ? 'pendiente' : 'abierto'}` : '',
     tab === 'sunat' && estadoSunatFiltro ? `estado SUNAT registrado: ${estadoSunatFiltro}` : '',
-    (tab === 'arqueo' || tab === 'pagos' || tab === 'comprobantes' || tab === 'movimientos') && responsableFiltro
-      ? `responsable: ${responsableFiltro}` : '',
+    tab === 'arqueo' && cajeroAperturaFiltro ? `cajero que abrió el turno: ${cajeroAperturaFiltro}` : '',
+    tab === 'pagos' && responsablePagoFiltro ? `responsable: ${responsablePagoFiltro}` : '',
+    tab === 'comprobantes' && responsableComprobanteFiltro ? `responsable: ${responsableComprobanteFiltro}` : '',
+    tab === 'movimientos' && responsableMovimientoFiltro ? `responsable: ${responsableMovimientoFiltro}` : '',
     (tab === 'pagos' || tab === 'movimientos' || tab === 'pagos-operacion') && medioPagoFiltro ? `medio: ${medioPagoFiltro}` : '',
     tab === 'movimientos' && tipoMovimientoFiltro ? `movimiento: ${tipoMovimientoFiltro}` : '',
     (tab === 'pagos' || tab === 'movimientos') && afectaEfectivoFiltro
@@ -838,11 +851,11 @@ export function AdminReportesPage() {
           </label>
           <label style={filterLabel}>
             Monto mínimo
-            <input className="input" type="number" min="0" step="0.01" value={montoDesde} onChange={(e) => setMontoDesde(e.target.value)} placeholder="S/ 0.00" />
+            <NumericInput className="input" min="0" step="0.01" value={montoDesde} onChange={(e) => setMontoDesde(e.target.value)} placeholder="S/ 0.00" />
           </label>
           <label style={filterLabel}>
             Monto máximo
-            <input className="input" type="number" min="0" step="0.01" value={montoHasta} onChange={(e) => setMontoHasta(e.target.value)} placeholder="Sin límite" />
+            <NumericInput className="input" min="0" step="0.01" value={montoHasta} onChange={(e) => setMontoHasta(e.target.value)} placeholder="Sin límite" />
           </label>
           {tab === 'ventas' && (
             <label style={filterLabel}>
@@ -890,7 +903,7 @@ export function AdminReportesPage() {
           )}
           {['arqueo', 'comprobantes', 'movimientos', 'caja-resumen'].includes(tab) && (
             <label style={filterLabel}>
-              Caja
+              Caja registradora
               <select className="select" value={cajaFiltro} onChange={(event) => setCajaFiltro(event.target.value)}>
                 <option value="">Todas las cajas</option>{cajas.map((caja) => <option key={caja} value={caja}>{caja}</option>)}
               </select>
@@ -904,13 +917,15 @@ export function AdminReportesPage() {
                   <option value="">Todos</option><option value="A">Abierto</option><option value="P">Pendiente</option><option value="C">Cerrado</option>
                 </select>
               </label>
-              <label style={filterLabel}>
-                Cajero de apertura
-                <select className="select" value={responsableFiltro} onChange={(event) => setResponsableFiltro(event.target.value)}>
-                  <option value="">Todos</option>{responsablesArqueo.map((responsable) => <option key={responsable} value={responsable}>{responsable}</option>)}
-                </select>
-              </label>
             </>
+          )}
+          {tab === 'arqueo' && (
+            <label style={filterLabel}>
+              Cajero que abrió el turno
+              <select className="select" value={cajeroAperturaFiltro} onChange={(event) => setCajeroAperturaFiltro(event.target.value)}>
+                <option value="">Todos</option>{responsablesArqueo.map((responsable) => <option key={responsable} value={responsable}>{responsable}</option>)}
+              </select>
+            </label>
           )}
           {tab === 'pagos' && (
             <>
@@ -922,7 +937,7 @@ export function AdminReportesPage() {
               </label>
               <label style={filterLabel}>
                 Responsable
-                <select className="select" value={responsableFiltro} onChange={(event) => setResponsableFiltro(event.target.value)}>
+                <select className="select" value={responsablePagoFiltro} onChange={(event) => setResponsablePagoFiltro(event.target.value)}>
                   <option value="">Todos</option>{responsablesPagos.map((responsable) => <option key={responsable} value={responsable}>{responsable}</option>)}
                 </select>
               </label>
@@ -952,7 +967,7 @@ export function AdminReportesPage() {
               </label>
               <label style={filterLabel}>
                 Responsable
-                <select className="select" value={responsableFiltro} onChange={(event) => setResponsableFiltro(event.target.value)}>
+                <select className="select" value={responsableComprobanteFiltro} onChange={(event) => setResponsableComprobanteFiltro(event.target.value)}>
                   <option value="">Todos</option>{responsablesComprobantes.map((responsable) => <option key={responsable} value={responsable}>{responsable}</option>)}
                 </select>
               </label>
@@ -978,7 +993,7 @@ export function AdminReportesPage() {
               </label>
               <label style={filterLabel}>
                 Responsable
-                <select className="select" value={responsableFiltro} onChange={(event) => setResponsableFiltro(event.target.value)}>
+                <select className="select" value={responsableMovimientoFiltro} onChange={(event) => setResponsableMovimientoFiltro(event.target.value)}>
                   <option value="">Todos</option>{responsablesMovimientos.map((responsable) => <option key={responsable} value={responsable}>{responsable}</option>)}
                 </select>
               </label>
@@ -1000,7 +1015,7 @@ export function AdminReportesPage() {
                 Estado de reserva
                 <select className="select" value={estadoReservaFiltro} onChange={(event) => setEstadoReservaFiltro(event.target.value)}>
                   <option value="">Todos</option><option value="P">Pendiente</option><option value="C">Confirmada</option>
-                  <option value="A">Atendida</option><option value="X">Anulada</option>
+                  <option value="A">Atendida</option><option value="X">Anulada</option><option value="N">Ausente</option>
                 </select>
               </label>
               <label style={filterLabel}>
@@ -1008,8 +1023,8 @@ export function AdminReportesPage() {
                 <input className="input" value={busqueda} onChange={(event) => setBusqueda(event.target.value)} placeholder="Nombre o mesa" />
               </label>
               <div style={{ ...filterLabel, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-                <label style={filterLabel}>Personas desde<input className="input" type="number" min="1" value={personasDesde} onChange={(event) => setPersonasDesde(event.target.value)} /></label>
-                <label style={filterLabel}>Personas hasta<input className="input" type="number" min="1" value={personasHasta} onChange={(event) => setPersonasHasta(event.target.value)} /></label>
+                <label style={filterLabel}>Personas desde<NumericInput className="input" min="1" value={personasDesde} onChange={(event) => setPersonasDesde(event.target.value)} /></label>
+                <label style={filterLabel}>Personas hasta<NumericInput className="input" min="1" value={personasHasta} onChange={(event) => setPersonasHasta(event.target.value)} /></label>
               </div>
             </>
           )}
@@ -1057,34 +1072,6 @@ export function AdminReportesPage() {
               <input className="input" value={busqueda} onChange={(event) => setBusqueda(event.target.value)} />
             </label>
           )}
-          {tab !== 'productos' && tab !== 'comprobantes' && tab !== 'movimientos' && tab !== 'comparacion' && tab !== 'reservas-estado' && (
-            <div style={{ ...filterLabel, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-              <label style={filterLabel}>{tab === 'reservas' ? 'Adelanto mínimo' : tab === 'delivery' ? 'Costo de envío mínimo' : tab === 'caja-resumen' ? 'Monto del sistema mínimo' : 'Monto mínimo'}<input className="input" type="number" min="0" step="0.01" value={montoDesde} onChange={(event) => setMontoDesde(event.target.value)} placeholder="S/ 0.00" /></label>
-              <label style={filterLabel}>{tab === 'reservas' ? 'Adelanto máximo' : tab === 'delivery' ? 'Costo de envío máximo' : tab === 'caja-resumen' ? 'Monto del sistema máximo' : 'Monto máximo'}<input className="input" type="number" min="0" step="0.01" value={montoHasta} onChange={(event) => setMontoHasta(event.target.value)} placeholder="Sin límite" /></label>
-            </div>
-          )}
-          {(tab === 'productos' || tab === 'comprobantes' || tab === 'movimientos') && (
-            <>
-              {tab === 'productos' && (
-                <div style={{ ...filterLabel, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-                  <label style={filterLabel}>Importe mínimo<input className="input" type="number" min="0" step="0.01" value={montoDesde} onChange={(event) => setMontoDesde(event.target.value)} placeholder="S/ 0.00" /></label>
-                  <label style={filterLabel}>Importe máximo<input className="input" type="number" min="0" step="0.01" value={montoHasta} onChange={(event) => setMontoHasta(event.target.value)} placeholder="Sin límite" /></label>
-                </div>
-              )}
-              {tab === 'comprobantes' && (
-                <div style={{ ...filterLabel, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-                  <label style={filterLabel}>Total mínimo<input className="input" type="number" min="0" step="0.01" value={montoDesde} onChange={(event) => setMontoDesde(event.target.value)} placeholder="S/ 0.00" /></label>
-                  <label style={filterLabel}>Total máximo<input className="input" type="number" min="0" step="0.01" value={montoHasta} onChange={(event) => setMontoHasta(event.target.value)} placeholder="Sin límite" /></label>
-                </div>
-              )}
-              {tab === 'movimientos' && (
-                <div style={{ ...filterLabel, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-                  <label style={filterLabel}>Monto mínimo<input className="input" type="number" min="0" step="0.01" value={montoDesde} onChange={(event) => setMontoDesde(event.target.value)} placeholder="S/ 0.00" /></label>
-                  <label style={filterLabel}>Monto máximo<input className="input" type="number" min="0" step="0.01" value={montoHasta} onChange={(event) => setMontoHasta(event.target.value)} placeholder="Sin límite" /></label>
-                </div>
-              )}
-            </>
-          )}
         </div>
         <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, alignItems: 'center', flexWrap: 'wrap', marginTop: 12 }}>
           <span style={{ color: 'var(--text-muted)', fontSize: 12 }}>
@@ -1096,7 +1083,10 @@ export function AdminReportesPage() {
             setCajaFiltro('');
             setEstadoTurnoFiltro('');
             setEstadoSunatFiltro('');
-            setResponsableFiltro('');
+            setCajeroAperturaFiltro('');
+            setResponsablePagoFiltro('');
+            setResponsableComprobanteFiltro('');
+            setResponsableMovimientoFiltro('');
             setMedioPagoFiltro('');
             setTipoMovimientoFiltro('');
             setAfectaEfectivoFiltro('');
@@ -1121,7 +1111,7 @@ export function AdminReportesPage() {
       {error && <div className="mb-4 rounded-lg bg-red-100 p-3 text-sm text-red-700">{error}</div>}
 
       {cargando ? (
-        <div className="y-panel" style={{ padding: 24, textAlign: 'center' }}>Cargando…</div>
+        <Loading text="Cargando reportes…" />
       ) : tab === 'ventas' ? (
         <TablaReporte
           columnas={['Fecha', 'Tipo doc', 'Comprobantes', 'Subtotal', 'IGV', 'Total']}
@@ -1182,11 +1172,47 @@ export function AdminReportesPage() {
         <TablaReporte {...tablaConfig} />
       ) : (
         <TablaReporte
-          columnas={['Caja', 'Turno', 'Apertura', 'Cierre', 'Inicial', 'Ingresos', 'Egresos', 'Sistema', 'Declarado', 'Diferencia', 'Estado']}
-          filas={arqueoFiltrado.map((a) => [a.caja, a.numeroTurno, new Date(a.fechaApertura).toLocaleString(), a.fechaCierre ? new Date(a.fechaCierre).toLocaleString() : '—', fmt(a.montoInicial), fmt(a.totalIngresos), fmt(a.totalEgresos), fmt(a.montoSistema), fmt(a.montoDeclarado), fmt(a.diferencia), a.situacion === 'C' ? 'Cerrado' : 'Abierto'])}
+          columnas={['Caja', 'Turno', 'Apertura', 'Cierre', 'Inicial', 'Ingresos', 'Egresos', 'Sistema', 'Declarado', 'Diferencia', 'Estado', ...(puedeVerActa ? ['Acta'] : [])]}
+          filas={arqueoFiltrado.map((a) => [
+            a.caja,
+            a.numeroTurno,
+            new Date(a.fechaApertura).toLocaleString(),
+            a.fechaCierre ? new Date(a.fechaCierre).toLocaleString() : '—',
+            fmt(a.montoInicial),
+            fmt(a.totalIngresos),
+            fmt(a.totalEgresos),
+            fmt(a.montoSistema),
+            fmt(a.montoDeclarado),
+            fmt(a.diferencia),
+            a.situacion === 'C' ? 'Cerrado' : 'Abierto',
+            ...(puedeVerActa ? [<button key={a.turnoId} type="button" className="y-btn line sm" onClick={() => setActaAbierta(a.turnoId)}>Ver acta Z</button>] : []),
+          ])}
           mensajeVacio="No hay arqueos que coincidan con los filtros."
           alinearDerecha={[4, 5, 6, 7, 8, 9]}
         />
+      )}
+
+      {actaAbierta !== null && (
+        <div
+          className="ys-veil"
+          style={{ position: 'fixed', inset: 0, zIndex: 70, display: 'grid', placeItems: 'center', padding: 16, background: 'rgba(0,0,0,.45)' }}
+          onClick={() => setActaAbierta(null)}
+        >
+          <section
+            className="card"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="reporte-acta-z-title"
+            style={{ width: 'min(520px, 100%)', maxHeight: '90vh', overflowY: 'auto', padding: 20 }}
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
+              <h2 id="reporte-acta-z-title" style={{ margin: 0 }}>Acta Z · turno {actaAbierta}</h2>
+              <button className="btn btn-ghost" onClick={() => setActaAbierta(null)}>Cerrar</button>
+            </div>
+            <CajaActa aperturaId={actaAbierta} />
+          </section>
+        </div>
       )}
 
     </div>

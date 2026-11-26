@@ -4,7 +4,7 @@
 
 ### Nombre
 
-Gestión de Pedidos Delivery (Creación + Asignación)
+Gestión de Pedidos Delivery (Aprobación + Cocina + Asignación)
 
 ### Ruta
 
@@ -52,11 +52,14 @@ DELIVERY_ASIGNAR
 
 # Objetivo
 
-Crear pedidos delivery (app + teléfono) y asignar repartidor.
+Gestionar las solicitudes delivery de cliente hasta la asignación del repartidor.
 
 Permite:
 
 - Crear `PEDIDO` tipo DELIVERY/PARA LLEVAR + `PEDIDO_DELIVERY` 1:1.
+- Aceptar o rechazar solicitudes creadas por el cliente.
+- Enviar a cocina solo los pedidos aceptados.
+- Asignar repartidor cuando todos los detalles activos estén listos.
 - Registrar dirección, distrito, referencia, teléfono, costo envío.
 - Guardar pin GPS opcional (botón Usar mi ubicación).
 - Sugerir costo por distancia sin imponerlo.
@@ -93,7 +96,7 @@ Formulario + Asignación
 ├─────────────────────────────────────────────┤
 │ Filtros (fecha, estado, repartidor)         │
 ├─────────────────────────────────────────────┤
-│ Tabla Pendientes (P sin asignar)            │
+│ Tabla de solicitudes, cocina y asignaciones │
 ├─────────────────────────────────────────────┤
 │ Modal Crear (cliente, dirección, GPS, costo)│
 └─────────────────────────────────────────────┘
@@ -183,7 +186,34 @@ Genera DETALLE_PEDIDO + recalcula + F_Solicitud.
 
 ---
 
-# Sección 2: Asignación
+# Sección 2: Revisión y preparación
+
+## Flujo de solicitud del cliente
+
+```text
+Solicitud pendiente → Aceptar / Rechazar
+Aceptar → visible en cocina
+Aceptar + platos pendientes → Esperando cocina (sin asignación)
+Todos los platos activos listos → Designar repartidor
+Repartidor asignado → Designado (situación sigue P hasta iniciar ruta)
+```
+
+Rechazar no envía el pedido a cocina. La decisión queda registrada en
+`PEDIDO_DELIVERY.estado_solicitud` y se refleja en el seguimiento del cliente.
+
+## Botón de acción
+
+```text
+Solicitud pendiente: Aceptar (también permite Rechazar)
+Aceptada con platos pendientes: Esperando cocina
+Aceptada con todos los platos listos: Designar
+Repartidor asignado: Designado
+```
+
+La asignación se valida en backend y en base de datos; no basta con habilitar
+el botón. Los detalles activos anulados no cuentan como platos por preparar.
+
+# Sección 3: Asignación
 
 ## Repartidor
 
@@ -222,7 +252,8 @@ UQ_ID_Pedido 1:1 (BR-EST-009).
 ## Asignar
 
 ```text
-P → asignado (sigue P hasta R; R lo marca seguimiento).
+Aceptada + todos los detalles activos en estado L → asignado
+(sigue P hasta R; R lo marca seguimiento).
 ```
 
 ---
@@ -312,6 +343,16 @@ PATCH /api/delivery/{id}/asignar
 Body: { idRepartidor }
 ```
 
+## Aceptar o rechazar solicitud
+
+```http
+PATCH /api/v1/delivery/{id}/solicitud
+Body: { "decision": "ACEPTAR" | "RECHAZAR" }
+```
+
+Solo administración puede revisar la solicitud. Una solicitud ya revisada no
+puede aceptarse ni rechazarse de nuevo.
+
 ## Sugerir Costo (GPS)
 
 ```http
@@ -332,6 +373,7 @@ PEDIDO (ID_TipoPedido DELIVERY, ID_Mesa NULL, ID_Cliente)
 DETALLE_PEDIDO
 PEDIDO_DELIVERY (ID_Pedido UQ, ID_Distrito, ID_Empleado repartidor,
 Direccion_Entrega NOT NULL, Costo_Envio, Situacion P/R/E/C default P,
+Estado_Solicitud P/A/R default P,
 F_Salida, F_Entrega,
 lat_cliente/lng_cliente NULL + CHECKs — ALTER 01)
 DISTRITO (lat_ref/lng_ref NULL, radio_km default 5, costo_base — ALTER 02)
@@ -406,7 +448,16 @@ Then ve costo sugerido pero confirma manual el final
 ## Escenario 3
 
 ```gherkin
-Given dos repartidores, uno ocupado
-When asigna
-Then propone el primer disponible (BR-ACC-041)
+Given una solicitud aceptada con un plato pendiente
+When cocina todavía no marca todos los platos como listos
+Then el pedido no se puede asignar
+And el panel muestra "Esperando cocina"
+```
+
+## Escenario 4
+
+```gherkin
+Given todos los detalles activos están listos
+When administración designa un repartidor
+Then el pedido queda "Designado" y sigue pendiente hasta iniciar la ruta
 ```

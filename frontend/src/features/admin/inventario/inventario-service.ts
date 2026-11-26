@@ -37,17 +37,22 @@ export interface MovimientoLista {
 
 export interface Receta {
   id: number;
-  productoId: number;
-  producto: string;
   insumoId: number;
   insumo: string;
   cantidad: number;
   unidad: string;
-  estado: 'A' | 'I' | 'E';
+  estado: 'A' | 'I';
+}
+
+export interface RecetaGrupo {
+  productoId: number;
+  producto: string;
+  estado: 'A' | 'I' | 'M';
+  insumos: Receta[];
 }
 
 export interface RecetaLista {
-  data: Receta[];
+  data: RecetaGrupo[];
   page: number;
   limit: number;
   total: number;
@@ -113,26 +118,14 @@ export function getStockBajo(): Promise<StockInsumoView[]> {
 export function getStockInsumos(f: {
   productoId?: number;
   nombre?: string;
-  categoriaId?: number;
   unidadId?: number;
-  stockMinimoDesde?: number;
-  stockMinimoHasta?: number;
-  stockActualDesde?: number;
-  stockActualHasta?: number;
-  soloBajoStock?: boolean;
   ordenarPor?: 'nombre' | 'stock_actual' | 'stock_minimo';
   ordenDireccion?: 'asc' | 'desc';
 }): Promise<StockInsumoView[]> {
   const q = new URLSearchParams();
   if (f.productoId) q.set('productoId', String(f.productoId));
   if (f.nombre) q.set('nombre', f.nombre);
-  if (f.categoriaId) q.set('categoriaId', String(f.categoriaId));
   if (f.unidadId) q.set('unidadId', String(f.unidadId));
-  if (f.stockMinimoDesde !== undefined) q.set('stockMinimoDesde', String(f.stockMinimoDesde));
-  if (f.stockMinimoHasta !== undefined) q.set('stockMinimoHasta', String(f.stockMinimoHasta));
-  if (f.stockActualDesde !== undefined) q.set('stockActualDesde', String(f.stockActualDesde));
-  if (f.stockActualHasta !== undefined) q.set('stockActualHasta', String(f.stockActualHasta));
-  if (f.soloBajoStock !== undefined) q.set('soloBajoStock', String(f.soloBajoStock));
   if (f.ordenarPor) q.set('ordenarPor', f.ordenarPor);
   if (f.ordenDireccion) q.set('ordenDireccion', f.ordenDireccion);
   return fetch(`${BASE}/stock?${q.toString()}`, { headers: headers() }).then(lanzar<StockInsumoView[]>);
@@ -162,14 +155,22 @@ export function listarRecetas(f: { page: number; limit: number; productoId?: num
   return fetch(`${BASE}/recetas?${q.toString()}`, { headers: headers() }).then(lanzar<RecetaLista>);
 }
 
-export function crearReceta(input: { productoId: number; insumoId: number; cantidad: number }): Promise<Receta> {
-  return fetch(`${BASE}/recetas`, { method: 'POST', headers: headers(), body: JSON.stringify(input) }).then(lanzar<Receta>);
+export function crearReceta(input: { productoId: number; insumos: { insumoId: number; cantidad: number }[] }): Promise<number> {
+  return fetch(`${BASE}/recetas`, { method: 'POST', headers: headers(), body: JSON.stringify(input) }).then(lanzar<number>);
 }
 
-export function actualizarReceta(id: number, input: { cantidad?: number; estado?: 'A' | 'I' }): Promise<Receta> {
+export function actualizarReceta(id: number, input: { insumos: { insumoId: number; cantidad: number }[] }): Promise<number> {
+  return fetch(`${BASE}/recetas/${id}`, {
+    method: 'PUT',
+    headers: headers(),
+    body: JSON.stringify(input),
+  }).then(lanzar<number>);
+}
+
+export function actualizarEstadoReceta(id: number, estado: 'A' | 'I'): Promise<RecetaGrupo> {
   return fetch(`${BASE}/recetas/${id}`, {
     method: 'PATCH',
     headers: headers(),
-    body: JSON.stringify(input),
-  }).then(lanzar<Receta>);
+    body: JSON.stringify({ estado }),
+  }).then(lanzar<RecetaGrupo>);
 }

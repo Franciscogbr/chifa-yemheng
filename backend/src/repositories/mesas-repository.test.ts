@@ -9,11 +9,11 @@ vi.mock('../config/supabase.js', () => ({
   supabase: { from: mocks.from, rpc: mocks.rpc },
 }));
 
-import { listarClientesMesa } from './mesas-repository.js';
+import { listarClientesMesa, obtenerPorQr } from './mesas-repository.js';
 
 function builder(result: { data: unknown; error: null }) {
   const query: Record<string, any> = {};
-  for (const method of ['select', 'eq', 'order', 'limit', 'neq']) {
+  for (const method of ['select', 'eq', 'order', 'limit', 'neq', 'in', 'gte', 'lte']) {
     query[method] = vi.fn(() => query);
   }
   query.maybeSingle = vi.fn().mockResolvedValue(result);
@@ -168,5 +168,126 @@ describe('listarClientesMesa', () => {
       clientes: [],
     });
     expect(mocks.from).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not consider a reservation active after its latest order was paid', async () => {
+    const responses: Record<string, { data: unknown; error: null }> = {
+      mesa: {
+        data: {
+          id_mesa: 3,
+          numero: '03',
+          capacidad: 4,
+          detalle: null,
+          codigo_qr: 'mesa-03',
+          estado: 'A',
+          id_ambiente: 1,
+          ambiente: { n_ambiente: 'Principal' },
+          id_tipomesa: 1,
+          tipo_mesa: { descripcion: 'Regular', cargo_servicio: 0 },
+          id_estadomesa: 1,
+          estado_mesa: { descripcion: 'LIBRE', color: '#000000' },
+        },
+        error: null,
+      },
+      reserva: { data: [{ id_reserva: 17 }], error: null },
+      pedido: { data: [{ id_reserva: 17, facturado: 'S', anulado: 'N', estado: 'A' }], error: null },
+    };
+    mocks.from.mockImplementation((table: string) => builder(responses[table] ?? { data: [], error: null }));
+
+    await expect(obtenerPorQr('mesa-03')).resolves.toMatchObject({
+      id: 3,
+      estadoOperativo: 'LIBRE',
+      tieneReservaActivaHoy: false,
+    });
+  });
+
+  it('keeps a confirmed reservation active until an order is closed', async () => {
+    const responses: Record<string, { data: unknown; error: null }> = {
+      mesa: {
+        data: {
+          id_mesa: 3,
+          numero: '03',
+          capacidad: 4,
+          detalle: null,
+          codigo_qr: 'mesa-03',
+          estado: 'A',
+          id_ambiente: 1,
+          ambiente: { n_ambiente: 'Principal' },
+          id_tipomesa: 1,
+          tipo_mesa: { descripcion: 'Regular', cargo_servicio: 0 },
+          id_estadomesa: 3,
+          estado_mesa: { descripcion: 'RESERVADA', color: '#000000' },
+        },
+        error: null,
+      },
+      reserva: { data: [{ id_reserva: 17 }], error: null },
+      pedido: { data: [], error: null },
+    };
+    mocks.from.mockImplementation((table: string) => builder(responses[table] ?? { data: [], error: null }));
+
+    await expect(obtenerPorQr('mesa-03')).resolves.toMatchObject({
+      id: 3,
+      tieneReservaActivaHoy: true,
+    });
+  });
+
+  it('does not block a free table for a reservation without an active order', async () => {
+    const responses: Record<string, { data: unknown; error: null }> = {
+      mesa: {
+        data: {
+          id_mesa: 3,
+          numero: '03',
+          capacidad: 4,
+          detalle: null,
+          codigo_qr: 'mesa-03',
+          estado: 'A',
+          id_ambiente: 1,
+          ambiente: { n_ambiente: 'Principal' },
+          id_tipomesa: 1,
+          tipo_mesa: { descripcion: 'Regular', cargo_servicio: 0 },
+          id_estadomesa: 1,
+          estado_mesa: { descripcion: 'LIBRE', color: '#000000' },
+        },
+        error: null,
+      },
+      reserva: { data: [{ id_reserva: 17 }], error: null },
+      pedido: { data: [], error: null },
+    };
+    mocks.from.mockImplementation((table: string) => builder(responses[table] ?? { data: [], error: null }));
+
+    await expect(obtenerPorQr('mesa-03')).resolves.toMatchObject({
+      estadoOperativo: 'LIBRE',
+      tieneReservaActivaHoy: false,
+    });
+  });
+
+  it('does not consider an annulled reservation order joinable', async () => {
+    const responses: Record<string, { data: unknown; error: null }> = {
+      mesa: {
+        data: {
+          id_mesa: 3,
+          numero: '03',
+          capacidad: 4,
+          detalle: null,
+          codigo_qr: 'mesa-03',
+          estado: 'A',
+          id_ambiente: 1,
+          ambiente: { n_ambiente: 'Principal' },
+          id_tipomesa: 1,
+          tipo_mesa: { descripcion: 'Regular', cargo_servicio: 0 },
+          id_estadomesa: 1,
+          estado_mesa: { descripcion: 'LIBRE', color: '#000000' },
+        },
+        error: null,
+      },
+      reserva: { data: [{ id_reserva: 17 }], error: null },
+      pedido: { data: [{ id_reserva: 17, facturado: 'N', anulado: 'S', estado: 'A' }], error: null },
+    };
+    mocks.from.mockImplementation((table: string) => builder(responses[table] ?? { data: [], error: null }));
+
+    await expect(obtenerPorQr('mesa-03')).resolves.toMatchObject({
+      estadoOperativo: 'LIBRE',
+      tieneReservaActivaHoy: false,
+    });
   });
 });

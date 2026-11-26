@@ -1,16 +1,21 @@
-import { useEffect, useState } from 'react';
-import { useParams, Link } from 'react-router-dom';
-import { Receipt, FileText, ArrowLeft } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { useParams, useSearchParams, Link } from 'react-router-dom';
+import { Download, Receipt, FileText } from 'lucide-react';
 import { Loading } from '../../../components/ui';
 import { useClienteAuth } from '../auth/cliente-auth-context';
 import { API_URL } from '../../../lib/api-url';
+import type { jsPDF as JsPDF } from 'jspdf';
 
 export function ClienteComprobantePage() {
   const { id } = useParams();
+  const [searchParams] = useSearchParams();
   const { token } = useClienteAuth();
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [descargandoPdf, setDescargandoPdf] = useState(false);
+  const [errorPdf, setErrorPdf] = useState<string | null>(null);
+  const descargaAutomaticaRealizada = useRef(false);
 
   useEffect(() => {
     if (!token || !id) return;
@@ -33,6 +38,17 @@ export function ClienteComprobantePage() {
       .finally(() => setLoading(false));
   }, [token, id]);
 
+  useEffect(() => {
+    if (
+      searchParams.get('descargar') === '1'
+      && data
+      && !descargaAutomaticaRealizada.current
+    ) {
+      descargaAutomaticaRealizada.current = true;
+      void descargarPdf();
+    }
+  });
+
   if (loading) return (
     <div className="y-shell" style={{ padding: 24 }}><Loading text="Cargando comprobante…" /></div>
   );
@@ -44,7 +60,7 @@ export function ClienteComprobantePage() {
           <Receipt size={32} style={{ marginBottom: 12 }} />
           <h2 style={{ margin: '0 0 8px', fontSize: 18 }}>Comprobante no disponible</h2>
           <p style={{ color: 'var(--muted)', fontSize: 13, margin: 0 }}>{error || 'No se encontró el comprobante.'}</p>
-          <Link className="y-btn line" to="/cliente/historial" style={{ marginTop: 16, display: 'inline-flex' }}>Volver al historial</Link>
+          <Link className="y-btn line" to="/cliente/compras" style={{ marginTop: 16, display: 'inline-flex' }}>Volver a mis comprobantes</Link>
         </div>
       </div>
     );
@@ -74,19 +90,213 @@ export function ClienteComprobantePage() {
   const estadoVenta = venta?.estado ?? 'E';
   const estadoLabel = estadoVenta === 'A' ? 'ANULADA' : 'EMITIDA';
 
-  const qrData = `${comprobante?.serie ?? 'B001'}-${comprobante?.numero ?? '00000000'}-${total}`;
-
   const tieneDescuento = descuento > 0;
   const tieneServicio = servicio > 0;
 
   const tipoDocLabel = venta?.tipodocumento === '01' ? 'Factura Electrónica' : 'Boleta Electrónica';
 
+  async function descargarPdf() {
+    setDescargandoPdf(true);
+    setErrorPdf(null);
+    try {
+      const [{ jsPDF }, { default: autoTable }] = await Promise.all([
+        import('jspdf'),
+        import('jspdf-autotable'),
+      ]);
+      const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: [80, 297] });
+      const centro = 40;
+      const ancho = 72;
+      let y = 8;
+
+      pdf.setTextColor(0, 0, 0);
+      pdf.setFont('helvetica', 'bold');
+      pdf.setFontSize(12);
+      const nombreEmisorLineas = pdf.splitTextToSize(nombreEmisor, ancho);
+      pdf.text(nombreEmisorLineas, centro, y, { align: 'center' });
+      y += nombreEmisorLineas.length * 5 + 1;
+
+      pdf.setFont('helvetica', 'normal');
+      pdf.setFontSize(8);
+      for (const linea of [`RUC: ${rucEmisor}`, dirEmisor]) {
+        if (!linea) continue;
+        const lineas = pdf.splitTextToSize(linea, ancho);
+        pdf.text(lineas, centro, y, { align: 'center' });
+        y += lineas.length * 3.5;
+      }
+
+      y += 2;
+      pdf.setFont('helvetica', 'bold');
+      pdf.setFontSize(10);
+      pdf.text(tipoDocLabel, centro, y, { align: 'center' });
+      y += 4;
+      pdf.setFontSize(9);
+      pdf.text(`${comprobante?.serie ?? '—'}-${comprobante?.numero ?? '—'}`, centro, y, { align: 'center' });
+      y += 4;
+      pdf.setFont('helvetica', 'normal');
+      pdf.setFontSize(8);
+      pdf.text(`${fecha} ${hora} · ${estadoLabel}`, centro, y, { align: 'center' });
+      y += 4;
+      pdf.line(4, y, 76, y);
+      y += 4;
+
+      for (const [etiqueta, valor] of [
+        ['Cliente', nombreCliente],
+        [tipoDocCliente, docCliente],
+        ['Atendió', cajero],
+        ['Mesa', String(pedido?.id_mesa ?? '—')],
+      ]) {
+        const lineas = pdf.splitTextToSize(`${etiqueta}: ${valor}`, ancho);
+        pdf.text(lineas, 4, y);
+        y += lineas.length * 3.5;
+      }
+
+      const columnas: { header: string; dataKey: string }[] = [
+        { header: 'Producto', dataKey: 'producto' },
+        { header: 'Cant.', dataKey: 'cantidad' },
+        { header: 'P.Unit.', dataKey: 'precio' },
+        ...(tieneDescuento ? [{ header: 'Desc.', dataKey: 'descuento' }] : []),
+        { header: 'Importe', dataKey: 'importe' },
+      ];
+      const filas: Record<string, string>[] = (detalles ?? []).map((detalle: Record<string, unknown>) => {
+        const cantidad = Number(detalle.cantidad ?? 0);
+        const esCombo = detalle.es_combo_principal === 'S';
+        return {
+          producto: esCombo ? `${cantidad} x ${String(detalle.producto ?? '')}` : String(detalle.producto ?? ''),
+          cantidad: esCombo ? '' : String(detalle.cantidad ?? ''),
+          precio: esCombo ? '' : Number(detalle.precio_unitario ?? 0).toFixed(2),
+          ...(tieneDescuento ? { descuento: Number(detalle.descuento ?? 0).toFixed(2) } : {}),
+          importe: Number(detalle.sub_total ?? 0).toFixed(2),
+        };
+      });
+      const anchosColumnas = tieneDescuento
+        ? { producto: 28, cantidad: 8, precio: 11, descuento: 9, importe: 16 }
+        : { producto: 36, cantidad: 8, precio: 12, importe: 16 };
+
+      autoTable(pdf, {
+        startY: y,
+        head: [columnas.map((columna) => columna.header)],
+        body: filas.map((fila: Record<string, string>) => columnas.map((columna) => fila[columna.dataKey] ?? '')),
+        theme: 'plain',
+        margin: { left: 4, right: 4 },
+        styles: { fontSize: 7, cellPadding: 1, textColor: [0, 0, 0], lineColor: [0, 0, 0], lineWidth: 0.1, overflow: 'linebreak' },
+        headStyles: { fontStyle: 'bold', lineWidth: 0.2 },
+        columnStyles: Object.fromEntries(
+          Object.entries(anchosColumnas).map(([key, cellWidth]) => [
+            columnas.findIndex((columna) => columna.dataKey === key),
+            { cellWidth, halign: key === 'producto' ? 'left' : 'right' },
+          ]),
+        ),
+      });
+
+      const finTabla = (pdf as JsPDF & { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY ?? y;
+      if (finTabla > 245) pdf.addPage();
+      let resumenY = (finTabla > 245 ? 8 : finTabla + 4);
+      const agregarImporte = (etiqueta: string, importe: number, negrita = false) => {
+        pdf.setFont('helvetica', negrita ? 'bold' : 'normal');
+        pdf.text(etiqueta, 4, resumenY);
+        pdf.text(importe.toFixed(2), 76, resumenY, { align: 'right' });
+        resumenY += 4;
+      };
+
+      agregarImporte('Subtotal', subtotal);
+      if (tieneDescuento) agregarImporte('Descuento', -descuento);
+      agregarImporte('IGV (18%)', igv);
+      if (tieneServicio) agregarImporte('Servicio', servicio);
+      agregarImporte('TOTAL', total, true);
+
+      if ((pagos ?? []).length > 0) {
+        resumenY += 2;
+        pdf.setFont('helvetica', 'bold');
+        pdf.text('Formas de pago', 4, resumenY);
+        resumenY += 4;
+        pdf.setFont('helvetica', 'normal');
+        for (const pago of pagos as any[]) {
+          const relacionMetodo = Array.isArray(pago.metodo_pago) ? pago.metodo_pago[0] : pago.metodo_pago;
+          const metodo = relacionMetodo?.n_metodopago
+            ?? (pago.metodoPagoId === 1 ? 'Efectivo' : pago.metodoPagoId === 2 ? 'Tarjeta' : 'Yape/Plin');
+          pdf.text(String(metodo), 4, resumenY);
+          pdf.text(Number(pago.monto ?? 0).toFixed(2), 76, resumenY, { align: 'right' });
+          resumenY += 4;
+        }
+      }
+
+      resumenY += 3;
+      pdf.line(4, resumenY, 76, resumenY);
+      resumenY += 4;
+      pdf.setFontSize(7);
+      const pie = pdf.splitTextToSize(
+        `${nombreEmisor} · ${rucEmisor} · Gracias por su compra. Representación impresa para control interno; no acredita emisión ni validación ante SUNAT.`,
+        ancho,
+      );
+      pdf.text(pie, centro, resumenY, { align: 'center' });
+
+      const tipoArchivo = venta?.tipodocumento === '01' ? 'factura' : 'boleta';
+      const serie = String(comprobante?.serie ?? 'comprobante').replace(/[^\w-]/g, '_');
+      const numero = String(comprobante?.numero ?? '').replace(/[^\w-]/g, '_');
+      pdf.save(`${tipoArchivo}-${serie}-${numero}.pdf`);
+    } catch (error) {
+      setErrorPdf(error instanceof Error ? `No se pudo generar el PDF: ${error.message}` : 'No se pudo generar el PDF. Inténtalo nuevamente.');
+    } finally {
+      setDescargandoPdf(false);
+    }
+  }
+
   return (
     <div className="y-shell" style={{ padding: '24px 16px 140px', maxWidth: 900, margin: '0 auto' }}>
-      <div className="flex items-center justify-between mb-6">
-        <Link to="/cliente/historial" className="flex items-center gap-2 y-icon-btn" aria-label="Volver">
-          <ArrowLeft size={18} />
-        </Link>
+      <style>{`
+        @page {
+          size: 80mm auto;
+          margin: 3mm;
+        }
+        @media print {
+          html, body, #root {
+            width: 80mm !important;
+            min-width: 0 !important;
+            margin: 0 !important;
+            padding: 0 !important;
+            background: #fff !important;
+          }
+          body * {
+            visibility: hidden !important;
+          }
+          .cliente-comprobante-print,
+          .cliente-comprobante-print * {
+            visibility: visible !important;
+          }
+          .cliente-comprobante-print {
+            position: absolute !important;
+            top: 0 !important;
+            left: 0 !important;
+            width: 74mm !important;
+            max-width: 74mm !important;
+            margin: 0 !important;
+            padding: 0 !important;
+            border: 0 !important;
+            border-radius: 0 !important;
+            box-shadow: none !important;
+            background: #fff !important;
+            color: #000 !important;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace !important;
+            font-size: 10pt !important;
+            print-color-adjust: exact;
+            -webkit-print-color-adjust: exact;
+          }
+          .cliente-comprobante-print table {
+            width: 100% !important;
+            table-layout: fixed !important;
+          }
+          .cliente-comprobante-print th,
+          .cliente-comprobante-print td {
+            padding: 1mm !important;
+            overflow-wrap: anywhere !important;
+            color: #000 !important;
+          }
+          .cliente-comprobante-actions {
+            display: none !important;
+          }
+        }
+      `}</style>
+      <div className="mb-6">
         <div>
           <h2 className="font-d" style={{ margin: 0, fontSize: 22 }}>Comprobante de venta</h2>
           <p style={{ color: 'var(--text-muted)', fontSize: 13, margin: '4px 0 0' }}>
@@ -98,7 +308,21 @@ export function ClienteComprobantePage() {
       {error && <div className="y-panel" style={{ padding: 16, textAlign: 'center' }}>{error}</div>}
 
       {data && (
-        <div style={{ border: '1px solid var(--border)', borderRadius: 12, padding: 24, background: '#fff' }}>
+        <div
+          className="cliente-comprobante-print"
+          style={{
+            border: '1px solid var(--border)',
+            borderRadius: 12,
+            padding: 24,
+            background: '#fff',
+            width: '100%',
+            maxWidth: '80mm',
+            margin: '0 auto',
+            color: '#000',
+            fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace',
+            fontSize: 11,
+          }}
+        >
           <div className="flex justify-between items-start mb-6">
             <div className="flex-1">
               <h1 className="text-2xl font-bold text-brown-800 tracking-tighter uppercase">{nombreEmisor}</h1>
@@ -151,11 +375,12 @@ export function ClienteComprobantePage() {
             <tbody>
               {(detalles ?? []).map((d: any, i: number) => {
                 const descItem = Number(d.descuento ?? 0);
+                const esCombo = d.es_combo_principal === 'S';
                 return (
                   <tr key={i} className="border-b border-gray-100 last:border-0">
-                    <td className="px-2 py-1">{d.producto}</td>
-                    <td className="px-2 py-1 text-right">{d.cantidad}</td>
-                    <td className="px-2 py-1 text-right">{Number(d.precio_unitario).toFixed(2)}</td>
+                    <td className="px-2 py-1">{esCombo ? `${d.cantidad} x ${d.producto}` : d.producto}</td>
+                    <td className="px-2 py-1 text-right">{esCombo ? '' : d.cantidad}</td>
+                    <td className="px-2 py-1 text-right">{esCombo ? '' : Number(d.precio_unitario).toFixed(2)}</td>
                     {tieneDescuento ? <td className="px-2 py-1 text-right">{descItem.toFixed(2)}</td> : null}
                     <td className="px-2 py-1 text-right font-bold">{Number(d.sub_total).toFixed(2)}</td>
                   </tr>
@@ -210,52 +435,35 @@ export function ClienteComprobantePage() {
             </div>
           )}
 
-          <div className="mt-4 flex items-center gap-4">
-            <div className="flex-shrink-0">
-              <div className="text-[10px] text-gray-600 text-center">Código de verificación</div>
-              <div className="flex items-center justify-center">
-                <svg width="100" height="100" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" style={{ background: '#fff', padding: 4 }}>
-                  <foreignObject width="100%" height="100%">
-                    <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '8px', fontFamily: 'monospace' }}>
-                      {qrData}
-                    </div>
-                  </foreignObject>
-                </svg>
-              </div>
-              <div className="text-[10px] text-gray-500 text-center mt-1">{qrData}</div>
-            </div>
-          </div>
-
           <div className="mt-6 pt-4 border-t border-gray-200 text-center text-xs text-gray-500">
             <div>{nombreEmisor}</div>
             <div>{rucEmisor}</div>
             <div>{dirEmisor}</div>
             <div className="mt-1">Gracias por su compra</div>
+            <div className="mt-2">Representación impresa para control interno; no acredita emisión ni validación ante SUNAT.</div>
           </div>
 
-          <div className="mt-6 flex justify-end gap-2">
+          <div className="cliente-comprobante-actions mt-6 flex flex-wrap justify-end gap-2">
+            {errorPdf && <p role="alert" style={{ width: '100%', color: '#b42318', fontSize: 12 }}>{errorPdf}</p>}
+            <Link
+              to="/cliente/compras"
+              className="inline-flex items-center gap-2 rounded border border-gray-400 px-4 py-2 text-sm font-semibold text-gray-700"
+            >
+              Cerrar
+            </Link>
             <button
               onClick={() => window.print()}
-              className="px-4 py-2 bg-brown-600 text-white rounded hover:bg-brown-700 text-sm font-semibold"
+              className="inline-flex items-center gap-2 rounded bg-brown-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brown-700"
             >
               <FileText size={16} /> Imprimir
             </button>
             <button
-              onClick={() => {
-                const html = document.documentElement.innerHTML;
-                const printWindow = window.open('', '_blank');
-                printWindow?.document.write(`
-                  <html><head><title>Comprobante</title></head>
-                  <body style="font-family: sans-serif;">${html}</body>
-                </html>`);
-                printWindow?.document.close();
-                printWindow?.focus();
-                printWindow?.print();
-                printWindow?.close();
-              }}
-              className="px-4 py-2 bg-gray-900 text-white rounded hover:bg-gray-700 text-sm font-semibold"
+              type="button"
+              onClick={() => void descargarPdf()}
+              disabled={descargandoPdf}
+              className="inline-flex items-center gap-2 rounded bg-brown-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brown-700 disabled:cursor-wait disabled:opacity-60"
             >
-              <FileText size={16} /> PDF
+              <Download size={16} /> {descargandoPdf ? 'Generando PDF…' : 'Descargar PDF'}
             </button>
           </div>
         </div>

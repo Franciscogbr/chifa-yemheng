@@ -1,4 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { LocateFixed, LoaderCircle } from 'lucide-react';
+import { NumericInput } from '../../../components/numeric-input';
+import { Loading } from '../../../components/ui';
 import { MapLeaflet } from '../../../shared/ui/MapLeaflet';
 import { api } from '../../../shared/services/api-client';
 import {
@@ -7,6 +10,7 @@ import {
   guardarTarifaDistrito,
   listarTarifasDistrito,
   reversarGeocodificacion,
+  reversarGeocodificacionDetallada,
   sugerirDirecciones,
 } from './delivery-parametros-service';
 import type {
@@ -21,6 +25,35 @@ import type {
 
 const INPUT =
   'w-full rounded-lg border border-[#D9D9D9] bg-[#F5F5F5] px-3.5 py-2.5 text-sm outline-none focus:border-[#A61E22]';
+
+function normalizarNombreGeografico(nombre: string): string {
+  return nombre
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/^(departamento|provincia|distrito)\s+(de|del)\s+/, '')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim();
+}
+
+function buscarUbicacionMaestra<T>(
+  registros: T[],
+  obtenerNombre: (registro: T) => string,
+  candidatos: string[],
+): T | null {
+  const normalizados = candidatos.map(normalizarNombreGeografico).filter(Boolean);
+  const exacto = registros.find((registro) =>
+    normalizados.includes(normalizarNombreGeografico(obtenerNombre(registro))),
+  );
+  if (exacto) return exacto;
+
+  return registros.find((registro) => {
+    const nombre = normalizarNombreGeografico(obtenerNombre(registro));
+    return nombre.length >= 3 && normalizados.some((candidato) =>
+      candidato.length >= 3 && (candidato.includes(nombre) || nombre.includes(candidato)),
+    );
+  }) ?? null;
+}
 
 export function ParametrosDeliveryPage() {
   const [params, setParams] = useState<ParametrosNegocio | null>(null);
@@ -39,6 +72,7 @@ export function ParametrosDeliveryPage() {
   const [tarifaModal, setTarifaModal] = useState<TarifaDistrito | null>(null);
   const [tarifaForm, setTarifaForm] = useState<TarifaForm | null>(null);
   const [guardando, setGuardando] = useState(false);
+  const [guardandoConfiguracionLocal, setGuardandoConfiguracionLocal] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
   const [busqueda, setBusqueda] = useState('');
@@ -120,7 +154,12 @@ export function ParametrosDeliveryPage() {
     if (s[0]) setCentroMapa([s[0].lat, s[0].lng]);
   };
 
-  const aplicarUbicacion = async (lat: number, lng: number) => {
+  const aplicarUbicacion = async (
+    lat: number,
+    lng: number,
+    exigirDireccion = false,
+    filtrarGeografia = false,
+  ) => {
     const requestId = ++ubicacionRequestRef.current;
     setUbicacionCargando(true);
     setErrorUbicacion(null);
@@ -128,34 +167,130 @@ export function ParametrosDeliveryPage() {
     setCentroMapa([lat, lng]);
     setPuntoLocalVista([lat, lng]);
 
-    const dir = await reversarGeocodificacion(lat, lng);
+    const dir = filtrarGeografia
+      ? await reversarGeocodificacionDetallada(lat, lng)
+      : await reversarGeocodificacion(lat, lng);
     if (requestId !== ubicacionRequestRef.current) return;
-    const direccionActualizada = dir?.slice(0, 200) ?? null;
-    setDireccion(direccionActualizada ?? '');
-
-    try {
-      const input: Partial<ParametrosNegocio> = {
-        latLocal: lat,
-        lngLocal: lng,
-        direccionLocal: direccionActualizada,
-      };
-      const p = await actualizarParametros(input);
-      if (requestId !== ubicacionRequestRef.current) return;
-      setParams(p);
-      setDireccion(p.direccionLocal ?? '');
+    const direccionActualizada = typeof dir === 'string'
+      ? dir.slice(0, 200)
+      : dir?.etiqueta.slice(0, 200) ?? null;
+    if (exigirDireccion && !direccionActualizada) {
       setPuntoLocalVista(null);
-      setAviso(
-        direccionActualizada
-          ? 'Punto y dirección del local actualizados.'
-          : 'Punto actualizado; no se pudo reconocer la dirección automáticamente.',
+      setCentroMapa(
+        params?.latLocal != null && params.lngLocal != null
+          ? [params.latLocal, params.lngLocal]
+          : null,
       );
-    } catch (saveError) {
-      if (requestId !== ubicacionRequestRef.current) return;
-      console.error('Error guardando la ubicación del local:', saveError);
-      setErrorUbicacion('No se pudo guardar el punto del local y su dirección.');
-    } finally {
-      if (requestId === ubicacionRequestRef.current) setUbicacionCargando(false);
+      setErrorUbicacion('No se pudo detectar la dirección de esta ubicación. Inténtalo nuevamente o selecciónala en el mapa.');
+      setUbicacionCargando(false);
+      return;
     }
+    setDireccion(direccionActualizada ?? '');
+    if (direccionActualizada) setBusqueda(direccionActualizada);
+
+    let mensajeFiltros = '';
+    if (filtrarGeografia && dir && typeof dir !== 'string') {
+      const componentes = dir.componentes;
+      const departamentosDetectados = [
+        componentes.state,
+        componentes.region,
+        componentes.state_district,
+      ].filter((valor): valor is string => Boolean(valor));
+      const provinciasDetectadas = [
+        componentes.province,
+        componentes.county,
+        componentes.municipality,
+      ].filter((valor): valor is string => Boolean(valor));
+      const distritosDetectados = [
+        componentes.city_district,
+        componentes.suburb,
+        componentes.neighbourhood,
+        componentes.city,
+        componentes.town,
+        componentes.village,
+        componentes.hamlet,
+        componentes.borough,
+        componentes.municipality,
+        componentes.county,
+      ].filter((valor): valor is string => Boolean(valor));
+      const todosLosComponentes = Object.values(componentes);
+      const departamento = buscarUbicacionMaestra(
+        departamentos,
+        (registro) => registro.d_departamento,
+        [...departamentosDetectados, ...todosLosComponentes],
+      );
+      const provinciasDisponibles = provincias.filter((registro) =>
+        !departamento || registro.id_departamento === departamento.id_departamento,
+      );
+      const provincia = buscarUbicacionMaestra(
+        provinciasDisponibles,
+        (registro) => registro.d_provincia,
+        [...provinciasDetectadas, ...todosLosComponentes],
+      );
+      const distritosDisponibles = distritos.filter((registro) =>
+        !provincia || registro.id_provincia === provincia.id_provincia,
+      );
+      const distrito = buscarUbicacionMaestra(
+        distritosDisponibles,
+        (registro) => registro.d_distrito,
+        [...distritosDetectados, ...todosLosComponentes],
+      );
+
+      setDepartamentoFiltro(departamento?.id_departamento ?? null);
+      setProvinciaFiltro(provincia?.id_provincia ?? null);
+      setDistritoFiltro(distrito?.id_distrito ?? null);
+
+      const nivelesDetectados = [departamento, provincia, distrito].filter(Boolean).length;
+      mensajeFiltros = nivelesDetectados === 3
+        ? `Filtros de tarifas: ${departamento?.d_departamento} / ${provincia?.d_provincia} / ${distrito?.d_distrito}.`
+        : nivelesDetectados > 0
+          ? 'Se aplicaron los filtros geográficos que se pudieron reconocer; revisa departamento, provincia y distrito.'
+          : 'No se reconoció la ubicación en los filtros del tarifario; puedes seleccionarlos manualmente.';
+    } else if (filtrarGeografia) {
+      setDepartamentoFiltro(null);
+      setProvinciaFiltro(null);
+      setDistritoFiltro(null);
+      mensajeFiltros = 'No se reconoció la ubicación para filtrar tarifas; puedes seleccionar los filtros manualmente.';
+    }
+
+    if (requestId !== ubicacionRequestRef.current) return;
+    setAviso(
+      direccionActualizada
+        ? `Punto y dirección detectados. Guarda la configuración para aplicar los cambios.${mensajeFiltros ? ` ${mensajeFiltros}` : ''}`
+        : `Punto seleccionado. Completa la dirección y guarda la configuración.${mensajeFiltros ? ` ${mensajeFiltros}` : ''}`,
+    );
+    setUbicacionCargando(false);
+  };
+
+  const usarMiUbicacion = () => {
+    setErrorUbicacion(null);
+    setAviso(null);
+    if (!navigator.geolocation) {
+      setErrorUbicacion('Este navegador no permite obtener la ubicación. Puedes fijar el punto directamente en el mapa.');
+      return;
+    }
+
+    setUbicacionCargando(true);
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        void aplicarUbicacion(
+          Number(position.coords.latitude.toFixed(6)),
+          Number(position.coords.longitude.toFixed(6)),
+          true,
+          true,
+        );
+      },
+      (geoError) => {
+        setUbicacionCargando(false);
+        const mensaje = geoError.code === geoError.PERMISSION_DENIED
+          ? 'No se autorizó el acceso a tu ubicación. Permítelo en el navegador e inténtalo nuevamente.'
+          : geoError.code === geoError.POSITION_UNAVAILABLE
+            ? 'El dispositivo no pudo determinar la ubicación. Revisa que el GPS esté activo.'
+            : 'La búsqueda de ubicación tardó demasiado. Inténtalo nuevamente.';
+        setErrorUbicacion(mensaje);
+      },
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 },
+    );
   };
 
   const buscarDireccion = async (q: string) => {
@@ -173,26 +308,41 @@ export function ParametrosDeliveryPage() {
     }
   };
 
-  const guardarDireccion = async () => {
-    try {
-      const p = await actualizarParametros({ direccionLocal: direccion.trim() });
-      setParams(p);
-      setAviso('Dirección actualizada.');
-    } catch {
-      setError('No se pudo guardar la dirección.');
-    }
-  };
-
-  const guardarRadio = async () => {
+  const guardarConfiguracionLocal = async () => {
+    if (!params) return;
     const valor = radioCobertura.trim();
+    const radio = valor === '' ? null : Number(valor);
+    if (radio !== null && (!Number.isFinite(radio) || radio < 0)) {
+      setErrorUbicacion('El radio de cobertura debe ser un número mayor o igual a cero.');
+      return;
+    }
+
+    const punto = puntoLocalVista ?? (
+      params.latLocal != null && params.lngLocal != null
+        ? [params.latLocal, params.lngLocal] as [number, number]
+        : null
+    );
+    setGuardandoConfiguracionLocal(true);
+    setErrorUbicacion(null);
+    setAviso(null);
     try {
       const p = await actualizarParametros({
-        radioCoberturaKm: valor === '' ? null : Number(valor),
+        latLocal: punto?.[0] ?? null,
+        lngLocal: punto?.[1] ?? null,
+        direccionLocal: direccion.trim() || null,
+        radioCoberturaKm: radio,
       });
       setParams(p);
-      setAviso(valor === '' ? 'Sin límite de cobertura.' : 'Radio de cobertura actualizado.');
-    } catch {
-      setError('No se pudo guardar el radio de cobertura.');
+      setDireccion(p.direccionLocal ?? '');
+      setRadioCobertura(p.radioCoberturaKm != null ? String(p.radioCoberturaKm) : '');
+      setPuntoLocalVista(null);
+      setCentroMapa(null);
+      setAviso('Ubicación, dirección y cobertura guardadas.');
+    } catch (saveError) {
+      console.error('Error guardando la configuración del local:', saveError);
+      setErrorUbicacion('No se pudo guardar la ubicación, dirección y cobertura del local.');
+    } finally {
+      setGuardandoConfiguracionLocal(false);
     }
   };
 
@@ -251,10 +401,7 @@ export function ParametrosDeliveryPage() {
       </div>
 
       {cargando ? (
-        <div className="rounded-xl bg-white p-6 shadow-sm">
-          <div className="h-8 animate-pulse rounded bg-[#F5F5F5]" />
-          <div className="mt-3 h-8 animate-pulse rounded bg-[#F5F5F5]" />
-        </div>
+        <Loading text="Cargando parámetros de delivery…" />
       ) : error ? (
         <div className="rounded-xl bg-white p-6 text-center shadow-sm">
           <p>{error}</p>
@@ -271,7 +418,20 @@ export function ParametrosDeliveryPage() {
 
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
             <div className="rounded-xl bg-white p-4 shadow-sm">
-              <h2 className="font-[Newsreader] text-lg font-medium text-[#7F1518]">Punto del local</h2>
+              <div className="flex items-center justify-between gap-3">
+                <h2 className="font-[Newsreader] text-lg font-medium text-[#7F1518]">Punto del local</h2>
+                <button
+                  type="button"
+                  onClick={usarMiUbicacion}
+                  disabled={ubicacionCargando}
+                  className="inline-flex shrink-0 cursor-pointer items-center gap-2 rounded-lg bg-[#A61E22] px-3 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#7F1518] disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  {ubicacionCargando
+                    ? <LoaderCircle size={15} className="animate-spin" aria-hidden="true" />
+                    : <LocateFixed size={15} aria-hidden="true" />}
+                  {ubicacionCargando ? 'Ubicando…' : 'Usar mi ubicación'}
+                </button>
+              </div>
               <p className="mt-1 text-xs text-[#333333]/60">Busque la dirección o haga clic en el mapa para fijar el origen.</p>
               <div className="relative mt-3">
                 <input
@@ -317,8 +477,8 @@ export function ParametrosDeliveryPage() {
                 />
                 <p className="mt-2 text-xs text-[#333333]/60" role={ubicacionCargando ? 'status' : undefined}>
                   {ubicacionCargando
-                    ? 'Consultando y guardando la dirección del nuevo punto…'
-                    : 'El círculo de cobertura se actualiza al cambiar el radio; el punto y su dirección se guardan al seleccionar el mapa.'}
+                    ? 'Detectando la dirección del nuevo punto…'
+                    : 'El punto y la dirección se preparan al seleccionar el mapa. Guarda la configuración para aplicar los cambios.'}
                 </p>
                 {errorUbicacion ? <p className="mt-2 text-xs text-red-700" role="alert">{errorUbicacion}</p> : null}
               </div>
@@ -327,28 +487,11 @@ export function ParametrosDeliveryPage() {
                   <span className="text-[11px] font-bold tracking-wider uppercase opacity-60">Dirección del local</span>
                   <input value={direccion} maxLength={200} onChange={(e) => setDireccion(e.target.value)} className={INPUT} />
                 </label>
-                <button
-                  onClick={() => void guardarDireccion()}
-                  className="cursor-pointer rounded-lg bg-[#F5F5F5] px-4 py-2.5 text-sm font-semibold transition-colors hover:bg-[#D9D9D9]"
-                >
-                  Guardar
-                </button>
               </div>
-              <dl className="mt-3 grid grid-cols-2 gap-3 text-sm">
-                <div className="rounded-lg bg-[#F5F5F5] p-3">
-                  <dt className="text-[11px] font-bold tracking-wider uppercase opacity-60">Latitud</dt>
-                  <dd className="font-semibold">{params?.latLocal ?? '—'}</dd>
-                </div>
-                <div className="rounded-lg bg-[#F5F5F5] p-3">
-                  <dt className="text-[11px] font-bold tracking-wider uppercase opacity-60">Longitud</dt>
-                  <dd className="font-semibold">{params?.lngLocal ?? '—'}</dd>
-                </div>
-              </dl>
-              <div className="mt-3 flex items-end gap-2">
+              <div className="mt-3">
                 <label className="flex flex-1 flex-col gap-1.5">
                   <span className="text-[11px] font-bold tracking-wider uppercase opacity-60">Radio de cobertura (km)</span>
-                  <input
-                    type="number"
+                  <NumericInput
                     step="0.5"
                     min="0"
                     value={radioCobertura}
@@ -357,12 +500,6 @@ export function ParametrosDeliveryPage() {
                     className={INPUT}
                   />
                 </label>
-                <button
-                  onClick={() => void guardarRadio()}
-                  className="cursor-pointer rounded-lg bg-[#F5F5F5] px-4 py-2.5 text-sm font-semibold transition-colors hover:bg-[#D9D9D9]"
-                >
-                  Guardar
-                </button>
               </div>
               <p className="mt-2 text-xs text-[#333333]/60">
                 Distancia máxima de entrega desde el local. El círculo del mapa cambia al editar el número. Vacío o 0 = sin límite.
@@ -372,6 +509,17 @@ export function ParametrosDeliveryPage() {
                   Sin coordenadas: el costo sugerido usará solo la tarifa base.
                 </p>
               ) : null}
+              <div className="mt-5 flex justify-end border-t border-[#F0E7E5] pt-4">
+                <button
+                  type="button"
+                  onClick={() => void guardarConfiguracionLocal()}
+                  disabled={guardandoConfiguracionLocal || ubicacionCargando}
+                  className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-lg bg-[#A61E22] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#7F1518] disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  {guardandoConfiguracionLocal ? <LoaderCircle size={16} className="animate-spin" aria-hidden="true" /> : null}
+                  {guardandoConfiguracionLocal ? 'Guardando…' : 'Guardar configuración'}
+                </button>
+              </div>
             </div>
 
             <div className="rounded-xl bg-white p-4 shadow-sm">
@@ -499,8 +647,7 @@ export function ParametrosDeliveryPage() {
             <div className="mt-4 grid grid-cols-3 gap-3">
               <label className="flex flex-col gap-1.5">
                 <span className="text-[11px] font-bold tracking-wider uppercase opacity-60">Base</span>
-                <input
-                  type="number"
+                <NumericInput
                   step="0.01"
                   value={tarifaForm.costoBase}
                   onChange={(e) => setTarifaForm({ ...tarifaForm, costoBase: Number(e.target.value) })}
@@ -509,8 +656,7 @@ export function ParametrosDeliveryPage() {
               </label>
               <label className="flex flex-col gap-1.5">
                 <span className="text-[11px] font-bold tracking-wider uppercase opacity-60">Km incl.</span>
-                <input
-                  type="number"
+                <NumericInput
                   step="0.01"
                   value={tarifaForm.radioKm}
                   onChange={(e) => setTarifaForm({ ...tarifaForm, radioKm: Number(e.target.value) })}
@@ -519,8 +665,7 @@ export function ParametrosDeliveryPage() {
               </label>
               <label className="flex flex-col gap-1.5">
                 <span className="text-[11px] font-bold tracking-wider uppercase opacity-60">Recargo/km</span>
-                <input
-                  type="number"
+                <NumericInput
                   step="0.01"
                   value={tarifaForm.recargoKm}
                   onChange={(e) => setTarifaForm({ ...tarifaForm, recargoKm: Number(e.target.value) })}
