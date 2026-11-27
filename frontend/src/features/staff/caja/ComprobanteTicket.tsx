@@ -1,11 +1,16 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { HtmlReportPdfViewer, useHtmlReportPdf } from '../../../components/HtmlReportPdfViewer';
+import '../../../components/receipt-80mm.css';
 import { Loading } from '../../../components/ui';
 import { fmtPEN } from '../../../lib/format';
-import { verComprobante, type ComprobanteData } from '../staff-service';
+import type { ComprobanteData } from '../../../shared/types/comprobante';
+import { verComprobante } from '../staff-service';
 
 interface ComprobanteTicketProps {
-  ventaId: number;
+  ventaId?: number;
+  data?: ComprobanteData;
   onClose: () => void;
+  autoDownload?: boolean;
 }
 
 function registro(valor: unknown): Record<string, unknown> | null {
@@ -25,12 +30,33 @@ function monto(valor: unknown): number {
   return Number.isFinite(numero) ? numero : 0;
 }
 
-export function ComprobanteTicket({ ventaId, onClose }: ComprobanteTicketProps) {
-  const [data, setData] = useState<ComprobanteData | null>(null);
-  const [loading, setLoading] = useState(true);
+export function ComprobanteTicket({
+  ventaId,
+  data: datosIniciales,
+  onClose,
+  autoDownload = false,
+}: ComprobanteTicketProps) {
+  const reportRef = useRef<HTMLElement>(null);
+  const [data, setData] = useState<ComprobanteData | null>(datosIniciales ?? null);
+  const [loading, setLoading] = useState(!datosIniciales);
   const [error, setError] = useState<string | null>(null);
+  const pdf = useHtmlReportPdf(reportRef, Boolean(data), 80);
+  const descargaRealizada = useRef(false);
+  const descargaDataRef = useRef<ComprobanteData | null>(null);
 
   useEffect(() => {
+    if (datosIniciales) {
+      setData(datosIniciales);
+      setLoading(false);
+      setError(null);
+      return;
+    }
+    if (ventaId === undefined) {
+      setError('No se indicó la venta del comprobante.');
+      setLoading(false);
+      return;
+    }
+
     let vigente = true;
     setLoading(true);
     setError(null);
@@ -48,7 +74,21 @@ export function ComprobanteTicket({ ventaId, onClose }: ComprobanteTicketProps) 
     return () => {
       vigente = false;
     };
-  }, [ventaId]);
+  }, [datosIniciales, ventaId]);
+
+  useEffect(() => {
+    if (descargaDataRef.current !== data) {
+      descargaDataRef.current = data;
+      descargaRealizada.current = false;
+    }
+    if (!autoDownload || !pdf.url || !data || descargaRealizada.current) return;
+    const comprobante = registro(data.comprobante);
+    const enlace = document.createElement('a');
+    enlace.href = pdf.url;
+    enlace.download = `boleta-${texto(comprobante?.['serie'], 'comprobante')}-${texto(comprobante?.['numero'])}.pdf`;
+    enlace.click();
+    descargaRealizada.current = true;
+  }, [autoDownload, data, pdf.url]);
 
   if (loading) {
     return (
@@ -91,6 +131,7 @@ export function ComprobanteTicket({ ventaId, onClose }: ComprobanteTicketProps) 
   const razonSocial = texto(emisor?.['razon_social']);
   const ruc = texto(emisor?.['ruc']);
   const direccion = texto(emisor?.['direccion_fiscal']);
+  const telefono = texto(emisor?.['telefono']);
   const nombreCliente = texto(comprobante?.['cliente_nombre'], 'CLIENTE VARIOS');
   const documentoCliente = texto(comprobante?.['cliente_documento']);
   const subtotal = monto(venta?.['subtotal']);
@@ -103,7 +144,12 @@ export function ComprobanteTicket({ ventaId, onClose }: ComprobanteTicketProps) 
   const totalPagado = data.pagos.reduce((suma, pago) => suma + monto(pago['monto']), 0);
 
   return (
-    <div className="ticket-print-overlay fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/50 p-4">
+    <>
+    <div
+      className="ticket-print-overlay fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/50 p-4"
+      style={{ position: 'fixed', top: 0, left: '-10000px' }}
+      aria-hidden="true"
+    >
       <style>{`
         @page {
           size: 80mm auto;
@@ -129,6 +175,8 @@ export function ComprobanteTicket({ ventaId, onClose }: ComprobanteTicketProps) 
             position: static !important;
             display: block !important;
             overflow: visible !important;
+            top: 0 !important;
+            left: 0 !important;
             padding: 0 !important;
             background: #fff !important;
           }
@@ -156,123 +204,121 @@ export function ComprobanteTicket({ ventaId, onClose }: ComprobanteTicketProps) 
       `}</style>
 
       <article
-        className="ticket-print-content w-full max-w-[80mm] border border-gray-300 bg-white p-4 font-mono text-[11px] leading-snug text-black shadow-xl"
+        ref={reportRef}
+        className="ticket-print-content receipt-80mm shadow-xl"
         role="dialog"
         aria-modal="true"
         aria-label={`Boleta ${serie}-${numero}`}
       >
-        <header className="text-center">
-          <div className="mb-1 text-xl font-black uppercase tracking-widest">{nombreComercial}</div>
-          {razonSocial && razonSocial !== nombreComercial && (
-            <p className="text-[10px]">{razonSocial}</p>
-          )}
-          <p className="text-[10px] font-bold">RUC: {ruc || 'NO CONFIGURADO'}</p>
-          {direccion && <p className="mt-1 text-[10px]">{direccion}</p>}
+        <header className="receipt-80mm-center">
+          <div className="receipt-80mm-company">{razonSocial || nombreComercial}</div>
+          {direccion && <div>{direccion}</div>}
+          {telefono && <div>Teléfono: {telefono}</div>}
+          {ruc && <div className="receipt-80mm-bold">RUC: {ruc}</div>}
+          <div className="receipt-80mm-separator" />
+          <div className="receipt-80mm-document-title">BOLETA DE VENTA ELECTRÓNICA</div>
+          <div className="receipt-80mm-bold">{serie} - {numero}</div>
         </header>
 
-        <section className="my-3 border-2 border-black px-2 py-2 text-center">
-          <h1 className="text-sm font-bold uppercase leading-tight">Boleta de venta</h1>
-          <p className="mt-1 text-sm font-bold">{serie}-{numero}</p>
-          <p className="mt-1 text-[9px] uppercase">Representación impresa</p>
+        <div className="receipt-80mm-separator" />
+        <div>Fecha: {fechaTexto}</div>
+        <div>Hora: {horaTexto}</div>
+        <div>Cliente: {nombreCliente || 'CLIENTE VARIOS'}</div>
+        {documentoCliente && <div>Documento: {documentoCliente}</div>}
+        <div>Venta: #{texto(venta?.['id_venta'], ventaId === undefined ? '—' : String(ventaId))}</div>
+        <div className="receipt-80mm-separator" />
+
+        <section aria-label="Detalle de productos">
+          <table className="receipt-80mm-table">
+            <thead>
+              <tr>
+                <th style={{ width: '15%' }}>CANT.</th>
+                <th>DESCRIPCIÓN</th>
+                <th className="receipt-80mm-right">IMPORTE</th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.detalles.length > 0 ? data.detalles.map((detalle, index) => {
+                const cantidad = monto(detalle['cantidad']);
+                const precio = monto(detalle['precio_unitario'] ?? detalle['precio']);
+                const importe = monto(detalle['sub_total']);
+                const nombre = texto(detalle['producto'], `Producto ${texto(detalle['id_producto'])}`);
+                const esCombo = detalle['es_combo_principal'] === 'S';
+                return (
+                  <tr key={texto(detalle['id_detalle'], String(index))} className="ticket-print-line">
+                    <td>{cantidad}</td>
+                    <td>
+                      {esCombo ? `${cantidad} x ${nombre}` : nombre}
+                      <div>{fmtPEN(precio)} c/u</div>
+                      {monto(detalle['descuento']) > 0 && (
+                        <div>Descuento: -{fmtPEN(monto(detalle['descuento']))}</div>
+                      )}
+                    </td>
+                    <td className="receipt-80mm-right">{fmtPEN(importe)}</td>
+                  </tr>
+                );
+              }) : (
+                <tr><td colSpan={3} className="receipt-80mm-center">No hay detalle de productos disponible.</td></tr>
+              )}
+            </tbody>
+          </table>
         </section>
 
-        <div className="flex justify-between gap-2 text-[10px]">
-          <span>FECHA: {fechaTexto}</span>
-          <span>HORA: {horaTexto}</span>
+        <div className="receipt-80mm-separator" />
+        <div className="receipt-80mm-row receipt-80mm-bold">
+          <span>Cantidad de ítems:</span><span>{cantidadItems}</span>
         </div>
-
-        <section className="my-2 border-y border-dashed border-black py-2 text-[10px]">
-          <p>CLIENTE: <strong className="break-words">{nombreCliente || 'CLIENTE VARIOS'}</strong></p>
-          {documentoCliente && <p>DOC.: <strong>{documentoCliente}</strong></p>}
-          <p>VENTA: <strong>#{ventaId}</strong></p>
-        </section>
-
-        <section aria-label="Detalle de productos" className="text-[10px]">
-          <div className="grid grid-cols-[1fr_auto] border-b border-black pb-1 font-bold uppercase">
-            <span>Producto</span>
-            <span>Importe</span>
-          </div>
-          {data.detalles.length > 0 ? data.detalles.map((detalle, index) => {
-            const cantidad = monto(detalle['cantidad']);
-            const precio = monto(detalle['precio_unitario'] ?? detalle['precio']);
-            const importe = monto(detalle['sub_total']);
-            const nombre = texto(detalle['producto'], `Producto ${texto(detalle['id_producto'])}`);
-            const esCombo = detalle['es_combo_principal'] === 'S';
-            return (
-              <div key={texto(detalle['id_detalle'], String(index))} className="ticket-print-line border-b border-dotted border-gray-400 py-1">
-                <div className="break-words font-bold">{esCombo ? `${cantidad} x ${nombre}` : nombre}</div>
-                <div className="flex justify-between gap-2">
-                <span>{cantidad} x {fmtPEN(precio)}</span>
-                  <span className="whitespace-nowrap">{fmtPEN(importe)}</span>
-                </div>
-                {monto(detalle['descuento']) > 0 && (
-                  <div className="flex justify-between">
-                    <span>Descuento</span>
-                    <span>-{fmtPEN(monto(detalle['descuento']))}</span>
-                  </div>
-                )}
-              </div>
-            );
-          }) : (
-            <p className="py-2 text-center">No hay detalle de productos disponible.</p>
-          )}
-        </section>
-
-        <div className="my-2 flex justify-between border-y border-black py-1 font-bold">
-          <span>CANTIDAD DE ITEMS</span>
-          <span>{cantidadItems}</span>
+        <div className="receipt-80mm-row">
+          <span>Op. gravadas:</span><span>{fmtPEN(subtotal)}</span>
         </div>
-
-        <section className="space-y-1 border-b border-black pb-2 text-[10px]">
-          <div className="flex justify-between"><span>SUBTOTAL</span><span>{fmtPEN(subtotal)}</span></div>
-          {descuento > 0 && (
-            <div className="flex justify-between"><span>DESCUENTO</span><span>-{fmtPEN(descuento)}</span></div>
-          )}
-          {igv > 0 && (
-            <div className="flex justify-between"><span>IGV</span><span>{fmtPEN(igv)}</span></div>
-          )}
-          {servicio > 0 && (
-            <div className="flex justify-between"><span>SERVICIO</span><span>{fmtPEN(servicio)}</span></div>
-          )}
-          <div className="flex justify-between pt-1 text-sm font-bold">
-            <span>TOTAL</span><span>{fmtPEN(total)}</span>
-          </div>
-        </section>
+        {descuento > 0 && (
+          <div className="receipt-80mm-row"><span>Descuento:</span><span>-{fmtPEN(descuento)}</span></div>
+        )}
+        {igv > 0 && (
+          <div className="receipt-80mm-row"><span>IGV:</span><span>{fmtPEN(igv)}</span></div>
+        )}
+        {servicio > 0 && (
+          <div className="receipt-80mm-row"><span>Servicio:</span><span>{fmtPEN(servicio)}</span></div>
+        )}
+        <div className="receipt-80mm-row receipt-80mm-total">
+          <span>TOTAL:</span><span>{fmtPEN(total)}</span>
+        </div>
+        <div className="receipt-80mm-separator" />
 
         {data.pagos.length > 0 && (
-          <section className="py-2 text-[10px]" aria-label="Medios de pago">
-            <p className="mb-1 font-bold uppercase">Forma de pago</p>
+          <section aria-label="Medios de pago">
+            <div className="receipt-80mm-bold">Forma de pago:</div>
             {data.pagos.map((pago, index) => {
               const metodo = registro(pago['metodo_pago']);
               const nombreMetodo = texto(metodo?.['n_metodopago'], 'Otro medio de pago');
               return (
-                <div key={texto(pago['id_pago'], String(index))} className="flex justify-between gap-2">
-                  <span className="break-words">{nombreMetodo}</span>
-                  <span className="whitespace-nowrap">{fmtPEN(monto(pago['monto']))}</span>
+                <div key={texto(pago['id_pago'], String(index))} className="receipt-80mm-row">
+                  <span>{nombreMetodo}</span><span>{fmtPEN(monto(pago['monto']))}</span>
                 </div>
               );
             })}
-            <div className="mt-1 flex justify-between font-bold">
-              <span>PAGADO</span><span>{fmtPEN(totalPagado)}</span>
+            <div className="receipt-80mm-row receipt-80mm-bold">
+              <span>Pagado:</span><span>{fmtPEN(totalPagado)}</span>
             </div>
             {vuelto > 0 && (
-              <div className="flex justify-between font-bold">
-                <span>VUELTO</span><span>{fmtPEN(vuelto)}</span>
+              <div className="receipt-80mm-row receipt-80mm-bold">
+                <span>Vuelto:</span><span>{fmtPEN(vuelto)}</span>
               </div>
             )}
           </section>
         )}
 
-        <footer className="border-t border-dashed border-black pt-2 text-center text-[9px]">
-          <p className="font-bold uppercase">Gracias por visitarnos</p>
-          <p className="mt-1">Chifa Yemheng</p>
-          <p className="mt-2">
+        <div className="receipt-80mm-separator" />
+        <footer className="receipt-80mm-footer">
+          <div>Representación impresa del comprobante</div>
+          <div className="receipt-80mm-bold">¡Gracias por su compra!</div>
+          <div className="mt-2">
             Representación impresa para control interno.
             No es un comprobante electrónico validado por SUNAT.
-          </p>
+          </div>
         </footer>
 
-        <div className="ticket-print-actions mt-4 flex justify-center gap-2">
+        <div className="ticket-print-actions report-pdf-actions mt-4 flex justify-center gap-2">
           <button type="button" onClick={onClose} className="rounded border border-gray-400 px-3 py-2 text-xs">
             Cerrar
           </button>
@@ -282,5 +328,13 @@ export function ComprobanteTicket({ ventaId, onClose }: ComprobanteTicketProps) 
         </div>
       </article>
     </div>
+    <HtmlReportPdfViewer
+      title={`Boleta ${serie}-${numero}`}
+      pdfUrl={pdf.url}
+      loading={pdf.loading}
+      error={pdf.error}
+      onClose={onClose}
+    />
+    </>
   );
 }

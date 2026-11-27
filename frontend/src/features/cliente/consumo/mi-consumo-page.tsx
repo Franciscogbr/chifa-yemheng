@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ArrowLeft, Clock3, LoaderCircle } from 'lucide-react';
+import { ArrowLeft, BookOpen, Clock3, LoaderCircle, UtensilsCrossed } from 'lucide-react';
 import { Ico } from '../../../components/Icon';
 import { QrScannerModal } from '../../../components/QrScannerModal';
 import { Loading } from '../../../components/ui';
@@ -441,7 +441,9 @@ export function ClienteMiConsumoPage() {
         const visitaActualizada = cliente?.id == null ? null : leerVisitaSesion(cliente.id);
         if (visitaActualizada?.estado === 'PAGADA') {
           if (Number.isSafeInteger(visitaActualizada.ventaId) && Number(visitaActualizada.ventaId) > 0) {
-            navigate(`/cliente/comprobante/${visitaActualizada.ventaId}`);
+            navigate(`/cliente/comprobante/${visitaActualizada.ventaId}`, {
+              state: { returnTo: '/cliente/mi-consumo' },
+            });
           } else {
             setModalCuenta({
               titulo: 'Boleta en preparación',
@@ -615,7 +617,9 @@ export function ClienteMiConsumoPage() {
 
   function verBoleta() {
     if (boletaLista && ventaIdComprobante) {
-      navigate(`/cliente/comprobante/${ventaIdComprobante}`);
+      navigate(`/cliente/comprobante/${ventaIdComprobante}`, {
+        state: { returnTo: '/cliente/mi-consumo' },
+      });
       return;
     }
     setModalCuenta({
@@ -817,16 +821,24 @@ export function ClienteMiConsumoPage() {
           </div>
         ) : !cuentaYaPagada && !err && (!loading || visitaSesion) ? (
           <div className="y-panel" style={{ padding: 24, textAlign: 'center' }}>
-            <Ico n="alert" size={24} />
+            {visitaSesion ? (
+              <Ico n="alert" size={24} />
+            ) : (
+              <UtensilsCrossed size={26} color="#b42318" aria-hidden="true" />
+            )}
             <h2 style={{ margin: '8px 0 4px', fontSize: 18 }}>
-              {visitaSesion ? 'Estamos recuperando el estado de tu visita.' : 'Aún no has pedido en esta mesa.'}
+              {visitaSesion?.cuentaSolicitada
+                ? 'Verificando el estado de tu pago…'
+                : visitaSesion
+                  ? 'Consultando el estado de tu mesa…'
+                  : '¿Se te antoja algo rico?'}
             </h2>
             <p style={{ color: 'var(--muted)', margin: '0 0 16px' }}>
               {visitaSesion?.cuentaSolicitada
-                ? 'Tu cuenta está pendiente de atención en Caja.'
+                ? 'Caja recibió tu solicitud. Estamos verificando el estado del pago.'
                 : visitaSesion
                   ? 'Conservamos los datos de tu visita y volveremos a consultar tu comanda.'
-                  : 'Explora la carta y agrega productos para iniciar tu comanda.'}
+                  : 'Explora la carta y encuentra algo que te guste. Puedes agregarlo a tu pedido cuando quieras.'}
             </p>
             {puedeSolicitarCuenta ? (
               <button
@@ -846,7 +858,10 @@ export function ClienteMiConsumoPage() {
                 {loading ? 'Actualizando…' : 'Actualizar estado'}
               </button>
             ) : (
-              <Link className="y-btn line" to="/cliente/menu">Ver la carta</Link>
+              <Link className="y-btn y-btn-hero" to="/cliente/menu">
+                <BookOpen size={16} aria-hidden="true" />
+                Ver la carta
+              </Link>
             )}
           </div>
         ) : null}

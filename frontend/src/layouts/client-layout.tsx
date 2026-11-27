@@ -150,6 +150,7 @@ export default function ClientLayout() {
                       <div className="y-client-account__menu" id="cliente-account-menu" role="menu">
                         <NavLink
                           to="/cliente/perfil"
+                          state={{ returnTo: pathname }}
                           role="menuitem"
                           onClick={() => setAccountMenuOpen(false)}
                         >
@@ -186,7 +187,11 @@ export default function ClientLayout() {
       </motion.main>
       {!isLoginPage && boletaActiva && (
         <nav className="y-bnav" aria-label="Navegación de la boleta">
-          <NavLink to={rutaBoleta} className={cls}>
+          <NavLink
+            to={rutaBoleta}
+            state={{ returnTo: '/cliente/mi-consumo' }}
+            className={cls}
+          >
             <ReceiptText size={20} />
             <span>Mi boleta</span>
           </NavLink>
@@ -229,7 +234,7 @@ export default function ClientLayout() {
           {moreOpen && (
             <div className="y-bnav-more-menu" id="cliente-more-menu" aria-label="Más secciones">
               {(!cliente || modo === 'casa') && <NavLink to="/cliente/delivery" className={cls} onClick={() => setMoreOpen(false)}><Truck size={18} /><span>Delivery</span></NavLink>}
-              {cliente && modo && <NavLink to="/cliente/perfil" className={cls} onClick={() => setMoreOpen(false)}><User size={18} /><span>Perfil</span></NavLink>}
+              {cliente && modo && <NavLink to="/cliente/perfil" state={{ returnTo: pathname }} className={cls} onClick={() => setMoreOpen(false)}><User size={18} /><span>Perfil</span></NavLink>}
             </div>
           )}
         </div>

@@ -84,7 +84,7 @@
 
 ---
 
-## Endpoints repartidor (`/api/v1/repartidor/entregas`, authGuard + rol REPARTIDOR)
+## Endpoints repartidor (`/api/v1/repartidor/entregas`, authGuard + rol DELIVERY)
 
 ### GET / — mis entregas
 - Query: `estado` (array `P|R|E|C`), `page`, `limit`.
@@ -101,6 +101,7 @@
 
 ### GET /por-rendir — entregas `E` en efectivo pendientes de rendición
 
+- `POST /por-rendir/:id/avisar` — el repartidor informa que entregó el efectivo a Caja. El aviso es idempotente y no registra movimientos ni cambia el estado de rendición.
 ---
 
 ## Endpoints staff seguimiento (`/api/v1/delivery/seguimiento`)
@@ -157,31 +158,32 @@ Los pedidos `E` con pago en efectivo quedan "por rendir" hasta que el cajero reg
 
 | Endpoint | Método | Permiso | Descripción |
 |----------|--------|---------|-------------|
-| `/rendiciones/repartidores` | GET | — | Lista repartidores con entregas pendientes de rendición. |
-| `/rendiciones/pendientes?repartidorId=` | GET | — | Pedidos `E` efectivo sin MOVIMIENTO_CAJA de rendición, agrupados por repartidor. |
-| `/rendiciones` | POST | `REN_REGISTRAR` | Registra monto entregado para pedidos seleccionados. |
-| `/rendiciones` | GET | — | Historial paginado con filtros (repartidor, estado, desde, hasta). |
-| `/rendiciones/:id/validar` | PATCH | `REN_VALIDAR` | Valida rendición `Rendido → Validado` o `Observado → Validado` (supervisor). |
-| `/rendiciones/:id/observar` | PATCH | — | Marca rendición como observada con motivo. |
-| `/rendiciones/:id/pdf` | GET | — | Genera constancia PDF de la rendición. |
+| `/rendiciones/repartidores` | GET | `REN_VER` | Lista repartidores activos. |
+| `/rendiciones/pendientes?repartidorId=` | GET | `REN_VER` | Pedidos `E` en efectivo que no tienen detalle de rendición ni movimiento legado asociado. Incluye el aviso del repartidor. |
+| `/rendiciones` | POST | `REN_REGISTRAR` | Caja confirma el efectivo contado y registra una rendición para pedidos seleccionados en una sola transacción. |
+| `/rendiciones` | GET | `REN_VER` | Historial paginado con filtros (repartidor, estado, desde, hasta). |
+| `/rendiciones/:id/validar` | PATCH | `REN_VALIDAR` | Valida una rendición recibida u observada, con auditoría del usuario y fecha. |
+| `/rendiciones/:id/observar` | PATCH | `REN_REGISTRAR` | Marca rendición como observada con motivo. |
+| `/rendiciones/:id/pdf` | GET | `REN_VER` | Genera constancia PDF con repartidor, pedidos, importes, cajero y validador. |
 
 ### Estados de rendición
 
 | Código | Nombre | Significado |
 |--------|--------|-------------|
-| `R` | Pendiente de validación / Rendido | Registrada por cajero, espera validación. |
+| `R` | Recibida / Pendiente de validación | Caja contó y registró el importe; espera validación. |
 | `O` | Observada | Hay diferencia (faltante o sobrante) con observación. |
 | `V` | Validada | Validada por cajero o aprobada por supervisor. |
 
 ### Reglas de rendición
 
 - Solo pedidos con método `EFECTIVO` entran en la rendición física. Pagos digitales (Yape, Plin, tarjeta) no aparecen; solo suman a `Total_Ingresos` (BR-INF-051), no a `Monto_Sistema`.
-- `Total Esperado = suma de totales de pedidos seleccionados`.
+- `Total Esperado = suma de los pagos en efectivo de pedidos seleccionados`; el importe de la venta ya incluye el envío y no se vuelve a sumar `costo_envio`.
 - `Diferencia = Entregado - Esperado`.
   - `0` → Cuadrado (verde).
   - `< 0` → Faltante (rojo), requiere observación obligatoria.
   - `> 0` → Sobrante (azul), requiere observación obligatoria.
-- Crea `MOVIMIENTO_CAJA` concepto `VENTA AL CONTADO` por el monto entregado, incrementa `Monto_Sistema` de la apertura de caja actual.
+- Caja ingresa el monto contado, no el importe esperado. La rendición, sus pedidos y el movimiento `VENTA AL CONTADO` por el monto realmente recibido se confirman atómicamente; el movimiento incrementa `Monto_Sistema` de la apertura vigente. Una diferencia queda observada y conserva ambos importes.
+- El aviso del repartidor no equivale a recepción: solo Caja registra el importe contado. Un pedido observado sigue en el historial y no puede rendirse por segunda vez.
 - Pedido ya rendido → error "Pedido ya rendido".
 - Solo roles autorizados pueden validar (`REN_VALIDAR`). Repartidor/Mozo no pueden validar → 403.
 

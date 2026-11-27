@@ -8,7 +8,7 @@ Ver `proposal.md` - Why. Estado actual: migraciones GPS ya aplicadas en BD (4 sc
 
 **Goals:**
 - Implementar 6 features frontend completas + 4 grupos APIs backend + push notifications
-- Reutilizar auth existente (`clienteAuthGuard` para web, `authGuard` + rol REPARTIDOR para app)
+- Reutilizar auth existente (`clienteAuthGuard` para web, `authGuard` + rol DELIVERY para app)
 - GPS opcional nunca bloquea (BR-GPS-001), distancia solo sugiere (BR-GPS-002)
 - Pago único digital en web, efectivo solo teléfono → rendición caja
 - Arquitectura modular: cada feature en `src/features/<dominio>/<feature>/`
@@ -24,7 +24,7 @@ Ver `proposal.md` - Why. Estado actual: migraciones GPS ya aplicadas en BD (4 sc
 ### 1. Arquitectura APIs: Routers separados por dominio
 **Decisión:** 4 routers nuevos en `backend/src/routes/`:
 - `cliente-delivery.ts` → `/api/v1/cliente/delivery/*` (clienteAuthGuard)
-- `repartidor.ts` → `/api/v1/repartidor/entregas/*` (authGuard + rol REPARTIDOR)
+- `repartidor.ts` → `/api/v1/repartidor/entregas/*` (authGuard + rol DELIVERY)
 - `delivery-seguimiento.ts` → `/api/v1/delivery/seguimiento/*` (authGuard + DELIVERY_*)
 - `rendiciones.ts` → `/api/v1/rendiciones/*` (authGuard + REN_*)
 
@@ -56,7 +56,7 @@ Ver `proposal.md` - Why. Estado actual: migraciones GPS ya aplicadas en BD (4 sc
 **Razón:** Evita memory leaks, centraliza lógica, fácil test. Alternativa (setInterval manual en cada componente) propenso a bugs.
 
 ### 7. Permisos: Extender seeds existentes
-**Decisión:** Inserts en `PERMISO` + `ROL_PERMISO` via migration/seeds. Roles: REPARTIDOR (DELIVERY_VER, DELIVERY_ENTREGAR), CAJERO (REN_VER, REN_REGISTRAR), SUPERVISOR (todos DELIVERY_* + REN_VALIDAR).
+**Decisión:** Inserts en `PERMISO` + `ROL_PERMISO` via migration/seeds. Roles: DELIVERY (DELIVERY_VER, DELIVERY_ENTREGAR), CAJERO (REN_VER, REN_REGISTRAR), SUPERVISOR (todos DELIVERY_* + REN_VALIDAR).
 
 **Razón:** Consistente con RBAC actual (`permission-guard.ts` usa `requirePermisos`).
 

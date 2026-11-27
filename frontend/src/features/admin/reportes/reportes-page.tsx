@@ -1210,7 +1210,7 @@ export function AdminReportesPage() {
               <h2 id="reporte-acta-z-title" style={{ margin: 0 }}>Acta Z · turno {actaAbierta}</h2>
               <button className="btn btn-ghost" onClick={() => setActaAbierta(null)}>Cerrar</button>
             </div>
-            <CajaActa aperturaId={actaAbierta} />
+            <CajaActa aperturaId={actaAbierta} onClose={() => setActaAbierta(null)} />
           </section>
         </div>
       )}

@@ -1,6 +1,8 @@
 ﻿import { leerToken } from '../auth/login/auth-service';
 
 import { API_URL } from '../../lib/api-url';
+import type { ComprobanteData } from '../../shared/types/comprobante';
+export type { ComprobanteData } from '../../shared/types/comprobante';
 
 const BASE = API_URL;
 
@@ -597,17 +599,6 @@ export function miCuentaClienteService(pedidoId: number): Promise<MiCuentaInfo> 
 }
 
 /* ------------------------- Comprobante (T17) ------------------------- */
-
-export interface ComprobanteData {
-  venta: Record<string, unknown> | null;
-  pedido: Record<string, unknown> | null;
-  cliente: Record<string, unknown> | null;
-  cuenta: Record<string, unknown> | null;
-  detalles: Record<string, unknown>[];
-  comprobante: Record<string, unknown> | null;
-  emisor: Record<string, unknown> | null;
-  pagos: Record<string, unknown>[];
-}
 
 export interface ComprobanteHistorialItem {
   idVenta: number;

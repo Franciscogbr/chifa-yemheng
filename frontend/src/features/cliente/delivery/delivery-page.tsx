@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, Bike, CalendarClock, Check, Clock3, History, MapPin, PackageCheck, ShoppingBag, WalletCards, X } from 'lucide-react';
 import { useClienteAuth } from '../auth/cliente-auth-context';
 import { DeliveryWizard } from './components/DeliveryWizard';
@@ -8,6 +8,10 @@ import { api } from '@/shared/services/api-client';
 import type { DeliveryShared } from '@/shared/types/delivery';
 
 const HISTORIAL_POR_PAGINA = 5;
+
+interface DeliveryNavigationState {
+  desdeComanda?: boolean;
+}
 
 function estadoDelivery(delivery: DeliveryShared): { label: string; className: string } {
   if (delivery.estadoSolicitud === 'R') return { label: 'Rechazado', className: 'y-chip bad' };
@@ -28,21 +32,29 @@ function fechaDelivery(fecha: string): string {
 
 export function ClienteDeliveryPage() {
   const { cliente } = useClienteAuth();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const desdeComanda = (location.state as DeliveryNavigationState | null)?.desdeComanda === true;
   const [deliveryActivo, setDeliveryActivo] = useState<DeliveryShared | null>(null);
   const [historial, setHistorial] = useState<DeliveryShared[]>([]);
   const [loadingDelivery, setLoadingDelivery] = useState(Boolean(cliente));
   const [deliveryError, setDeliveryError] = useState<string | null>(null);
   const [retryKey, setRetryKey] = useState(0);
-  const [vista, setVista] = useState<'inicio' | 'nuevo' | 'seguimiento'>('inicio');
+  const [vista, setVista] = useState<'inicio' | 'nuevo' | 'seguimiento'>(() =>
+    desdeComanda ? 'nuevo' : 'inicio',
+  );
   const [deliverySeguimientoId, setDeliverySeguimientoId] = useState<number | null>(null);
+  const [seguimientoDesdeHistorial, setSeguimientoDesdeHistorial] = useState(false);
   const [historialAbierto, setHistorialAbierto] = useState(false);
   const [paginaHistorial, setPaginaHistorial] = useState(1);
   const actualizarDeliveries = useCallback(() => setRetryKey((key) => key + 1), []);
   const volverDeSeguimiento = useCallback(() => {
     setVista('inicio');
     setDeliverySeguimientoId(null);
+    if (seguimientoDesdeHistorial) setHistorialAbierto(true);
+    setSeguimientoDesdeHistorial(false);
     actualizarDeliveries();
-  }, [actualizarDeliveries]);
+  }, [actualizarDeliveries, seguimientoDesdeHistorial]);
 
   useEffect(() => {
     if (!cliente) {
@@ -174,6 +186,13 @@ export function ClienteDeliveryPage() {
   };
 
   const crearPedido = () => setVista('nuevo');
+  const volverDelNuevoPedido = () => {
+    if (desdeComanda) {
+      navigate('/cliente/comanda', { replace: true });
+      return;
+    }
+    setVista('inicio');
+  };
 
   return (
     <div className="y-shell">
@@ -185,14 +204,21 @@ export function ClienteDeliveryPage() {
       <main className="y-cliente-page y-delivery-home">
         {vista === 'seguimiento' && deliverySeguimientoId !== null ? (
           <section className="y-delivery-view" aria-label="Seguimiento del delivery">
-            <button type="button" className="y-btn line sm y-delivery-back" onClick={volverDeSeguimiento}>
-              <ArrowLeft size={16} aria-hidden="true" /> Volver a mis pedidos
-            </button>
-            <DeliveryTracking deliveryId={deliverySeguimientoId} onVolver={volverDeSeguimiento} />
+            {!seguimientoDesdeHistorial && (
+              <button type="button" className="y-btn line sm y-delivery-back" onClick={volverDeSeguimiento}>
+                <ArrowLeft size={16} aria-hidden="true" /> Volver a mis pedidos
+              </button>
+            )}
+            <DeliveryTracking
+              deliveryId={deliverySeguimientoId}
+              esDeliveryActual={deliveryActivo?.id === deliverySeguimientoId}
+              esSeguimientoHistorial={seguimientoDesdeHistorial}
+              onVolver={volverDeSeguimiento}
+            />
           </section>
         ) : vista === 'nuevo' && !deliveryActivo ? (
           <section className="y-delivery-view" aria-labelledby="delivery-new-title">
-            <button type="button" className="y-btn line sm y-delivery-back" onClick={() => setVista('inicio')}>
+            <button type="button" className="y-btn line sm y-delivery-back" onClick={volverDelNuevoPedido}>
               <ArrowLeft size={16} aria-hidden="true" /> Volver
             </button>
             <section className="y-flow-hero y-cliente-flow-hero" aria-labelledby="delivery-new-title">
@@ -206,6 +232,13 @@ export function ClienteDeliveryPage() {
             </section>
             <section className="y-panel y-delivery-form-panel">
               <DeliveryWizard
+                onBack={() => {
+                  if (desdeComanda) {
+                    navigate('/cliente/comanda', { replace: true });
+                  } else {
+                    navigate('/cliente/menu', { replace: true });
+                  }
+                }}
                 onCreated={() => {
                   setVista('inicio');
                   setRetryKey((key) => key + 1);
@@ -255,6 +288,7 @@ export function ClienteDeliveryPage() {
                       className="y-btn red"
                       onClick={() => {
                         setDeliverySeguimientoId(deliveryActivo.id);
+                        setSeguimientoDesdeHistorial(false);
                         setVista('seguimiento');
                       }}
                     >
@@ -375,10 +409,11 @@ export function ClienteDeliveryPage() {
                           onClick={() => {
                             setHistorialAbierto(false);
                             setDeliverySeguimientoId(delivery.id);
+                            setSeguimientoDesdeHistorial(true);
                             setVista('seguimiento');
                           }}
                         >
-                          Ver estado <ArrowRight size={16} aria-hidden="true" />
+                          Ver <ArrowRight size={16} aria-hidden="true" />
                         </button>
                       </article>
                     );

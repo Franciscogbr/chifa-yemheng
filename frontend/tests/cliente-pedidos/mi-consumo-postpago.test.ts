@@ -37,10 +37,37 @@ test('no confunde el último pago de la mesa con una visita nueva sin pedido', a
 
   await page.goto('/cliente/mi-consumo');
 
-  await expect(page.getByText('Aún no has pedido en esta mesa.')).toBeVisible();
+  await expect(page.getByRole('heading', { name: '¿Se te antoja algo rico?' })).toBeVisible();
+  await expect(page.getByText('Explora la carta y encuentra algo que te guste. Puedes agregarlo a tu pedido cuando quieras.')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Ver la carta' })).toHaveClass(/y-btn-hero/);
   await expect(page.getByRole('button', { name: 'Ver mi boleta' })).toHaveCount(0);
   expect(consultasComprobante).toBe(0);
   expect(await page.evaluate(() => localStorage.getItem('chifa.cliente.visita-pagada.42'))).toBeNull();
+});
+
+test('indica que verifica el pago cuando la solicitud sigue pendiente en Caja', async ({ page }) => {
+  await prepararSesionCliente(page);
+  await page.addInitScript(() => {
+    localStorage.setItem('chifa.cliente.visita-pagada.42', JSON.stringify({
+      clienteId: 42,
+      mesaId: '3',
+      pedidoId: null,
+      ventaId: null,
+      montoPagado: 0,
+      estado: 'ACTIVA',
+      cuentaSolicitada: true,
+    }));
+  });
+  await page.route('**/cliente/pedidos/comanda*', (route) =>
+    route.fulfill({ status: 200, contentType: 'application/json', body: 'null' }),
+  );
+
+  await page.goto('/cliente/mi-consumo');
+
+  await expect(page.getByRole('heading', { name: 'Verificando el estado de tu pago…' })).toBeVisible();
+  await expect(page.getByText('Caja recibió tu solicitud. Estamos verificando el estado del pago.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Esperando boleta' })).toBeVisible();
+  await expect(page.getByText('Aún no has pedido en esta mesa.')).toHaveCount(0);
 });
 
 test('recupera la boleta cuando Caja cerró la comanda y el ID guardado ya no responde', async ({ page }) => {
@@ -230,6 +257,47 @@ test('tras el cobro y cierre de la comanda abre la boleta asociada al pedido', a
   await expect(page).toHaveURL(/\/cliente\/comprobante\/731$/);
 });
 
+test('cerrar la boleta abierta desde Mi consumo regresa a Mi consumo', async ({ page }) => {
+  await prepararSesionCliente(page);
+  await page.addInitScript(() => {
+    localStorage.setItem('chifa.cliente.visita-pagada.42', JSON.stringify({
+      clienteId: 42,
+      mesaId: '3',
+      pedidoId: 59,
+      ventaId: 731,
+      montoPagado: 32.5,
+      estado: 'PAGADA',
+      cuentaSolicitada: false,
+    }));
+  });
+  await page.route('**/cliente/pedidos/731/comprobante', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        venta: { total: 32.5, tipodocumento: '03' },
+        pedido: { id_mesa: 3 },
+        cliente: {},
+        comprobante: { serie: 'B001', numero: '000731' },
+        emisor: {},
+        pagos: [],
+        detalles: [],
+      }),
+    }),
+  );
+
+  await page.goto('/cliente/mi-consumo');
+  await expect(page.getByRole('button', { name: 'Ver mi boleta' })).toBeVisible();
+  await page.getByRole('button', { name: 'Ver mi boleta' }).click();
+  await expect(page.getByRole('heading', { name: 'Comprobante de venta' })).toBeVisible();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await expect(page.getByTitle('Visor PDF del comprobante')).toBeVisible();
+  await page.getByRole('button', { name: 'Cerrar visor PDF' }).click();
+
+  await expect(page).toHaveURL(/\/cliente\/mi-consumo$/);
+  await expect(page.getByRole('heading', { name: 'Pago confirmado · S\/ 32.50' })).toBeVisible();
+});
+
 test('conserva pedido, total y boleta al recargar la visita pagada', async ({ page }) => {
   await prepararSesionCliente(page);
   await page.addInitScript(() => {
@@ -313,6 +381,21 @@ test('finalizar limpia el contexto de visita y mantiene la boleta en el historia
       }),
     }),
   );
+  await page.route('**/cliente/pedidos/731/comprobante', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        venta: { total: 32.5, tipodocumento: '03', f_venta: '2026-11-25T12:00:00.000Z' },
+        pedido: { id_mesa: 3 },
+        cliente: {},
+        comprobante: { serie: 'B001', numero: '000731' },
+        emisor: {},
+        pagos: [],
+        detalles: [],
+      }),
+    }),
+  );
 
   await page.goto('/cliente/mi-consumo');
   await page.getByRole('button', { name: 'Finalizar visita e ir al inicio' }).click();
@@ -323,10 +406,16 @@ test('finalizar limpia el contexto de visita y mantiene la boleta en el historia
   }))).toEqual({ visita: null, pedido: null });
 
   await page.goto('/cliente/compras');
-  await expect(page.getByRole('heading', { name: 'Historial de boletas.' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Historial de boletas' })).toBeVisible();
+  await expect(page.getByRole('dialog')).toBeVisible();
   await expect(page.getByRole('link', { name: 'Ver boleta B001-000731' })).toBeVisible();
   await page.getByRole('link', { name: 'Ver boleta B001-000731' }).click();
   await expect(page).toHaveURL(/\/cliente\/comprobante\/731$/);
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await expect(page.getByTitle('Visor PDF del comprobante')).toBeVisible();
+  await page.getByRole('button', { name: 'Cerrar visor PDF' }).click();
+  await expect(page).toHaveURL(/\/cliente\/compras$/);
+  await expect(page.getByRole('heading', { name: 'Historial de boletas' })).toBeVisible();
 });
 
 test('una visita pagada persistida no redirige el inicio al consumo anterior después de iniciar sesión', async ({ page }) => {

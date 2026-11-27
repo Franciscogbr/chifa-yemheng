@@ -1,0 +1,85 @@
+.receipt-80mm {
+  box-sizing: border-box;
+  width: 80mm;
+  max-width: 80mm;
+  min-height: 80mm;
+  margin: 20px auto;
+  padding: 4mm;
+  background: #fff;
+  color: #000;
+  font: 11px/1.35 Arial, sans-serif;
+}
+
+.receipt-80mm-center {
+  text-align: center;
+}
+
+.receipt-80mm-company {
+  font-size: 13px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.receipt-80mm-document-title {
+  margin-top: 8px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.receipt-80mm-bold {
+  font-weight: 700;
+}
+
+.receipt-80mm-separator {
+  margin: 7px 0;
+  border-top: 1px dashed #000;
+}
+
+.receipt-80mm-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 5px;
+}
+
+.receipt-80mm-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 10px;
+}
+
+.receipt-80mm-table th {
+  padding: 4px 1px;
+  border-bottom: 1px solid #000;
+  text-align: left;
+}
+
+.receipt-80mm-table td {
+  padding: 3px 1px;
+  vertical-align: top;
+}
+
+.receipt-80mm-right {
+  text-align: right !important;
+}
+
+.receipt-80mm-total {
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.receipt-80mm-footer {
+  margin-top: 12px;
+  text-align: center;
+  font-size: 10px;
+}
+
+@media print {
+  .receipt-80mm {
+    width: 74mm !important;
+    max-width: 74mm !important;
+    min-height: 80mm;
+    margin: 0 !important;
+    padding: 0 !important;
+    box-shadow: none !important;
+  }
+}

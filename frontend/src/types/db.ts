@@ -1,4 +1,4 @@
-export type RolNombre = 'ADMINISTRADOR' | 'SUPERVISOR' | 'CAJERO' | 'MOZO' | 'COCINA' | 'REPARTIDOR';
+export type RolNombre = 'ADMINISTRADOR' | 'SUPERVISOR' | 'CAJERO' | 'MOZO' | 'COCINA' | 'DELIVERY';
 
 export interface Categoria {
   id_categoriaproducto: number;

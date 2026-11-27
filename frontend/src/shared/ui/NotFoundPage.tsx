@@ -1,7 +1,7 @@
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../features/auth/login/auth-context';
 
-type TipoUsuario = 'CLIENTE' | 'REPARTIDOR' | 'DELIVERY' | 'CAJERO' | 'MOZO' | 'ADMIN' | 'ADMIN_SUPERVISOR' | string;
+type TipoUsuario = 'CLIENTE' | 'DELIVERY' | 'CAJERO' | 'MOZO' | 'ADMIN' | 'ADMIN_SUPERVISOR' | string;
 
 export function NotFoundPage() {
   const { usuario } = useAuth();
@@ -9,7 +9,7 @@ export function NotFoundPage() {
   const tipo = (usuario?.tipo || '').toUpperCase() as TipoUsuario;
 
   const esCliente = tipo === 'CLIENTE';
-  const esRepartidor = tipo === 'REPARTIDOR' || tipo === 'DELIVERY';
+  const esDelivery = tipo === 'DELIVERY';
   const esCajero = tipo === 'CAJERO';
   const esMozo = tipo === 'MOZO';
   const esAdmin = tipo === 'ADMIN' || tipo === 'ADMIN_SUPERVISOR';
@@ -18,7 +18,7 @@ export function NotFoundPage() {
     if (esAdmin) return '/admin';
     if (esCajero) return '/admin/caja';
     if (esMozo) return '/staff/mozo';
-    if (esRepartidor) return '/repartidor/mis-entregas';
+    if (esDelivery) return '/repartidor/mis-entregas';
     if (esCliente) return '/cliente/inicio';
     return '/cliente/login';
   };
@@ -27,7 +27,7 @@ export function NotFoundPage() {
     if (esAdmin) return 'Panel de Administración';
     if (esCajero) return 'Punto de Venta - Caja';
     if (esMozo) return 'Mesa de Mozo';
-    if (esRepartidor) return 'Mis Entregas';
+    if (esDelivery) return 'Mis Entregas';
     if (esCliente) return 'Mis Pedidos';
     return 'Inicio';
   };
@@ -36,7 +36,7 @@ export function NotFoundPage() {
     if (esAdmin) return 'Gestiona pedidos, personal, inventario y reportes del negocio.';
     if (esCajero) return 'Procesa pagos, cierra cuentas y gestiona la caja.';
     if (esMozo) return 'Atiende mesas, toma pedidos y gestiona comandas.';
-    if (esRepartidor) return 'Consulta y actualiza el estado de tus entregas.';
+    if (esDelivery) return 'Consulta y actualiza el estado de tus entregas.';
     if (esCliente) return 'Consulta tu menú, haz pedidos y sigue el estado de tus entregas.';
     return 'Accede al sistema.';
   };

@@ -8,6 +8,7 @@ import type {
   EstadoRendicion,
 } from '../types/rendicion';
 import { mensajeError } from '../errors';
+import type { ComprobanteData } from '../types/comprobante';
 
 import { API_URL } from '../../lib/api-url';
 
@@ -16,11 +17,25 @@ const CLIENTE_TOKEN_KEY = 'chifa.cliente.token';
 const STAFF_TOKEN_KEY = 'chifa.token';
 
 export interface DeliveryComprobante {
-  venta: { id_venta: number; total: number; total_pagado: number; f_venta: string; tipodocumento: string };
-  comprobante: { serie: string; numero: string; f_emision: string; cliente_documento: string | null; cliente_nombre: string | null };
-  emisor: { razon_social: string; ruc: string; direccion_fiscal: string | null } | null;
-  items: { nombre: string; cantidad: number; precio_unitario: number; sub_total: number }[];
-  pagos: { metodo_pago: string; monto: number; referencia: string | null }[];
+  id_venta: number;
+  serie: string;
+  numero: string;
+  total: number;
+  total_pagado: number;
+  f_venta: string;
+  tipo_documento: string;
+  metodo_pago: string | null;
+  monto_pagado: number;
+  cliente_documento: string | null;
+  cliente_nombre: string | null;
+  items: {
+    idProducto: number;
+    nombre: string;
+    cantidad: number;
+    precioUnitario: number;
+    descuento: number;
+    subTotal: number;
+  }[];
 }
 
 /** Resuelve el JWT desde localStorage según el guard del endpoint (cliente vs staff/repartidor). */
@@ -141,6 +156,10 @@ class ApiClient {
     return this.request<DeliveryComprobante>(`/cliente/delivery/${id}/comprobante`);
   }
 
+  getClienteComprobante(ventaId: number) {
+    return this.request<ComprobanteData>(`/cliente/pedidos/${ventaId}/comprobante`);
+  }
+
   // Repartidor
   getMisEntregas(params?: { estado?: Array<'P' | 'R' | 'E' | 'C'>; page?: number; limit?: number }) {
     const query = new URLSearchParams();
@@ -208,6 +227,12 @@ class ApiClient {
 
   getPorRendir() {
     return this.request<PorRendirShared[]>('/repartidor/por-rendir');
+  }
+
+  avisarEntregaEfectivo(idPedidoDelivery: number) {
+    return this.request<{ ok: boolean }>(`/repartidor/por-rendir/${idPedidoDelivery}/avisar`, {
+      method: 'POST',
+    });
   }
 
   registrarPushToken(token: string, platform: 'web' | 'android' | 'ios') {
@@ -359,7 +384,7 @@ class ApiClient {
 
   getRepartidores() {
     return this.request<{ id: number; nombre: string; email: string }[]>(
-      '/seguridad/usuarios?tipo=REPARTIDOR'
+      '/seguridad/usuarios?tipo=DELIVERY'
     ).then((r) => (Array.isArray(r) ? r : (r as any).data ?? []));
   }
 

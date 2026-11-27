@@ -32,7 +32,7 @@ El módulo **delivery** está pendiente de implementación completa: solo existe
 - `DELIVERY_VER`, `DELIVERY_ASIGNAR`, `DELIVERY_DESPACHAR`, `DELIVERY_ENTREGAR`
 - `CLIENTE_PEDIDOS` (cliente web)
 - `REN_VER`, `REN_REGISTRAR`, `REN_VALIDAR` (caja)
-- Asignados a roles: ADMIN, GERENTE, SUPERVISOR, MOZO, CAJERO, REPARTIDOR
+- Asignados a roles: ADMIN, GERENTE, SUPERVISOR, MOZO, CAJERO, DELIVERY
 
 ## Capabilities
 
@@ -54,7 +54,7 @@ El módulo **delivery** está pendiente de implementación completa: solo existe
 - Backend: `src/routes/`, `src/controllers/`, `src/services/`, `src/repositories/` — nuevos archivos + extender `delivery-repository` con `sugerirCosto` haversine
 - Frontend: `src/features/cliente/delivery*`, `src/features/admin/pedidos-delivery`, `src/features/delivery/seguimiento`, `src/features/repartidor/mis-entregas`, `src/features/caja/rendicion`
 - BD: Migraciones GPS ya aplicadas; seeds permisos + datos distrito (lat_ref/lng_ref/radio_km/costo_base)
-- Auth: `clienteAuthGuard` reutilizado; nuevo guard para repartidor (rol REPARTIDOR)
+- Auth: `clienteAuthGuard` reutilizado; nuevo guard para delivery (rol DELIVERY)
 - Push: Nueva dependencia `firebase-admin` o `expo-server-sdk` + tabla `dispositivo_token` (usuario, token, plataforma, activo)
 
 **APIs existentes:** No hay breaking changes — solo se agregan nuevas rutas bajo `/api/v1/cliente/delivery`, `/api/v1/repartidor/entregas`, `/api/v1/delivery/seguimiento`, `/api/v1/rendiciones`

@@ -240,7 +240,7 @@ export async function getDeliveryDetalle(id: number, clienteId: number): Promise
   // Ítems del pedido (detalle_pedido -> producto)
   const { data: itemsRows } = await supabase
     .from('detalle_pedido')
-    .select('id_producto, cantidad, precio_unitario, descuento, nota_cocina, producto:n_producto(n_producto)')
+    .select('id_producto, cantidad, precio_unitario, descuento, nota_cocina, producto:producto(n_producto)')
     .eq('id_pedido', pedidoId)
     .eq('estado', 'A');
   const items = mapPedidoItems(itemsRows ?? []);
@@ -250,7 +250,7 @@ export async function getDeliveryDetalle(id: number, clienteId: number): Promise
   const totalP = pago.totalPedido ?? 0;
   const montoP = pago.montoPagado ?? 0;
   const montoPorCobrar = pago.totalPedido !== undefined && pago.montoPagado !== undefined
-    ? Math.max(0, totalP + base.costo - montoP)
+    ? Math.max(0, totalP - montoP)
     : undefined;
 
   return {
@@ -324,7 +324,7 @@ export async function getDeliveryComprobante(id: number, clienteId: number) {
   // Primero validar que el delivery pertenezca al cliente
   const { data: delivery, error: deliveryError } = await supabase
     .from('pedido_delivery')
-    .select('id_pedido')
+    .select('id_pedido, pedido!inner(id_cliente)')
     .eq('id_pedidodelivery', id)
     .eq('pedido.id_cliente', clienteId)
     .eq('estado', 'A')
@@ -336,13 +336,49 @@ export async function getDeliveryComprobante(id: number, clienteId: number) {
   // Obtener la venta asociada al pedido
   const { data: venta, error: ventaError } = await supabase
     .from('venta')
-    .select('id_venta, serie, numero, total, total_pagado, f_venta, tipodocumento')
+    .select('id_venta, total, total_pagado, f_venta, tipodocumento')
     .eq('id_pedido', delivery.id_pedido)
     .eq('estado', 'A')
     .maybeSingle();
 
   if (ventaError) throw new Error(`DB_VENTA_FAIL: ${ventaError.message}`);
   if (!venta) return null;
+
+  const esFactura = venta.tipodocumento === '01';
+  const { data: documento, error: documentoError } = esFactura
+    ? await supabase
+      .from('factura')
+      .select('serie, numero, id_empresa')
+      .eq('id_venta', venta.id_venta)
+      .eq('estado', 'A')
+      .maybeSingle()
+    : await supabase
+      .from('boleta')
+      .select('serie, numero, cliente_documento, cliente_nombre')
+      .eq('id_venta', venta.id_venta)
+      .eq('estado', 'A')
+      .maybeSingle();
+
+  if (documentoError) {
+    throw new Error(`${esFactura ? 'DB_FACTURA_FAIL' : 'DB_BOLETA_FAIL'}: ${documentoError.message}`);
+  }
+  if (!documento) return null;
+
+  let clienteDocumento: string | null = null;
+  let clienteNombre: string | null = null;
+  if (esFactura) {
+    const { data: empresa, error: empresaError } = await supabase
+      .from('empresa')
+      .select('ruc, razon_social')
+      .eq('id_empresa', documento.id_empresa)
+      .maybeSingle();
+    if (empresaError) throw new Error(`DB_EMPRESA_FAIL: ${empresaError.message}`);
+    clienteDocumento = empresa?.ruc ?? null;
+    clienteNombre = empresa?.razon_social ?? null;
+  } else {
+    clienteDocumento = documento.cliente_documento;
+    clienteNombre = documento.cliente_nombre;
+  }
 
   // Obtener método de pago
   const { data: pagos, error: pagosError } = await supabase
@@ -355,26 +391,22 @@ export async function getDeliveryComprobante(id: number, clienteId: number) {
 
   let metodoPago: string | null = null;
   if (pagos && pagos.length > 0) {
-    const { data: mp } = await supabase
+    const { data: mp, error: metodoPagoError } = await supabase
       .from('metodo_pago')
       .select('n_metodopago')
       .eq('id_metodopago', (pagos[0] as unknown as { id_metodopago: number }).id_metodopago)
       .eq('estado', 'A')
       .maybeSingle();
-    metodoPago = (mp as unknown as { n_metodopago: string })?.n_metodopago ?? null;
+    if (metodoPagoError) throw new Error(`DB_METODO_PAGO_FAIL: ${metodoPagoError.message}`);
+    if (mp?.n_metodopago) {
+      metodoPago = mp.n_metodopago;
+    }
   }
-
-  // Obtener datos del cliente
-  const { data: cliente } = await supabase
-    .from('cliente')
-    .select('n_documento, nombre')
-    .eq('id_cliente', (venta as unknown as { id_cliente?: number }).id_cliente ?? 0)
-    .maybeSingle();
 
   // Obtener los ítems del pedido (platos del delivery)
   const { data: detalleRows, error: detalleError } = await supabase
     .from('detalle_pedido')
-    .select('id_producto, cantidad, precio_unitario, descuento, sub_total, producto:n_producto(n_producto)')
+    .select('id_producto, cantidad, precio_unitario, descuento, sub_total, producto:producto(n_producto)')
     .eq('id_pedido', delivery.id_pedido)
     .eq('estado', 'A');
 
@@ -401,16 +433,16 @@ export async function getDeliveryComprobante(id: number, clienteId: number) {
 
   return {
     id_venta: venta.id_venta,
-    serie: venta.serie,
-    numero: venta.numero,
+    serie: documento.serie,
+    numero: documento.numero,
     total: venta.total,
     total_pagado: venta.total_pagado,
     f_venta: venta.f_venta,
     tipo_documento: venta.tipodocumento,
     metodo_pago: metodoPago,
     monto_pagado: venta.total_pagado,
-    cliente_documento: cliente?.n_documento ?? null,
-    cliente_nombre: cliente?.nombre ?? null,
+    cliente_documento: clienteDocumento,
+    cliente_nombre: clienteNombre,
     items,
   };
 }
@@ -499,7 +531,7 @@ export async function getDeliveryUbicacion(id: number, clienteId: number) {
   // Ítems del pedido
   const { data: itemsRows, error: itemsError } = await supabase
     .from('detalle_pedido')
-    .select('id_producto, cantidad, precio_unitario, descuento, nota_cocina, estado_preparacion, producto:n_producto(n_producto)')
+    .select('id_producto, cantidad, precio_unitario, descuento, nota_cocina, estado_preparacion, producto:producto(n_producto)')
     .eq('id_pedido', row.id_pedido)
     .eq('estado', 'A');
   if (itemsError) throw new Error(`UBICACION_ITEMS_FAIL: ${itemsError.message}`);
@@ -513,7 +545,7 @@ export async function getDeliveryUbicacion(id: number, clienteId: number) {
   const totalP = pago.totalPedido ?? 0;
   const montoP = pago.montoPagado ?? 0;
   const montoPorCobrar = pago.totalPedido !== undefined && pago.montoPagado !== undefined
-    ? Math.max(0, totalP + base.costo_envio - montoP)
+    ? Math.max(0, totalP - montoP)
     : undefined;
 
   return {

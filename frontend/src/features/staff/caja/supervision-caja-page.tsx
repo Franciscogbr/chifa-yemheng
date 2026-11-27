@@ -179,7 +179,7 @@ export function SupervisionCajaPage() {
               <h2 id="acta-z-modal-title" style={{ margin: 0 }}>Acta Z · turno {actaAbierta}</h2>
               <button className="btn btn-ghost" onClick={() => setActaAbierta(null)}>Cerrar</button>
             </div>
-            <CajaActa aperturaId={actaAbierta} />
+            <CajaActa aperturaId={actaAbierta} onClose={() => setActaAbierta(null)} />
           </section>
         </div>
       )}

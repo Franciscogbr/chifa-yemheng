@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { ArrowLeft, Download, FileText, RefreshCw } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import { Link, useNavigate } from 'react-router-dom';
+import { Download, FileText, RefreshCw, X } from 'lucide-react';
+import { motion } from 'framer-motion';
 import { Empty, Loading } from '../../../components/ui';
 import { fmtDate, fmtPEN } from '../../../lib/format';
 import { API_URL } from '../../../lib/api-url';
@@ -25,6 +27,7 @@ interface PaginaCompras {
 
 export function HistorialComprasPage() {
   const { token } = useClienteAuth();
+  const navigate = useNavigate();
   const [pagina, setPagina] = useState(0);
   const [resultado, setResultado] = useState<PaginaCompras | null>(null);
   const [loading, setLoading] = useState(true);
@@ -67,30 +70,99 @@ export function HistorialComprasPage() {
 
   const totalPaginas = Math.max(1, Math.ceil((resultado?.total ?? 0) / POR_PAGINA));
 
+  useEffect(() => {
+    const overflowAnterior = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const alPresionarEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        navigate('/cliente/perfil', { state: { returnTo: '/cliente/inicio' } });
+      }
+    };
+    window.addEventListener('keydown', alPresionarEscape);
+    return () => {
+      document.body.style.overflow = overflowAnterior;
+      window.removeEventListener('keydown', alPresionarEscape);
+    };
+  }, [navigate]);
+
   return (
-    <div className="y-shell">
-      <main className="y-cliente-page">
-        <div className="y-head">
-          <Link to="/cliente/perfil" className="y-icon-btn" aria-label="Volver al perfil"><ArrowLeft size={18} /></Link>
-          <h2 className="font-d" style={{ margin: 0, fontSize: 22 }}>Historial de boletas</h2>
+    createPortal(
+      <motion.div
+        className="fixed inset-0 z-[70] flex items-center justify-center bg-black/65 p-3 backdrop-blur-sm sm:p-6"
+        role="presentation"
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        onMouseDown={(event) => {
+          if (event.target === event.currentTarget) {
+            navigate('/cliente/perfil', { state: { returnTo: '/cliente/inicio' } });
+          }
+        }}
+      >
+        <motion.section
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="compras-title"
+          className="y-panel"
+          style={{
+            width: 'min(1120px, 100%)',
+            height: 'min(820px, 92dvh)',
+            overflowY: 'auto',
+            padding: 0,
+            borderRadius: 22,
+            boxShadow: '0 24px 80px rgba(0,0,0,.32)',
+          }}
+          initial={{ opacity: 0, y: 18, scale: 0.98 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          transition={{ duration: 0.18, ease: 'easeOut' }}
+          onMouseDown={(event) => event.stopPropagation()}
+        >
+        <div style={{
+          position: 'sticky',
+          top: 0,
+          zIndex: 1,
+          display: 'flex',
+          alignItems: 'flex-start',
+          justifyContent: 'space-between',
+          gap: 16,
+          padding: '22px 26px',
+          color: '#fff',
+          background: 'linear-gradient(130deg, #7d171b 0%, #b4232a 64%, #d04a3f 100%)',
+        }}>
+          <div>
+            <span style={{ fontSize: 12, fontWeight: 700, letterSpacing: '.12em', textTransform: 'uppercase', opacity: .8 }}>
+              Tus comprobantes
+            </span>
+            <h1 id="compras-title" className="font-d" style={{ margin: '5px 0 0', fontSize: 28 }}>
+              Historial de boletas
+            </h1>
+            <p style={{ margin: '6px 0 0', fontSize: 14, opacity: .88 }}>
+              Consulta tus boletas y facturas asociadas a esta cuenta.
+            </p>
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <button
             type="button"
-            className="y-btn line sm"
+            className="y-btn line"
             onClick={() => setActualizacion((value) => value + 1)}
             disabled={loading}
             aria-label="Actualizar historial de boletas"
+            style={{ color: '#fff', borderColor: 'rgba(255,255,255,.4)', background: 'rgba(255,255,255,.1)' }}
           >
-            <RefreshCw size={14} /> Actualizar
+            <RefreshCw size={16} /> <span className="hidden sm:inline">Actualizar</span>
+          </button>
+          <button
+            type="button"
+            className="y-icon-btn"
+            aria-label="Cerrar historial de boletas"
+            onClick={() => navigate('/cliente/perfil', { state: { returnTo: '/cliente/inicio' } })}
+            style={{ width: 38, height: 38, color: '#fff', borderColor: 'rgba(255,255,255,.4)', background: 'rgba(255,255,255,.1)' }}
+          >
+            <X size={18} />
           </button>
         </div>
-        <section className="y-flow-hero y-cliente-flow-hero" aria-labelledby="compras-title">
-          <div className="y-flow-hero__content">
-            <span className="y-flow-hero__eyebrow">Tus comprobantes</span>
-            <h1 id="compras-title" className="y-flow-hero__title">Historial de boletas.</h1>
-            <p className="y-flow-hero__description">Consulta tus boletas y facturas asociadas a esta cuenta.</p>
-          </div>
-        </section>
+        </div>
 
+        <div style={{ padding: 26 }}>
         {loading ? (
           <Loading text="Cargando historial de compras…" />
         ) : error ? (
@@ -102,7 +174,7 @@ export function HistorialComprasPage() {
         ) : !resultado?.data.length ? (
           <Empty title="No hay compras registradas" sub="Las boletas y facturas asociadas a tu cuenta aparecerán aquí." />
         ) : (
-          <section className="y-panel" aria-label="Comprobantes de compras" style={{ padding: 16 }}>
+          <section className="y-panel" aria-label="Comprobantes de compras" style={{ padding: 18 }}>
             <div style={{ overflowX: 'auto' }}>
               <table style={{ width: '100%', minWidth: 680, borderCollapse: 'collapse', fontSize: 13 }}>
                 <thead>
@@ -168,7 +240,10 @@ export function HistorialComprasPage() {
             </div>
           </section>
         )}
-      </main>
-    </div>
+        </div>
+        </motion.section>
+      </motion.div>,
+      document.body,
+    )
   );
 }

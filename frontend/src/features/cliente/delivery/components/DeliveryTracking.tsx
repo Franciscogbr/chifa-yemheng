@@ -1,9 +1,12 @@
 import { useEffect, useState } from 'react';
-import { ArrowLeft, Bike, Check, Clock3, MapPin, PackageCheck, Phone, ReceiptText, UserRound } from 'lucide-react';
+import { ArrowLeft, Bike, Check, Clock3, MapPin, PackageCheck, Phone, ReceiptText, UserRound, X } from 'lucide-react';
 import { Loading } from '../../../../components/ui';
 import { MapLeaflet } from '@/shared/ui/MapLeaflet';
 import { useDeliveryUbicacion } from '@/shared/hooks/useDeliveryUbicacion';
 import { api } from '@/shared/services/api-client';
+import { ComprobanteFactura } from '../../../staff/caja/ComprobanteFactura';
+import { ComprobanteTicket } from '../../../staff/caja/ComprobanteTicket';
+import type { ComprobanteData } from '@/shared/types/comprobante';
 
 const ESTADO_LABEL: Record<DeliverySituacion, string> = {
   P: 'Pendiente',
@@ -24,60 +27,129 @@ const PASOS = [
 
 type DeliverySituacion = 'P' | 'R' | 'E' | 'C';
 
-interface DeliveryComprobanteCliente {
-  id_venta: number;
-  serie: string;
-  numero: string;
-  total: number;
-  total_pagado: number;
-  f_venta: string;
-  tipo_documento: string;
-  metodo_pago: string | null;
-  monto_pagado: number;
-  cliente_documento: string | null;
-  cliente_nombre: string | null;
-  items: Array<{
-    idProducto: number;
-    nombre: string;
-    cantidad: number;
-    precioUnitario: number;
-    descuento: number;
-    subTotal: number;
-  }>;
-}
-
 function hora(iso: string | null): string {
   if (!iso) return '—';
   return new Date(iso).toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit' });
 }
 
+function DeliveryComprobanteCompartido({ data, onClose }: { data: ComprobanteData; onClose: () => void }) {
+  return data.venta?.['tipodocumento'] === '01'
+    ? <ComprobanteFactura data={data} onClose={onClose} />
+    : <ComprobanteTicket data={data} onClose={onClose} />;
+}
+
+function DeliveryComprobantePreparacionModal({
+  cargando,
+  error,
+  onReintentar,
+  onCerrar,
+}: {
+  cargando: boolean;
+  error: boolean;
+  onReintentar: () => void;
+  onCerrar: () => void;
+}) {
+  return (
+    <div
+      className="y-delivery-modal-backdrop"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) onCerrar();
+      }}
+    >
+      <section
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="delivery-receipt-preparing-title"
+        className="y-panel"
+        style={{ width: 'min(100%, 480px)', padding: 24 }}
+      >
+        <header className="mb-4 flex items-start justify-between gap-4">
+          <div>
+            <span className="y-cliente-kicker">Comprobante de pago</span>
+            <h2 id="delivery-receipt-preparing-title" className="font-d mt-1 text-xl">Tu comprobante</h2>
+          </div>
+          <button type="button" className="y-icon-btn" aria-label="Cerrar comprobante" onClick={onCerrar}>
+            <X size={18} aria-hidden="true" />
+          </button>
+        </header>
+        <div className="rounded-xl border border-amber-200 bg-amber-50 p-5 text-center" role="status">
+          <ReceiptText size={28} className="mx-auto mb-2 text-amber-700" aria-hidden="true" />
+          <p className="mb-1 font-semibold text-amber-900">
+            {cargando ? 'Buscando comprobante…' : 'Comprobante en preparación'}
+          </p>
+          {!cargando && (
+            <>
+              <p className="mb-4 text-sm text-amber-800">
+                {error
+                  ? 'No pudimos cargar el comprobante. Inténtalo nuevamente en unos momentos.'
+                  : 'El comprobante todavía no está disponible. Puedes volver a consultar en unos momentos.'}
+              </p>
+              <button type="button" className="y-btn line" onClick={onReintentar}>
+                Volver a consultar
+              </button>
+            </>
+          )}
+        </div>
+      </section>
+    </div>
+  );
+}
+
 export function DeliveryTracking({
   deliveryId,
+  esDeliveryActual = false,
+  esSeguimientoHistorial = false,
   onVolver,
 }: {
   deliveryId: number;
+  esDeliveryActual?: boolean;
+  esSeguimientoHistorial?: boolean;
   onVolver: () => void;
 }) {
-  const { ubicacion, loading } = useDeliveryUbicacion(deliveryId);
-  const [comprobante, setComprobante] = useState<DeliveryComprobanteCliente | null>(null);
+  const { ubicacion, loading, error, refresh } = useDeliveryUbicacion(deliveryId);
+  const [comprobante, setComprobante] = useState<ComprobanteData | null>(null);
+  const [modal, setModal] = useState<'courier' | 'map' | 'receipt' | null>(null);
+  const [cargandoComprobante, setCargandoComprobante] = useState(false);
+  const [errorComprobante, setErrorComprobante] = useState(false);
+
+  useEffect(() => {
+    if (!modal && !esSeguimientoHistorial) return;
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      if (modal === 'receipt') setModal(null);
+      else if (esSeguimientoHistorial) onVolver();
+      else setModal(null);
+    };
+    window.addEventListener('keydown', closeOnEscape);
+    return () => window.removeEventListener('keydown', closeOnEscape);
+  }, [modal, esSeguimientoHistorial, onVolver]);
 
   const cargarComprobante = async () => {
     if (!deliveryId) return;
+    setCargandoComprobante(true);
+    setErrorComprobante(false);
     try {
-      const data = await api.getDeliveryComprobante(deliveryId);
-      setComprobante(data as unknown as DeliveryComprobanteCliente);
+      const referencia = await api.getDeliveryComprobante(deliveryId);
+      const data = await api.getClienteComprobante(referencia.id_venta);
+      setComprobante(data);
     } catch (e) {
       console.error('Error cargando comprobante:', e);
+      setErrorComprobante(true);
+    } finally {
+      setCargandoComprobante(false);
     }
   };
 
-  useEffect(() => {
-    if (ubicacion?.situacion === 'E' && (ubicacion.montoPagado ?? 0) > 0 && !comprobante) {
-      void cargarComprobante();
-    }
-  }, [ubicacion, deliveryId, comprobante]);
-
   if (loading && !ubicacion) {
+    if (esSeguimientoHistorial) {
+      return (
+        <div className="y-delivery-modal-backdrop">
+          <section role="dialog" aria-modal="true" aria-label="Cargando pedido del historial" className="y-panel" style={{ width: 'min(100%, 620px)', padding: 24 }}>
+            <Loading text="Cargando pedido…" compact />
+          </section>
+        </div>
+      );
+    }
     return (
       <div className="y-shell y-responsive-page">
         <Loading text="Cargando seguimiento…" compact />
@@ -86,24 +158,53 @@ export function DeliveryTracking({
   }
 
   if (!ubicacion) {
+    if (esSeguimientoHistorial) {
+      return (
+        <div className="y-delivery-modal-backdrop" onMouseDown={(event) => {
+          if (event.target === event.currentTarget) onVolver();
+        }}>
+          <section role="dialog" aria-modal="true" aria-labelledby="delivery-history-error-title" className="y-panel" style={{ width: 'min(100%, 620px)', padding: 24 }}>
+            <header className="mb-4 flex items-start justify-between gap-4">
+              <h2 id="delivery-history-error-title" className="font-d m-0 text-xl">No se pudo cargar el pedido</h2>
+              <button type="button" className="y-icon-btn" aria-label="Cerrar" onClick={onVolver}><X size={18} /></button>
+            </header>
+            <p role="alert">
+              {error === 'not-found'
+                ? 'No encontramos información de este delivery.'
+                : 'No se pudo cargar el detalle del pedido.'}
+            </p>
+            <button type="button" className="y-btn red" onClick={() => void refresh()}>Volver a intentar</button>
+          </section>
+        </div>
+      );
+    }
     return (
       <div className="y-shell y-responsive-page">
         <div className="y-head">
           <button type="button" className="y-icon-btn" aria-label="Volver a mis pedidos" onClick={onVolver}><ArrowLeft size={18} /></button>
           <h2 className="font-d" style={{ margin: 0, fontSize: 22 }}>Seguimiento delivery</h2>
         </div>
-        <div className="y-panel" style={{ padding: 22 }}>No encontramos información de este delivery.</div>
+        <div className="y-panel" role="alert" style={{ padding: 22 }}>
+          <p>
+            {error === 'not-found'
+              ? 'No encontramos información de este delivery.'
+              : 'No se pudo cargar el seguimiento del delivery.'}
+          </p>
+          <button type="button" className="y-btn red" onClick={() => void refresh()}>
+            Volver a intentar
+          </button>
+        </div>
       </div>
     );
   }
 
+  const envio = ubicacion.costo_envio ?? 0;
   const subtotal = ubicacion.items && ubicacion.items.length > 0
     ? ubicacion.items.reduce((sum, item) => sum + item.subTotal, 0)
-    : (ubicacion.totalPedido ?? 0);
-  const envio = ubicacion.costo_envio ?? 0;
-  const total = subtotal + envio;
-  const montoPorCobrar = ubicacion.montoPorCobrar ?? total;
+    : Math.max(0, (ubicacion.totalPedido ?? 0) - envio);
+  const total = ubicacion.totalPedido ?? subtotal + envio;
   const yaPagado = ubicacion.montoPagado ?? 0;
+  const montoPorCobrar = Math.max(0, total - yaPagado);
   const pasoActual = ubicacion.estado_solicitud === 'P'
     ? 0
     : ubicacion.situacion === 'R'
@@ -131,6 +232,11 @@ export function DeliveryTracking({
       : [(pins[0].lat + pins[1].lat) / 2, (pins[0].lng + pins[1].lng) / 2];
 
   const estadoEntregado = ubicacion.situacion === 'E' && yaPagado > 0 && montoPorCobrar <= 0;
+  const boletaPendienteLabel = estadoEntregado
+    ? 'Comprobante en preparación'
+    : ubicacion.situacion === 'E'
+      ? 'Comprobante disponible al confirmar el pago'
+      : 'Comprobante disponible al completar la entrega y el pago';
   const estadoLabel = ubicacion.estado_solicitud === 'R'
     ? 'Rechazado'
     : ubicacion.estado_solicitud === 'P'
@@ -143,181 +249,289 @@ export function DeliveryTracking({
             : 'En preparación'
           : ESTADO_LABEL[ubicacion.situacion];
 
-  /* ---------- Estado: Entregado + pagado (pantalla de agradecimiento) ---------- */
-  if (estadoEntregado) {
+  if (esSeguimientoHistorial) {
+    if (modal === 'receipt') {
+      return comprobante ? (
+        <DeliveryComprobanteCompartido data={comprobante} onClose={() => setModal(null)} />
+      ) : (
+        <DeliveryComprobantePreparacionModal
+          cargando={cargandoComprobante}
+          error={errorComprobante}
+          onReintentar={() => void cargarComprobante()}
+          onCerrar={() => setModal(null)}
+        />
+      );
+    }
+
     return (
-      <div className="y-shell y-responsive-page">
-        <div className="y-head">
-          <button type="button" className="y-icon-btn" aria-label="Volver a mis pedidos" onClick={onVolver}><ArrowLeft size={18} /></button>
-          <h2 className="font-d" style={{ margin: 0, fontSize: 22 }}>¡Gracias por tu compra!</h2>
-        </div>
-        <div className="y-panel" style={{ padding: 22 }}>
-          <div className="max-w-md mx-auto text-center">
-            <div className="flex flex-col items-center justify-center gap-4">
-              <div className="w-16 h-16 rounded-full bg-green-100 flex items-center justify-center">
-                <Check size={32} className="text-green-600" />
-              </div>
-              <h1 className="font-bold text-gray-900">¡Gracias por tu compra!</h1>
-              <p className="text-gray-600">Tu pedido ha sido entregado y el pago está confirmado.</p>
+      <div
+        className="y-delivery-modal-backdrop"
+        onMouseDown={(event) => {
+          if (event.target === event.currentTarget) onVolver();
+        }}
+      >
+        <section
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="delivery-history-detail-title"
+          className="y-panel"
+          style={{ width: 'min(100%, 620px)', maxHeight: 'min(88vh, 780px)', overflowY: 'auto', padding: 'clamp(20px, 4vw, 28px)' }}
+        >
+          <header className="y-delivery-detail-card__header">
+            <div>
+              <span className="y-cliente-kicker">Resumen del pedido</span>
+              <h2 id="delivery-history-detail-title" className="font-d">Pedido #{ubicacion.id_pedido}</h2>
+            </div>
+            <span className={`y-delivery-detail-card__status y-delivery-detail-card__status--${ubicacion.situacion.toLowerCase()}`}>
+              {estadoLabel}
+            </span>
+            <button type="button" className="y-icon-btn" aria-label="Cerrar detalle" onClick={onVolver}>
+              <X size={18} aria-hidden="true" />
+            </button>
+          </header>
 
-              <div className="mt-6 p-4 rounded-lg border border-green-200 bg-green-50">
-                <div className="flex justify-between text-sm mb-1">
-                  <span className="text-gray-500">Pedido #</span>
-                  <span className="text-gray-700 font-bold">{ubicacion.id_pedido}</span>
+          <section className="y-delivery-detail-card__section y-delivery-detail-card__address mt-4" aria-label="Dirección de entrega">
+                <span className="y-delivery-detail-card__icon"><MapPin size={18} aria-hidden="true" /></span>
+                <div>
+                  <span className="y-delivery-detail-card__label">Dirección de entrega</span>
+                  <p>{ubicacion.direccion_entrega || '—'}{ubicacion.distrito ? `, ${ubicacion.distrito}` : ''}</p>
                 </div>
-                <div className="flex justify-between text-sm mb-1">
-                  <span className="text-gray-500">Dirección</span>
-                  <span className="text-gray-700">{ubicacion.direccion_entrega}{ubicacion.distrito ? `, ${ubicacion.distrito}` : ''}</span>
-                </div>
-                <div className="flex justify-between text-sm mb-1">
-                  <span className="text-gray-500">Repartidor</span>
-                  <span className="text-gray-700">{ubicacion.repartidor || '—'}</span>
-                </div>
-                <div className="flex justify-between text-sm mb-1">
-                  <span className="text-gray-500">Total pagado</span>
-                  <span className="text-gray-700 font-bold">S/ {yaPagado.toFixed(2)}</span>
-                </div>
-                <div className="flex justify-between text-sm mb-1">
-                  <span className="text-gray-500">Método de pago</span>
-                  <span className="text-gray-700">{ubicacion.metodoPago || '—'}</span>
-                </div>
-              </div>
+                {ubicacion.referencia && (
+                  <div className="y-delivery-detail-card__address-extra">
+                    <span className="y-delivery-detail-card__label">Referencia</span>
+                    <p>{ubicacion.referencia}</p>
+                  </div>
+                )}
+                {ubicacion.telefono && (
+                  <div className="y-delivery-detail-card__address-extra y-delivery-detail-card__address-phone">
+                    <span className="y-delivery-detail-card__icon"><Phone size={15} aria-hidden="true" /></span>
+                    <div><span className="y-delivery-detail-card__label">Teléfono</span><p>{ubicacion.telefono}</p></div>
+                  </div>
+                )}
+              </section>
 
-              {comprobante && (
-                <div className="mt-6">
-                  <h3 className="text-sm font-bold text-gray-700 mb-3 text-left">Tu boleta</h3>
-                  <div className="flex justify-between text-sm mb-1">
-                    <span className="text-gray-500">Serie</span>
-                    <span className="text-gray-700 font-bold">{comprobante.serie}</span>
-                  </div>
-                  <div className="flex justify-between text-sm mb-1">
-                    <span className="text-gray-500">Número</span>
-                    <span className="text-gray-700 font-bold">{comprobante.numero}</span>
-                  </div>
-                  <div className="flex justify-between text-sm mb-1">
-                    <span className="text-gray-500">Fecha</span>
-                    <span className="text-gray-700">{new Date(comprobante.f_venta).toLocaleDateString('es-PE')}</span>
-                  </div>
-                  <div className="flex justify-between text-sm mb-1">
-                    <span className="text-gray-500">Total</span>
-                    <span className="text-gray-700 font-bold">S/ {comprobante.total_pagado.toFixed(2)}</span>
-                  </div>
-                  <div className="flex justify-between text-sm mb-1">
-                    <span className="text-gray-500">Método de pago</span>
-                    <span className="text-gray-700">{comprobante.metodo_pago || '—'}</span>
-                  </div>
-                  {comprobante.items && comprobante.items.length > 0 && (
-                    <div className="mt-3">
-                      <h4 className="text-xs font-bold text-gray-600 uppercase mb-2">Platos del pedido</h4>
-                      <table className="w-full text-sm border-collapse">
-                        <thead>
-                          <tr className="text-left border-b border-gray-200">
-                            <th className="pb-1 text-gray-500 font-medium">Producto</th>
-                            <th className="pb-1 text-gray-500 font-medium text-right">Cant.</th>
-                            <th className="pb-1 text-gray-500 font-medium text-right">Precio</th>
-                            <th className="pb-1 text-gray-500 font-medium text-right">Subtotal</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-gray-100">
-                          {comprobante.items.map((item) => (
-                            <tr key={item.idProducto} className="hover:bg-gray-50">
-                              <td className="py-2 text-gray-700">{item.nombre}</td>
-                              <td className="py-2 text-gray-700 text-right">{item.cantidad}</td>
-                              <td className="py-2 text-gray-700 text-right">S/ {item.precioUnitario.toFixed(2)}</td>
-                              <td className="py-2 text-gray-700 text-right font-medium">S/ {item.subTotal.toFixed(2)}</td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const printWindow = window.open('', '_blank', 'width=600,height=800');
-                      if (!printWindow) return;
-                      printWindow.document.write(`
-                        <!DOCTYPE html>
-                        <html>
-                          <head>
-                            <meta charset="utf-8" />
-                            <title>Boleta ${comprobante.serie}-${comprobante.numero}</title>
-                            <style>
-                              body { font-family: sans-serif; padding: 20px; color: #111; }
-                              .header { text-align: center; border-bottom: 2px solid #7F1518; padding-bottom: 10px; margin-bottom: 20px; }
-                              .header h1 { margin: 0; font-size: 20px; color: #7F1518; }
-                              .info { display: flex; justify-content: space-between; margin-bottom: 20px; font-size: 14px; }
-                              .info div { margin: 4px 0; }
-                              table { width: 100%; border-collapse: collapse; margin-bottom: 20px; }
-                              th { text-align: left; padding: 8px; border-bottom: 1px solid #ccc; font-size: 13px; color: #666; }
-                              td { padding: 8px; border-bottom: 1px solid #eee; font-size: 14px; }
-                              .total { font-weight: bold; font-size: 16px; color: #7F1518; }
-                              .footer { margin-top: 30px; border-top: 1px solid #ccc; padding-top: 10px; font-size: 12px; color: #666; text-align: center; }
-                              @media print { button { display: none; } }
-                            </style>
-                          </head>
-                          <body>
-                            <div class="header">
-                              <h1>CHIFA - BOLETA ELECTRÓNICA</h1>
-                            </div>
-                            <div class="info">
-                              <div><strong>Serie:</strong> ${comprobante.serie}</div>
-                              <div><strong>Número:</strong> ${comprobante.numero}</div>
-                              <div><strong>Fecha:</strong> ${new Date(comprobante.f_venta).toLocaleDateString('es-PE')}</div>
-                              <div><strong>Cliente:</strong> ${comprobante.cliente_nombre || 'Cliente'}</div>
-                            </div>
-                            <div class="info">
-                              <div><strong>Método de pago:</strong> ${comprobante.metodo_pago || '—'}</div>
-                              <div><strong>Total pagado:</strong> S/ ${comprobante.total_pagado.toFixed(2)}</div>
-                            </div>
-                            ${comprobante.items && comprobante.items.length > 0 ? `
-                            <table>
-                              <thead>
-                                <tr>
-                                  <th style="text-align:left;padding:8px;border-bottom:1px solid #ccc;font-size:13px;color:#666;">Producto</th>
-                                  <th style="text-align:right;padding:8px;border-bottom:1px solid #ccc;font-size:13px;color:#666;">Cant.</th>
-                                  <th style="text-align:right;padding:8px;border-bottom:1px solid #ccc;font-size:13px;color:#666;">Precio</th>
-                                  <th style="text-align:right;padding:8px;border-bottom:1px solid #ccc;font-size:13px;color:#666;">Subtotal</th>
-                                </tr>
-                              </thead>
-                              <tbody>
-                                ${comprobante.items.map(item => `
-                                  <tr>
-                                    <td style="padding:8px;border-bottom:1px solid #eee;font-size:14px;">${item.nombre}</td>
-                                    <td style="padding:8px;border-bottom:1px solid #eee;font-size:14px;text-align:right;">${item.cantidad}</td>
-                                    <td style="padding:8px;border-bottom:1px solid #eee;font-size:14px;text-align:right;">S/ ${item.precioUnitario.toFixed(2)}</td>
-                                    <td style="padding:8px;border-bottom:1px solid #eee;font-size:14px;text-align:right;font-weight:bold;">S/ ${item.subTotal.toFixed(2)}</td>
-                                  </tr>
-                                `).join('')}
-                              </tbody>
-                            </table>
-                            ` : ''}
-                            <div class="footer">
-                              Gracias por su compra. Boleta electrónica generada al entregar y cobrar.
-                            </div>
-                            <button onclick="window.print(); return false;" style="margin-top:20px;padding:10px 20px;background:#7F1518;color:#fff;border:none;border-radius:6px;cursor:pointer;">Imprimir boleta</button>
-                          </body>
-                        </html>
-                      `);
-                      printWindow.document.close();
-                      printWindow.focus();
-                      printWindow.print();
-                    }}
-                    className="mt-4 flex items-center gap-2 text-sm text-blue-700 hover:underline"
-                  >
-                    Imprimir boleta
-                  </button>
+              <section className="y-delivery-detail-card__section mt-3" aria-label="Platos del pedido">
+                <div className="y-delivery-detail-card__section-title">
+                  <div><ReceiptText size={17} aria-hidden="true" /><h4>Platos del pedido</h4></div>
+                  <span>{ubicacion.items?.length ?? 0} ítem(es)</span>
                 </div>
+                {ubicacion.items && ubicacion.items.length > 0 ? (
+                  <div className="y-delivery-detail-card__items">
+                    {ubicacion.items.map((item) => (
+                      <div key={item.idProducto} className="y-delivery-detail-card__item">
+                        <p><b>{item.cantidad}×</b> {item.nombre}</p>
+                        <strong>S/ {item.subTotal.toFixed(2)}</strong>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="y-delivery-detail-card__empty">El detalle de platos no está disponible.</p>
+                )}
+              </section>
+
+              <section className="y-delivery-detail-card__totals mt-3" aria-label="Resumen de pago">
+                <div><span>Subtotal</span><strong>S/ {subtotal.toFixed(2)}</strong></div>
+                <div><span>Envío</span><strong>S/ {envio.toFixed(2)}</strong></div>
+                <div className="y-delivery-detail-card__grand-total"><span>Total a pagar</span><strong>S/ {total.toFixed(2)}</strong></div>
+              </section>
+
+              <section className="y-delivery-detail-card__payment mt-3" aria-label="Estado de pago">
+                <div className="y-delivery-detail-card__payment-row">
+                  <span>Método de pago</span><strong>{ubicacion.metodoPago || 'Por definir'}</strong>
+                </div>
+                <div className="y-delivery-detail-card__payment-row">
+                  <span>Ya pagado</span><strong>S/ {yaPagado.toFixed(2)}</strong>
+                </div>
+                <div className={`y-delivery-detail-card__balance ${montoPorCobrar > 0 ? 'is-pending' : 'is-paid'}`}>
+                  {montoPorCobrar > 0 ? `Por cobrar: S/ ${montoPorCobrar.toFixed(2)}` : 'Pagado en su totalidad'}
+                </div>
+              </section>
+
+              {ubicacion.situacion === 'E' && ubicacion.f_entrega && (
+                <section className="y-delivery-detail-card__section y-delivery-history-delivery-time mt-3" aria-label="Hora de entrega">
+                  <span className="y-delivery-detail-card__icon"><Check size={16} aria-hidden="true" /></span>
+                  <div>
+                    <span className="y-delivery-detail-card__label">Entregado a las</span>
+                    <p>{new Date(ubicacion.f_entrega).toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit', hour12: true })}</p>
+                  </div>
+                </section>
               )}
 
-              <div className="mt-8 flex justify-center">
-                <button type="button" className="y-btn red inline-flex items-center gap-2" onClick={onVolver}>
+              {estadoEntregado && (
+                <div className="mt-4">
+                  <button
+                    type="button"
+                    className="y-btn red inline-flex w-full items-center justify-center gap-2"
+                    onClick={() => {
+                      setModal('receipt');
+                      if (!comprobante && !cargandoComprobante) void cargarComprobante();
+                    }}
+                    disabled={cargandoComprobante}
+                  >
+                    {cargandoComprobante ? (
+                      <span className="y-delivery-state__spinner" aria-hidden="true" />
+                    ) : (
+                      <ReceiptText size={18} aria-hidden="true" />
+                    )}
+                    {cargandoComprobante
+                      ? 'Cargando comprobante…'
+                      : 'Ver mi comprobante'}
+                  </button>
+                  {errorComprobante && (
+                    <div className="mt-2 text-center" role="status">
+                      <p className="mb-2 text-sm text-amber-800">Comprobante en preparación. Inténtalo nuevamente.</p>
+                      <button type="button" className="y-btn line sm" onClick={() => void cargarComprobante()} disabled={cargandoComprobante}>
+                        Volver a consultar
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
+        </section>
+      </div>
+    );
+  }
+
+  /* ---------- Estado: Entregado + pagado ---------- */
+  if (estadoEntregado && esDeliveryActual) {
+    if (modal === 'receipt') {
+      return comprobante ? (
+        <DeliveryComprobanteCompartido data={comprobante} onClose={() => setModal(null)} />
+      ) : (
+        <DeliveryComprobantePreparacionModal
+          cargando={cargandoComprobante}
+          error={errorComprobante}
+          onReintentar={() => void cargarComprobante()}
+          onCerrar={() => setModal(null)}
+        />
+      );
+    }
+
+    return (
+      <div
+        className="y-delivery-modal-backdrop"
+        onMouseDown={(event) => {
+          if (event.target === event.currentTarget) onVolver();
+        }}
+      >
+        <section
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="delivery-paid-title"
+          className="y-panel"
+          style={{ width: 'min(100%, 620px)', maxHeight: 'min(88vh, 780px)', overflowY: 'auto', padding: 'clamp(20px, 4vw, 32px)' }}
+        >
+          <div className="max-w-lg mx-auto">
+            <header className="mb-5 flex items-start justify-between gap-4">
+              <div className="flex items-center gap-3">
+                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-green-100">
+                  <Check size={25} className="text-green-600" aria-hidden="true" />
+                </div>
+                <div>
+                  <span className="y-cliente-kicker">Pedido completado</span>
+                  <h1 id="delivery-paid-title" className="font-d mt-1 text-xl text-gray-900">¡Gracias por tu compra!</h1>
+                </div>
+              </div>
+              <button
+                type="button"
+                className="y-icon-btn shrink-0"
+                aria-label="Cerrar confirmación"
+                onClick={onVolver}
+              >
+                <X size={18} aria-hidden="true" />
+              </button>
+            </header>
+
+            <div className="flex flex-col items-center justify-center gap-4">
+              <p className="mb-0 text-center text-gray-600">Tu pedido fue entregado y el pago está confirmado.</p>
+
+              <div className="y-delivery-paid-info">
+                {ubicacion.f_entrega && (
+                  <div>
+                    <span className="y-delivery-paid-info__label">Entregado</span>
+                    <strong>{new Date(ubicacion.f_entrega).toLocaleString('es-PE', { dateStyle: 'medium', timeStyle: 'short' })}</strong>
+                  </div>
+                )}
+                <div>
+                  <span className="y-delivery-paid-info__label">Repartidor</span>
+                  <strong>{ubicacion.repartidor || '—'}</strong>
+                </div>
+                <div>
+                  <span className="y-delivery-paid-info__label">Método de pago</span>
+                  <strong>{ubicacion.metodoPago || '—'}</strong>
+                </div>
+                <div className="y-delivery-paid-info__address">
+                  <MapPin size={17} aria-hidden="true" />
+                  <div>
+                    <span className="y-delivery-paid-info__label">Dirección de entrega</span>
+                    <strong>{ubicacion.direccion_entrega}{ubicacion.distrito ? `, ${ubicacion.distrito}` : ''}</strong>
+                  </div>
+                </div>
+              </div>
+
+              <section className="y-delivery-detail-card__section w-full text-left" aria-label="Platos del pedido">
+                <div className="y-delivery-detail-card__section-title">
+                  <div><ReceiptText size={17} aria-hidden="true" /><h4>Platos del pedido</h4></div>
+                  <span>{ubicacion.items?.length ?? 0} ítem(es)</span>
+                </div>
+                {ubicacion.items && ubicacion.items.length > 0 ? (
+                  <div className="y-delivery-detail-card__items">
+                    {ubicacion.items.map((item) => (
+                      <div key={item.idProducto} className="y-delivery-detail-card__item">
+                        <p><b>{item.cantidad}×</b> {item.nombre}</p>
+                        <strong>S/ {item.subTotal.toFixed(2)}</strong>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-sm text-gray-600">El detalle de platos no está disponible.</p>
+                )}
+              </section>
+
+              <section className="y-delivery-detail-card__payment mt-3 text-left" aria-label="Resumen final del pago">
+                <div className="y-delivery-detail-card__payment-row">
+                  <span>Subtotal</span>
+                  <strong>S/ {subtotal.toFixed(2)}</strong>
+                </div>
+                <div className="y-delivery-detail-card__payment-row">
+                  <span>Envío confirmado</span>
+                  <strong>S/ {envio.toFixed(2)}</strong>
+                </div>
+                <div className="y-delivery-detail-card__balance is-paid">
+                  Total pagado: S/ {yaPagado.toFixed(2)}
+                </div>
+              </section>
+
+              <div className="w-full">
+                <button
+                  type="button"
+                  className="y-btn red inline-flex w-full items-center justify-center gap-2"
+                  onClick={() => {
+                    setModal('receipt');
+                    if (!comprobante && !cargandoComprobante) {
+                      void cargarComprobante();
+                    }
+                  }}
+                  disabled={cargandoComprobante}
+                >
+                  <ReceiptText size={18} aria-hidden="true" />
+                  {cargandoComprobante ? 'Buscando comprobante…' : 'Ver mi comprobante'}
+                </button>
+                {!comprobante && (
+                  <p className="mb-0 mt-2 text-center text-sm text-gray-500" role="status">
+                    {errorComprobante ? 'Comprobante en preparación. Puedes volver a consultar.' : boletaPendienteLabel}
+                  </p>
+                )}
+              </div>
+            </div>
+              <div className="mt-3 flex w-full justify-center">
+                <button type="button" className="y-btn line inline-flex items-center gap-2" onClick={onVolver}>
                   Volver a mis pedidos
                 </button>
               </div>
-            </div>
+
           </div>
-        </div>
+        </section>
       </div>
     );
   }
@@ -357,6 +571,18 @@ export function DeliveryTracking({
         <button type="button" className="y-icon-btn" aria-label="Volver a mis pedidos" onClick={onVolver}><ArrowLeft size={18} /></button>
         <h2 className="font-d" style={{ margin: 0, fontSize: 22 }}>Seguimiento delivery</h2>
       </div>
+      {error && (
+        <div className="y-panel" role="alert" style={{ padding: 16 }}>
+          <p>
+            {error === 'not-found'
+              ? 'No encontramos información actualizada de este delivery.'
+              : 'No se pudo actualizar el seguimiento del delivery.'}
+          </p>
+          <button type="button" className="y-btn red" onClick={() => void refresh()}>
+            Volver a intentar
+          </button>
+        </div>
+      )}
       <div className="y-panel" style={{ padding: 22 }}>
         <>
             {ubicacion.estado_solicitud !== 'R' && (
@@ -474,42 +700,138 @@ export function DeliveryTracking({
               </section>
 
               <section className="y-delivery-detail-card__timeline" aria-label="Datos de entrega">
-                <div>
-                  <span className="y-delivery-detail-card__icon"><Clock3 size={16} aria-hidden="true" /></span>
-                  <div><span className="y-delivery-detail-card__label">Salida</span><p>{hora(ubicacion.f_salida)}</p></div>
-                </div>
-                <div>
-                  <span className="y-delivery-detail-card__icon"><Clock3 size={16} aria-hidden="true" /></span>
-                  <div><span className="y-delivery-detail-card__label">Entrega estimada</span><p>{hora(ubicacion.f_entrega)}</p></div>
-                </div>
-                {ubicacion.repartidor && (
+                {ubicacion.situacion === 'R' && ubicacion.f_salida && (
                   <div>
-                    <span className="y-delivery-detail-card__icon"><UserRound size={16} aria-hidden="true" /></span>
-                    <div><span className="y-delivery-detail-card__label">Repartidor</span><p>{ubicacion.repartidor}</p></div>
+                    <span className="y-delivery-detail-card__icon"><Bike size={16} aria-hidden="true" /></span>
+                    <div><span className="y-delivery-detail-card__label">Salida</span><p>{hora(ubicacion.f_salida)}</p></div>
+                  </div>
+                )}
+                {ubicacion.situacion === 'E' && ubicacion.f_entrega && (
+                  <div>
+                    <span className="y-delivery-detail-card__icon"><Check size={16} aria-hidden="true" /></span>
+                    <div><span className="y-delivery-detail-card__label">Entregado a las</span><p>{hora(ubicacion.f_entrega)}</p></div>
                   </div>
                 )}
               </section>
 
-              {ubicacion.situacion === 'R' && (
-                <p className="mt-3 text-green-600 text-sm">
-                  <b>En ruta desde:</b> {hora(ubicacion.f_salida)}
-                  {ubicacion.f_ubicacion && <span> · Última ubicación: {hora(ubicacion.f_ubicacion)}</span>}
-                </p>
+              {((ubicacion.situacion === 'P' && ubicacion.id_repartidor !== null) || ubicacion.situacion === 'R') && (
+                <div className="mt-4 flex flex-wrap gap-2">
+                  {ubicacion.situacion === 'P' && ubicacion.id_repartidor !== null && (
+                    <button type="button" className="y-btn line" onClick={() => setModal('courier')}>
+                      <UserRound size={17} aria-hidden="true" /> Datos del repartidor
+                    </button>
+                  )}
+                  {ubicacion.situacion === 'R' && (
+                    <button type="button" className="y-btn red" onClick={() => setModal('map')}>
+                      <MapPin size={17} aria-hidden="true" /> Ver ubicación del repartidor
+                    </button>
+                  )}
+                </div>
               )}
             </div>
-            {pins.length > 0 ? (
-              <div className="mt-6">
-                <MapLeaflet pins={pins} readonly center={center} zoom={14} height="300px" />
-              </div>
+            {estadoEntregado ? (
+              <button
+                type="button"
+                className="y-btn red mt-5 inline-flex items-center gap-2"
+                onClick={() => {
+                  setModal('receipt');
+                  if (!comprobante && !cargandoComprobante) void cargarComprobante();
+                }}
+                disabled={cargandoComprobante}
+              >
+                <ReceiptText size={18} aria-hidden="true" /> {cargandoComprobante ? 'Buscando comprobante…' : 'Ver mi comprobante'}
+              </button>
             ) : (
-              <div className="mt-6 p-4 rounded-lg bg-gray-50 border border-gray-300">
-                <p className="text-sm text-gray-600" style={{ margin: 0 }}>
-                  Aún no hay ubicación disponible para mostrar en el mapa.
-                </p>
-              </div>
+              <button type="button" className="y-btn line mt-5" disabled aria-disabled="true">
+                <ReceiptText size={18} aria-hidden="true" /> {boletaPendienteLabel}
+              </button>
             )}
           </>
       </div>
+      {modal && !(modal === 'receipt' && comprobante) && (
+        <div
+          className="y-delivery-modal-backdrop"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setModal(null);
+          }}
+        >
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="delivery-tracking-modal-title"
+            className="y-panel"
+            style={{ width: 'min(100%, 760px)', maxHeight: '88vh', overflowY: 'auto', padding: 22 }}
+          >
+            <header className="flex items-start justify-between gap-4">
+              <div>
+                <span className="y-cliente-kicker">
+                  {modal === 'courier' ? 'Tu entrega' : modal === 'map' ? 'Seguimiento en ruta' : 'Comprobante de pago'}
+                </span>
+                <h2 id="delivery-tracking-modal-title" className="font-d mt-1 text-xl">
+                {modal === 'courier' ? 'Datos del repartidor' : modal === 'map' ? 'Ubicación del repartidor' : 'Tu comprobante'}
+                </h2>
+              </div>
+              <button type="button" className="y-icon-btn" aria-label="Cerrar" onClick={() => setModal(null)}>
+                <X size={18} aria-hidden="true" />
+              </button>
+            </header>
+            {modal === 'receipt' ? (
+              comprobante ? (
+                <p className="mt-5 text-center text-sm text-gray-600" role="status">
+                  Preparando el visor PDF del comprobante…
+                </p>
+              ) : (
+                <div className="mt-5 rounded-xl border border-amber-200 bg-amber-50 p-5 text-center" role="status">
+                  <ReceiptText size={28} className="mx-auto mb-2 text-amber-700" aria-hidden="true" />
+                  <p className="mb-1 font-semibold text-amber-900">Comprobante en preparación</p>
+                  <p className="mb-4 text-sm text-amber-800">
+                    {errorComprobante
+                      ? 'No pudimos cargar el comprobante. Inténtalo nuevamente en unos momentos.'
+                      : 'El comprobante todavía no está disponible. Puedes volver a consultar en unos momentos.'}
+                  </p>
+                  <button
+                    type="button"
+                    className="y-btn line"
+                    onClick={() => void cargarComprobante()}
+                    disabled={cargandoComprobante}
+                  >
+                    {cargandoComprobante ? 'Consultando…' : 'Volver a consultar'}
+                  </button>
+                </div>
+              )
+            ) : modal === 'courier' ? (
+              <div className="mt-5 grid gap-3">
+                <div className="y-delivery-detail-card__section">
+                  <span className="y-delivery-detail-card__label">Repartidor asignado</span>
+                  <p className="mt-1 font-semibold">{ubicacion.repartidor || 'El nombre aún no está disponible.'}</p>
+                </div>
+                <div className="y-delivery-detail-card__section">
+                  <span className="y-delivery-detail-card__label">Dirección de entrega</span>
+                  <p className="mt-1">{ubicacion.direccion_entrega}{ubicacion.distrito ? `, ${ubicacion.distrito}` : ''}</p>
+                </div>
+              </div>
+            ) : (
+              <div className="mt-5">
+                {pins.length > 0 ? (
+                  <MapLeaflet pins={pins} readonly center={center} zoom={14} height="min(55vh, 440px)" />
+                ) : (
+                  <p className="rounded-lg bg-gray-50 p-4 text-sm text-gray-600">
+                    Aún no hay coordenadas disponibles para mostrar en el mapa.
+                  </p>
+                )}
+                <p className="mt-3 text-sm text-gray-600" role="status">
+                  {ubicacion.f_ubicacion
+                    ? `Última ubicación recibida: ${hora(ubicacion.f_ubicacion)}`
+                    : 'Todavía no se ha recibido una ubicación del repartidor.'}
+                </p>
+              </div>
+            )}
+          </section>
+        </div>
+      )}
+      {modal === 'receipt' && comprobante && (
+        <DeliveryComprobanteCompartido data={comprobante} onClose={() => setModal(null)} />
+      )}
     </div>
   );
 }

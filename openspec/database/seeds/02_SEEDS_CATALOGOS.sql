@@ -21,14 +21,15 @@ INSERT INTO TIPO_USUARIO (N_TipoUsuario) VALUES
  ('ALMACEN')
 ON CONFLICT (N_TipoUsuario) DO NOTHING;
 
-/* ---------- MODULO (+1 Inventario: existen RECETA/MOVIMIENTO_INVENTARIO) ---------- */
+/* ---------- MODULO (+2 Inventario y Delivery) ---------- */
 INSERT INTO MODULO (N_Modulo, Descripcion, Icono, Orden) VALUES
- ('INVENTARIO','Stock de insumos y recetas','archive',10)
+ ('INVENTARIO','Stock de insumos y recetas','archive',10),
+ ('DELIVERY','Pedidos, seguimiento y reparto','truck',90)
 ON CONFLICT (N_Modulo) DO NOTHING;
 
 /* ---------- ROL (+2) ---------- */
 INSERT INTO ROL (N_Rol, Descripcion, Nivel) VALUES
- ('REPARTIDOR','Reparto delivery y rendición de efectivo',6),
+ ('DELIVERY','Reparto delivery y rendición de efectivo',6),
  ('ALMACENERO','Control de insumos y stock',6)
 ON CONFLICT (N_Rol) DO NOTHING;
 
@@ -64,7 +65,7 @@ INSERT INTO CAJA (N_Caja, Descripcion, Ubicacion, Serie_Terminal, Moneda, Monto_
  ('CAJA 03','Caja de delivery y reparto','Módulo de despacho','TERM-003','PEN',50.00)
 ON CONFLICT (N_Caja) DO NOTHING;
 
-/* ---------- PERMISO (+4 flujo chifa + NC) ---------- */
+/* ---------- PERMISO (+6 flujo chifa, delivery y NC) ---------- */
 INSERT INTO PERMISO (ID_Modulo, N_Permiso, Clave, Descripcion)
 SELECT m.ID_Modulo, 'Emitir nota de crédito', 'VEN_NOTACREDITO',
        'Anular venta facturada con NC y devolución (solo supervisor)'
@@ -82,6 +83,16 @@ SELECT m.ID_Modulo, 'Gestionar entregas delivery', 'PED_DELIVERY',
        'Asignar repartidor y actualizar P/R/E/C'
 FROM MODULO m WHERE m.N_Modulo = 'PEDIDOS'
 AND NOT EXISTS (SELECT 1 FROM PERMISO p WHERE p.Clave = 'PED_DELIVERY');
+
+INSERT INTO PERMISO (ID_Modulo, N_Permiso, Clave, Descripcion)
+SELECT m.ID_Modulo, v.N_Permiso, v.Clave, v.Descripcion
+FROM MODULO m
+CROSS JOIN (VALUES
+  ('Ver delivery', 'DELIVERY_VER', 'Ver entregas propias'),
+  ('Entregar delivery', 'DELIVERY_ENTREGAR', 'Actualizar entregas propias')
+) AS v(N_Permiso, Clave, Descripcion)
+WHERE m.N_Modulo = 'DELIVERY'
+  AND NOT EXISTS (SELECT 1 FROM PERMISO p WHERE p.Clave = v.Clave);
 
 INSERT INTO PERMISO (ID_Modulo, N_Permiso, Clave, Descripcion)
 SELECT m.ID_Modulo, 'Registrar movimientos de inventario', 'INV_AJUSTE',
@@ -127,11 +138,11 @@ WHERE r.N_Rol = 'COCINA' AND p.Clave = 'PED_COCINA'
   AND NOT EXISTS (SELECT 1 FROM ROL_PERMISO x
                   WHERE x.ID_Rol = r.ID_Rol AND x.ID_Permiso = p.ID_Permiso);
 
-/* REPARTIDOR: comandas y entregas */
+/* DELIVERY: solo consulta y actualización de sus entregas */
 INSERT INTO ROL_PERMISO (ID_Rol, ID_Permiso, Concedido)
 SELECT r.ID_Rol, p.ID_Permiso, 'S'
 FROM ROL r CROSS JOIN PERMISO p
-WHERE r.N_Rol = 'REPARTIDOR' AND p.Clave IN ('PED_REGISTRAR','PED_DELIVERY')
+WHERE r.N_Rol = 'DELIVERY' AND p.Clave IN ('DELIVERY_VER','DELIVERY_ENTREGAR')
   AND NOT EXISTS (SELECT 1 FROM ROL_PERMISO x
                   WHERE x.ID_Rol = r.ID_Rol AND x.ID_Permiso = p.ID_Permiso);
 

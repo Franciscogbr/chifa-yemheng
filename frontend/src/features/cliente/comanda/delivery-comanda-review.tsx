@@ -159,7 +159,7 @@ export function DeliveryComandaReview() {
             Volver a la carta
           </Link>
           {hasItems ? (
-            <Link className="y-btn-hero" to="/cliente/delivery">
+            <Link className="y-btn-hero" to="/cliente/delivery" state={{ desdeComanda: true }}>
               Continuar a dirección
               <ArrowRight size={18} aria-hidden="true" />
             </Link>

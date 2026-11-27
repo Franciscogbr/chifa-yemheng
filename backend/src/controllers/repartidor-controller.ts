@@ -2,7 +2,7 @@ import type { Request, Response } from 'express';
 import type { AuthenticatedRequest } from '../middlewares/auth-guard.js';
 import { z } from 'zod';
 import { DeliveryError } from '../models/delivery.js';
-import { listarMisEntregasService, getMiEntregaDetalleService, iniciarRutaRepartidorService, confirmarEntregaRepartidorService, actualizarUbicacionRepartidorService, getPorRendirService, registrarVentaRepartidorService } from '../services/repartidor-service.js';
+import { listarMisEntregasService, getMiEntregaDetalleService, iniciarRutaRepartidorService, confirmarEntregaRepartidorService, actualizarUbicacionRepartidorService, getPorRendirService, registrarVentaRepartidorService, avisarEntregaEfectivoService } from '../services/repartidor-service.js';
 import { repartidorEntregasQuerySchema } from '../schemas/repartidor.js';
 import { registrarVentaDeliverySchema } from '../schemas/seguimiento.js';
 import { getPc } from '../utils/auditoria.js';
@@ -96,6 +96,25 @@ export async function postUbicacion(req: Request, res: Response): Promise<void> 
 export async function getPorRendir(req: Request, res: Response): Promise<void> {
   const s = sesion(req);
   res.json(await getPorRendirService(s.empleadoId));
+}
+
+export async function postAvisarEntregaEfectivo(req: Request, res: Response): Promise<void> {
+  const parsed = z.coerce.number().int().positive().safeParse(req.params.id);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'VALIDATION_ERROR' });
+    return;
+  }
+  const s = sesion(req);
+  try {
+    await avisarEntregaEfectivoService(parsed.data, s.empleadoId, s.usuarioId, s.logeo, s.pc);
+    res.json({ ok: true });
+  } catch (error) {
+    if (error instanceof Error && error.message.includes('PEDIDO_NO_VALIDO')) {
+      res.status(409).json({ error: 'PEDIDO_NO_VALIDO' });
+      return;
+    }
+    throw error;
+  }
 }
 
 export async function postRegistrarVenta(req: Request, res: Response): Promise<void> {

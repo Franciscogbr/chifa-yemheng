@@ -1,17 +1,21 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Loading } from '../../../components/ui';
+import { HtmlReportPdfViewer, useHtmlReportPdf } from '../../../components/HtmlReportPdfViewer';
 import { verActaCierre, type ActaCierreInfo } from '../staff-service';
 
 const fmt = (n: number) => `S/ ${n.toFixed(2)}`;
 
 interface Props {
   aperturaId: number;
+  onClose: () => void;
 }
 
 /** S5: acta de cierre (Z) — blanca y negra, imprimible como en los templates A4. */
-export function CajaActa({ aperturaId }: Props) {
+export function CajaActa({ aperturaId, onClose }: Props) {
+  const reportRef = useRef<HTMLDivElement>(null);
   const [acta, setActa] = useState<ActaCierreInfo | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const pdf = useHtmlReportPdf(reportRef, Boolean(acta));
 
   useEffect(() => {
     verActaCierre(aperturaId).then(setActa).catch((e) => setError((e as Error).message));
@@ -21,7 +25,8 @@ export function CajaActa({ aperturaId }: Props) {
   if (!acta) return <Loading text="Cargando acta…" compact />;
 
   return (
-    <div className="acta-z" style={{ background: '#fff', color: '#1f1f1f', border: '1px solid #dcdcdc', borderRadius: 12, padding: '18px 14px', maxWidth: 340, margin: '0 auto', fontFamily: '"Plus Jakarta Sans", system-ui, sans-serif', fontSize: 11.5, lineHeight: 1.45 }}>
+    <>
+    <div ref={reportRef} className="acta-z" style={{ background: '#fff', color: '#1f1f1f', border: '1px solid #dcdcdc', borderRadius: 12, padding: '18px 14px', maxWidth: 340, margin: '0 auto', fontFamily: '"Plus Jakarta Sans", system-ui, sans-serif', fontSize: 11.5, lineHeight: 1.45 }}>
       <div style={{ textAlign: 'center', borderBottom: '2px solid #1f1f1f', paddingBottom: 8, marginBottom: 10 }}>
         <div style={{ fontSize: 14, fontWeight: 800, letterSpacing: '0.15em' }}>YEMHENG</div>
         <div style={{ fontSize: 9.5, color: '#737373', marginTop: 2 }}>ACTA DE CIERRE DE CAJA (Z) ·={}</div>
@@ -88,9 +93,17 @@ export function CajaActa({ aperturaId }: Props) {
         Este acta no reemplaza a los comprobantes tributarios. Generada por el sistema.
       </div>
 
-      <button className="y-btn primary" style={{ width: '100%', marginTop: 10 }} onClick={() => window.print()}>
+      <button className="y-btn primary report-pdf-actions" style={{ width: '100%', marginTop: 10 }} onClick={() => window.print()}>
         Imprimir / Guardar PDF
       </button>
     </div>
+    <HtmlReportPdfViewer
+      title={`Acta Z · turno ${acta.numeroTurno ?? aperturaId}`}
+      pdfUrl={pdf.url}
+      loading={pdf.loading}
+      error={pdf.error}
+      onClose={onClose}
+    />
+    </>
   );
 }

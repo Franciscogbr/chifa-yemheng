@@ -52,9 +52,11 @@ function leerEstadoGuardado(): WizardState {
 export function DeliveryWizard({
   onCreated,
   onActiveExists,
+  onBack,
 }: {
   onCreated?: (idPedidoDelivery: number) => void;
   onActiveExists?: () => void;
+  onBack: () => void;
 }) {
   const navigate = useNavigate();
   const { items: cartItems, comboItems, clear } = useCart();
@@ -161,7 +163,7 @@ export function DeliveryWizard({
           onCostoChange={costoEnvio => updateState({ costoEnvio })}
           onGpsChange={(lat, lng) => updateState({ latCliente: lat, lngCliente: lng })}
           onNext={nextStep}
-          onPrev={() => navigate('/cliente/menu', { replace: true })}
+          onPrev={onBack}
         />;
       case 'confirmar':
         return <ConfirmarStep

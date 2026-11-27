@@ -18,7 +18,7 @@ interface MovimientoRow {
 interface RecetaRow {
   id_receta: number;
   id_producto: number;
-  producto: { n_producto: string } | null;
+  producto: { n_producto: string; tipo_producto: string } | null;
   id_insumo: number;
   insumo: { n_producto: string; unidad_medida: { n_unidad: string } | null } | null;
   cantidad: number;
@@ -39,7 +39,7 @@ interface StockRow {
 }
 
 const MOV_SELECT = 'id_movimientoinv, id_producto, producto(n_producto), tipo_movimiento, cantidad, costo_unitario, observacion, f_movimiento, id_usuario';
-const RECETA_SELECT = 'id_receta, id_producto, producto!fk_receta_producto(n_producto), id_insumo, insumo:producto!fk_receta_insumo(n_producto, unidad_medida(n_unidad)), cantidad, estado';
+const RECETA_SELECT = 'id_receta, id_producto, producto!fk_receta_producto(n_producto, tipo_producto), id_insumo, insumo:producto!fk_receta_insumo(n_producto, unidad_medida(n_unidad)), cantidad, estado';
 const RECETA_PAGE_SIZE = 1000;
 
 function mapMovimiento(row: MovimientoRow): MovimientoInventario {
@@ -152,8 +152,10 @@ export async function listarRecetas(q: RecetaQuery): Promise<{ data: RecetaGrupo
   } while (obtenidas.length === RECETA_PAGE_SIZE);
 
   const grupos = new Map<number, RecetaGrupo>();
+  const tiposProducto = new Map<number, string>();
   for (const row of rows) {
     if (row.estado === 'E') continue;
+    if (row.producto?.tipo_producto) tiposProducto.set(row.id_producto, row.producto.tipo_producto);
     let grupo = grupos.get(row.id_producto);
     if (!grupo) {
       grupo = {
@@ -184,14 +186,12 @@ export async function listarRecetas(q: RecetaQuery): Promise<{ data: RecetaGrupo
   }
 
   let data = [...grupos.values()];
+  if (q.tipo) data = data.filter((grupo) => tiposProducto.get(grupo.productoId) === q.tipo);
   if (q.estado === 'A') data = data.filter((grupo) => grupo.estado === 'A' || grupo.estado === 'M');
   if (q.estado === 'I') data = data.filter((grupo) => grupo.estado === 'I' || grupo.estado === 'M');
   if (q.texto) {
     const texto = q.texto.trim().toLocaleLowerCase();
-    data = data.filter((grupo) =>
-      grupo.producto.toLocaleLowerCase().includes(texto)
-      || grupo.insumos.some((insumo) => insumo.insumo.toLocaleLowerCase().includes(texto)),
-    );
+    data = data.filter((grupo) => grupo.producto.toLocaleLowerCase().includes(texto));
   }
   data.sort((a, b) => a.producto.localeCompare(b.producto, 'es'));
   const total = data.length;

@@ -3,7 +3,7 @@ import request from 'supertest';
 import { app, authHeader, makeTestToken } from '../shared/helpers.js';
 
 describe('Repartidor - Listar (caja negra)', () => {
-  const token = makeTestToken({ roles: ['REPARTIDOR'], permisos: ['DELIVERY_VER'] });
+  const token = makeTestToken({ roles: ['DELIVERY'], permisos: ['DELIVERY_VER'] });
 
   it('GET /repartidor/entregas sin auth -> 401', async () => {
     const res = await request(app).get('/api/v1/repartidor/entregas');

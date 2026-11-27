@@ -68,6 +68,8 @@ export async function authGuard(req: Request, res: Response, next: NextFunction)
     }
     (req as AuthenticatedRequest).user = {
       ...decoded,
+      tipo: normalizarTipo(decoded.tipo),
+      roles: [...new Set(decoded.roles.map(normalizarTipo))],
       debeCambiarClave: state.debeCambiarClave,
       ...(state.empleado ? { empleadoId: state.empleado.id } : {}),
     };
@@ -84,6 +86,10 @@ export async function authGuard(req: Request, res: Response, next: NextFunction)
     }
     res.status(503).json({ error: 'AUTHORIZATION_STATE_UNAVAILABLE' });
   }
+}
+
+function normalizarTipo(tipo: string): string {
+  return tipo.trim().toUpperCase() === 'REPARTIDOR' ? 'DELIVERY' : tipo;
 }
 
 function isJwtPayload(value: unknown): value is JwtPayload {

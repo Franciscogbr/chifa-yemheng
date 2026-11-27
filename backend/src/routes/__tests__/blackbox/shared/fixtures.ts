@@ -40,10 +40,10 @@ export const TEST_USUARIO_COCINA = {
   permisos: ['PED_COCINA', 'PED_VER'],
 };
 
-export const TEST_USUARIO_REPARTIDOR = {
+export const TEST_USUARIO_DELIVERY = {
   sub: 5,
   logeo: 'repartidor_carlos',
-  roles: ['REPARTIDOR'],
+  roles: ['DELIVERY'],
   permisos: ['DELIVERY_VER', 'DELIVERY_ENTREGAR'],
 };
 

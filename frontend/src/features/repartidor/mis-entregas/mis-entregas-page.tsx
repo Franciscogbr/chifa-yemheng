@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { Bike, ChevronLeft, ChevronRight, MapPin, Phone, RefreshCw } from 'lucide-react';
 import { Loading } from '@/components/ui';
+import { PageHero } from '@/components/PageHero';
 import { fmtPEN } from '@/lib/format';
+import { useAuth } from '@/features/auth/login/auth-context';
 import { usePushNotifications } from '@/shared/hooks/usePushNotifications';
 import { api } from '@/shared/services/api-client';
 import type { DeliveryListaShared, DeliveryShared, EstadoDelivery } from '@/shared/types/delivery';
@@ -34,9 +36,12 @@ function fecha(value: string): string {
 }
 
 export function MisEntregasPage() {
+  const navigate = useNavigate();
+  const { logout } = useAuth();
   const [resultado, setResultado] = useState<DeliveryListaShared | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [sesionRevocada, setSesionRevocada] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
   const [filtro, setFiltro] = useState<FiltroEntrega>('P');
@@ -44,11 +49,17 @@ export function MisEntregasPage() {
   const filtroActivo = FILTROS.find((item) => item.key === filtro) ?? FILTROS[0];
   const entregas: DeliveryShared[] = resultado?.data ?? [];
   const totalPaginas = Math.max(1, Math.ceil((resultado?.total ?? 0) / PAGE_SIZE));
-  const actualizar = useCallback(() => setReloadKey((key) => key + 1), []);
+  const actualizar = useCallback(() => {
+    if (!sesionRevocada) setReloadKey((key) => key + 1);
+  }, [sesionRevocada]);
 
   usePushNotifications({ onNewAssignment: actualizar });
 
   useEffect(() => {
+    if (sesionRevocada) {
+      setLoading(false);
+      return;
+    }
     let vigente = true;
     setLoading(true);
     setError(null);
@@ -61,15 +72,23 @@ export function MisEntregasPage() {
       })
       .catch((e: unknown) => {
         console.error('Error cargando entregas del repartidor:', e);
-        if (vigente) setError(e instanceof Error ? e.message : 'No se pudieron cargar tus entregas.');
+        if (vigente) {
+          const revocada = e instanceof Error &&
+            (e as Error & { error?: string }).error === 'SESION_REVOCADA';
+          setSesionRevocada(revocada);
+          setError(revocada
+            ? 'La sesión ya no es válida. Inicia sesión nuevamente para continuar.'
+            : e instanceof Error ? e.message : 'No se pudieron cargar tus entregas.');
+        }
       })
       .finally(() => {
         if (vigente) setLoading(false);
       });
     return () => { vigente = false; };
-  }, [filtroActivo, page, reloadKey]);
+  }, [filtroActivo, page, reloadKey, sesionRevocada]);
 
   useEffect(() => {
+    if (sesionRevocada) return;
     const actualizarSiVisible = () => {
       if (document.visibilityState === 'visible') actualizar();
     };
@@ -81,7 +100,7 @@ export function MisEntregasPage() {
       document.removeEventListener('visibilitychange', actualizarSiVisible);
       window.removeEventListener('focus', actualizarSiVisible);
     };
-  }, [actualizar]);
+  }, [actualizar, sesionRevocada]);
 
   const cambiarFiltro = (nuevoFiltro: FiltroEntrega) => {
     if (nuevoFiltro === filtro) return;
@@ -99,29 +118,46 @@ export function MisEntregasPage() {
   };
 
   return (
-    <div className="y-shell y-responsive-page y-padding-repartidor">
-      <div className="mx-auto max-w-3xl space-y-5">
-        <header className="flex items-center justify-between gap-3">
-          <div>
-            <p className="text-sm text-gray-500">Panel del repartidor</p>
-            <h1 className="text-2xl font-bold text-[#7F1518]">Mis entregas</h1>
-            <p className="m-0 mt-1 text-xs text-gray-500" role="status" aria-live="polite">
-              {loading ? 'Sincronizando entregas…' : lastUpdated
-                ? `Actualizado ${lastUpdated.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
-                : 'Sincronización automática activa'}
-              {' · Actualización automática cada 30 segundos'}
-            </p>
-          </div>
+    <div className="mx-auto max-w-7xl space-y-5">
+      <PageHero
+        titleId="repartidor-entregas-title"
+        eyebrow="Operación de delivery"
+        title="Mis entregas"
+        description={
+          filtro === 'P'
+            ? 'Revisa tus pedidos asignados y prepárate para iniciar la ruta.'
+            : filtro === 'R'
+              ? 'Sigue tus entregas activas y mantén al cliente al tanto de su pedido.'
+              : 'Consulta las entregas completadas y el historial de pedidos.'
+        }
+        actions={(
           <button
             type="button"
-            className="inline-flex items-center gap-2 rounded-xl border px-3 py-2 text-sm"
+            className="y-btn red inline-flex items-center gap-2"
             onClick={actualizar}
-            disabled={loading}
+            disabled={loading || sesionRevocada}
           >
             <RefreshCw size={16} className={loading ? 'animate-spin' : ''} />
             Actualizar
           </button>
-        </header>
+        )}
+        stats={[
+          {
+            label: 'Entregas en esta vista',
+            value: resultado?.total ?? '—',
+            hint: loading ? 'Sincronizando…' : `Filtro: ${filtroActivo.label}`,
+            highlight: filtro === 'R' && (resultado?.total ?? 0) > 0,
+          },
+          {
+            label: 'Última actualización',
+            value: lastUpdated
+              ? lastUpdated.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+              : 'Automática',
+            hint: 'Se actualiza cada 30 segundos',
+          },
+        ]}
+        statsLabel="Resumen de entregas"
+      />
 
         <section className="flex flex-wrap gap-2" aria-label="Filtrar entregas">
           {FILTROS.map((item) => (
@@ -139,10 +175,25 @@ export function MisEntregasPage() {
 
         {error && (
           <div className="y-panel flex flex-wrap items-center justify-between gap-3 p-4" role="alert">
-            <p className="m-0 text-sm text-red-700">No se pudieron cargar las entregas. ({error})</p>
-            <button type="button" className="y-btn line" onClick={actualizar}>
-              Reintentar
-            </button>
+            <p className="m-0 text-sm text-red-700">
+              {sesionRevocada ? error : `No se pudieron cargar las entregas. (${error})`}
+            </p>
+            {sesionRevocada ? (
+              <button
+                type="button"
+                className="y-btn line"
+                onClick={() => {
+                  logout();
+                  navigate('/auth/login', { replace: true });
+                }}
+              >
+                Iniciar sesión nuevamente
+              </button>
+            ) : (
+              <button type="button" className="y-btn line" onClick={actualizar}>
+                Reintentar
+              </button>
+            )}
           </div>
         )}
 
@@ -227,7 +278,6 @@ export function MisEntregasPage() {
             </button>
           </nav>
         )}
-      </div>
     </div>
   );
 }

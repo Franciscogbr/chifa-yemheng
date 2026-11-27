@@ -3,7 +3,7 @@ export const ADMIN_ROLES = {
   adminSupervisor: ['ADMINISTRADOR', 'SUPERVISOR'],
   customers: ['ADMINISTRADOR', 'SUPERVISOR', 'CAJERO'],
   orders: ['ADMINISTRADOR', 'SUPERVISOR', 'MOZO', 'CAJERO', 'COCINA'],
-  delivery: ['ADMINISTRADOR', 'SUPERVISOR', 'DELIVERY', 'REPARTIDOR', 'CAJERO', 'MOZO'],
+  delivery: ['ADMINISTRADOR', 'SUPERVISOR', 'CAJERO', 'MOZO'],
   reservations: ['ADMINISTRADOR', 'SUPERVISOR', 'MOZO', 'CAJERO'],
   inventory: ['ADMINISTRADOR', 'SUPERVISOR'],
   kitchen: ['ADMINISTRADOR', 'SUPERVISOR', 'COCINA'],

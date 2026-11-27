@@ -1,6 +1,6 @@
 import request from 'supertest'
 import jwt from 'jsonwebtoken'
-import { vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { createApp } from '../../app.js'
 import { env } from '../../config/env.js'
 import { supabase } from '../../config/supabase.js'
@@ -43,7 +43,9 @@ function authHeader(tokenValue: string): string {
 
 const T_DELIVERY_VER = token(['DELIVERY_VER'])
 const T_SIN_PERMISOS = token([])
-const T_REPARTIDOR = token(['DELIVERY_VER', 'DELIVERY_ENTREGAR'], 1, ['REPARTIDOR'])
+const T_DELIVERY = token(['DELIVERY_VER', 'DELIVERY_ENTREGAR'], 1, ['DELIVERY'])
+const T_DELIVERY_SIN_VER = token([], 1, ['DELIVERY'])
+const T_DELIVERY_SIN_ENTREGAR = token(['DELIVERY_VER'], 1, ['DELIVERY'])
 const T_CLIENTE = jwt.sign(
   { sub: 1, rol: 'CLIENTE', email: 'cliente-test', nombre: 'Cliente test' },
   env.JWT_SECRET,
@@ -74,7 +76,7 @@ describe('Delivery · autenticación y permisos', () => {
   it('rechaza un JWT con una versión de sesión revocada → 401', async () => {
     const res = await request(app)
       .get('/api/v1/delivery/')
-      .set('Authorization', `Bearer ${token(['DELIVERY_VER'], 1, ['REPARTIDOR'], 1)}`)
+      .set('Authorization', `Bearer ${token(['DELIVERY_VER'], 1, ['DELIVERY'], 1)}`)
     expect(res.status).toBe(401)
     expect(res.body).toHaveProperty('error', 'SESION_REVOCADA')
   })
@@ -109,7 +111,7 @@ describe('Delivery · autenticación y permisos', () => {
   it('solo permite que administración revise una solicitud delivery', async () => {
     const res = await request(app)
       .patch('/api/v1/delivery/1/solicitud')
-      .set('Authorization', `Bearer ${T_REPARTIDOR}`)
+      .set('Authorization', `Bearer ${T_DELIVERY}`)
       .send({ decision: 'ACEPTAR' })
     expect(res.status).toBe(403)
     expect(res.body).toHaveProperty('error', 'FORBIDDEN')
@@ -289,7 +291,7 @@ describe('Delivery · repartidor', () => {
   it('GET /repartidor/entregas → 200 con shape paginado', async () => {
     const res = await request(app)
       .get('/api/v1/repartidor/entregas')
-      .set('Authorization', `Bearer ${T_REPARTIDOR}`)
+      .set('Authorization', `Bearer ${T_DELIVERY}`)
     expect(res.status).toBe(200)
     expect(Array.isArray(res.body.data)).toBe(true)
     expect(typeof res.body.total).toBe('number')
@@ -298,8 +300,32 @@ describe('Delivery · repartidor', () => {
   it('GET /repartidor/por-rendir → 200', async () => {
     const res = await request(app)
       .get('/api/v1/repartidor/por-rendir')
-      .set('Authorization', `Bearer ${T_REPARTIDOR}`)
+      .set('Authorization', `Bearer ${T_DELIVERY_SIN_VER}`)
     expect(res.status).toBe(200)
+  })
+
+  it('rechaza otros roles aunque tengan permisos de delivery', async () => {
+    const res = await request(app)
+      .get('/api/v1/repartidor/entregas')
+      .set('Authorization', `Bearer ${T_DELIVERY_VER}`)
+    expect(res.status).toBe(403)
+    expect(res.body).toHaveProperty('error', 'FORBIDDEN')
+  })
+
+  it('rechaza registrar venta y ubicación sin DELIVERY_ENTREGAR', async () => {
+    const venta = await request(app)
+      .patch('/api/v1/repartidor/entregas/1/venta')
+      .set('Authorization', `Bearer ${T_DELIVERY_SIN_ENTREGAR}`)
+      .send({ monto: 10 })
+    const ubicacion = await request(app)
+      .post('/api/v1/repartidor/entregas/1/ubicacion')
+      .set('Authorization', `Bearer ${T_DELIVERY_SIN_ENTREGAR}`)
+      .send({ latitud: -12, longitud: -77 })
+
+    expect(venta.status).toBe(403)
+    expect(venta.body).toHaveProperty('error', 'FORBIDDEN')
+    expect(ubicacion.status).toBe(403)
+    expect(ubicacion.body).toHaveProperty('error', 'FORBIDDEN')
   })
 
   it('GET /repartidor/entregas sin token → 401', async () => {

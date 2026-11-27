@@ -11,7 +11,7 @@ const pushTokenSchema = z.object({
 function repartidorDeSesion(req: Request): number | null {
   const user = (req as AuthenticatedRequest).user;
   const roles = [user.tipo, ...user.roles].map((role) => role.toUpperCase());
-  if (!roles.some((role) => role === 'REPARTIDOR' || role === 'DELIVERY')) return null;
+  if (!roles.includes('DELIVERY')) return null;
   return user.empleadoId ?? null;
 }
 
@@ -23,7 +23,7 @@ export async function postPushToken(req: Request, res: Response): Promise<void> 
   }
   const empleadoId = repartidorDeSesion(req);
   if (!empleadoId) {
-    res.status(403).json({ error: 'REPARTIDOR_ACCESS_REQUIRED' });
+    res.status(403).json({ error: 'DELIVERY_ACCESS_REQUIRED' });
     return;
   }
   await registrarTokenDispositivo(empleadoId, parsed.data.token, parsed.data.platform);
@@ -38,7 +38,7 @@ export async function deletePushToken(req: Request, res: Response): Promise<void
   }
   const empleadoId = repartidorDeSesion(req);
   if (!empleadoId) {
-    res.status(403).json({ error: 'REPARTIDOR_ACCESS_REQUIRED' });
+    res.status(403).json({ error: 'DELIVERY_ACCESS_REQUIRED' });
     return;
   }
   await eliminarTokenDispositivo(empleadoId, parsed.data.token);

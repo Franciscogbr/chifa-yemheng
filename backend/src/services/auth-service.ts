@@ -21,7 +21,6 @@ const RUTA_POR_TIPO: Record<string, string> = {
   MOZO: '/admin/mozo',
   COCINA: '/admin/cocina',
   DELIVERY: '/repartidor/mis-entregas',
-  REPARTIDOR: '/repartidor/mis-entregas',
   ALMACEN: '/admin',
 };
 
@@ -32,13 +31,17 @@ const ORDEN_TIPO = [
   'CAJERO',
   'MOZO',
   'COCINA',
-  'REPARTIDOR',
   'DELIVERY',
   'ALMACEN',
 ];
 
+function normalizarTipo(tipo: string | null | undefined): string {
+  const normalizado = (tipo ?? '').trim().toUpperCase();
+  return normalizado === 'REPARTIDOR' ? 'DELIVERY' : normalizado;
+}
+
 function rutaInicial(tipo: string): string {
-  const normalized = (tipo ?? '').toUpperCase();
+  const normalized = normalizarTipo(tipo);
   if (RUTA_POR_TIPO[normalized]) {
     return RUTA_POR_TIPO[normalized] as string;
   }
@@ -46,12 +49,13 @@ function rutaInicial(tipo: string): string {
 }
 
 export function tipoPrincipal(tipos: string[]): string {
+  const tiposNormalizados = new Set(tipos.map(normalizarTipo));
   for (const t of ORDEN_TIPO) {
-    if (tipos.map((x) => x.toUpperCase()).includes(t)) {
+    if (tiposNormalizados.has(t)) {
       return t;
     }
   }
-  return tipos[0] ?? 'MOZO';
+  return normalizarTipo(tipos[0]) || 'MOZO';
 }
 
 export async function loginService(input: LoginInput): Promise<LoginResponse> {
@@ -85,7 +89,7 @@ export async function loginService(input: LoginInput): Promise<LoginResponse> {
     throw new LoginError('INACTIVO');
   }
   const debeCambiarClave = estadoSesion.debeCambiarClave;
-  const tipo = (fn.tipo_usuario ?? 'MOZO').toUpperCase();
+  const tipo = normalizarTipo(fn.tipo_usuario) || 'MOZO';
   const payload = {
     sub: fn.id_usuario,
     logeo: fn.logeo,

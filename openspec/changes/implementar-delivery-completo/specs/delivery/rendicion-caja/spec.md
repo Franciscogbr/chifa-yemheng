@@ -17,6 +17,10 @@ El sistema SHALL listar pedidos delivery en E (entregados) con pago efectivo que
 - **WHEN** repartidor no tiene entregas efectivo sin rendir
 - **THEN** muestra "No existen rendiciones pendientes para este repartidor"
 
+#### Scenario: Aviso del repartidor
+- **WHEN** el repartidor pulsa "Ya entregué a Caja" para una entrega en efectivo
+- **THEN** el aviso queda registrado y visible para Caja, sin crear un movimiento ni marcar la rendición como recibida; repetir el aviso no duplica registros
+
 ### Requirement: Registrar rendición (Pendiente → Rendido)
 El sistema SHALL permitir a CAJERO (REN_REGISTRAR) registrar monto entregado por repartidor para sus pedidos pendientes, con observaciones obligatorias si hay diferencia.
 
@@ -40,6 +44,11 @@ El sistema SHALL permitir a CAJERO (REN_REGISTRAR) registrar monto entregado por
 - **WHEN** intenta rendir pedido que ya tiene MOVIMIENTO_CAJA rendición
 - **THEN** error "Pedido ya rendido" (VU-DEL-005)
 
+#### Scenario: Registro atómico e importe esperado
+- **WHEN** Caja confirma un lote de pedidos en efectivo
+- **THEN** la cabecera, el detalle y el movimiento del monto contado se confirman juntos; los pagos digitales se excluyen y el costo de envío no se suma de nuevo porque ya está incluido en el pago de la venta
+- **AND** si falla el movimiento de caja, no queda una rendición parcial ni se bloquean los pedidos
+
 ### Requirement: Validar rendición (Rendido → Validado)
 El sistema SHALL permitir a CAJERO/SUPERVISOR (REN_VALIDAR) validar rendiciones Rendido → Validado (cuadrado) u Observado → Validado (supervisor aprueba).
 
@@ -52,7 +61,7 @@ El sistema SHALL permitir a CAJERO/SUPERVISOR (REN_VALIDAR) validar rendiciones 
 - **THEN** estado=Validado, auditoría registra aprobación supervisor
 
 #### Scenario: Solo roles autorizados
-- **WHEN** REPARTIDOR o MOZO intentan validar
+- **WHEN** DELIVERY o MOZO intentan validar
 - **THEN** 403 Forbidden (VU-DEL-006)
 
 ### Requirement: Resumen monetario y resultado

@@ -38,5 +38,5 @@ El sistema SHALL exponer endpoints `/api/v1/rendiciones` para consolidar efectiv
 - **THEN** 409 "Pedido ya rendido" (VU-DEL-005)
 
 #### Scenario: Solo CAJERO/SUPERVISOR validan
-- **WHEN** REPARTIDOR/MOZO intentan PATCH /validar
+- **WHEN** DELIVERY/MOZO intentan PATCH /validar
 - **THEN** 403 Forbidden (VU-DEL-006)

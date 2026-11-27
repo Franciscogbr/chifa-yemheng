@@ -7,7 +7,7 @@ App móvil del repartidor para ver sus entregas asignadas, iniciar ruta (P→R),
 ## ADDED Requirements
 
 ### Requirement: Repartidor ve sus entregas
-El sistema SHALL mostrar al repartidor autenticado (rol REPARTIDOR) solo sus entregas (PEDIDO_DELIVERY.ID_Empleado = yo), agrupadas en tabs: [Asignados P] [En ruta R] [Historial E/C], con cards mostrando: N° pedido, cliente, dirección+distrito+referencia, teléfono, total+costo_envío, método pago, estado, tiempo desde asignación.
+El sistema SHALL mostrar al usuario autenticado con rol DELIVERY solo sus entregas (PEDIDO_DELIVERY.ID_Empleado = yo), agrupadas en tabs: [Asignados P] [En ruta R] [Historial E/C], con cards mostrando: N° pedido, cliente, dirección+distrito+referencia, teléfono, total+costo_envío, método pago, estado, tiempo desde asignación.
 
 #### Scenario: Lista mis entregas
 - **WHEN** repartidor abre /repartidor/mis-entregas

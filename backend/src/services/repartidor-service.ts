@@ -4,6 +4,7 @@ import { DeliveryError } from '../models/delivery.js';
 import type { RepartidorEntregasQuery } from '../schemas/repartidor.js';
 import { pushService } from './push-service.js';
 import { supabase } from '../config/supabase.js';
+import { avisarEntregaEfectivo } from '../repositories/rendicion-repository.js';
 
 async function getDeliveryInfoForPush(id: number) {
   const { data } = await supabase
@@ -26,6 +27,16 @@ export async function listarMisEntregasService(
   limit: number,
 ): Promise<DeliveryLista> {
   return listarMisEntregas(empleadoId, estado, page, limit);
+}
+
+export async function avisarEntregaEfectivoService(
+  idPedidoDelivery: number,
+  empleadoId: number,
+  usuarioId: number,
+  logeo: string,
+  pc?: string,
+): Promise<void> {
+  return avisarEntregaEfectivo(idPedidoDelivery, empleadoId, usuarioId, logeo, pc);
 }
 
 export async function getMiEntregaDetalleService(id: number, empleadoId: number): Promise<Delivery> {

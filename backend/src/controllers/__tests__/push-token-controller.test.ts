@@ -12,7 +12,7 @@ import {
   registrarTokenDispositivo,
 } from '../../repositories/push-token-repository.js';
 
-function makeRequest(body: unknown, tipo = 'REPARTIDOR'): Request {
+function makeRequest(body: unknown, tipo = 'DELIVERY'): Request {
   return {
     body,
     user: {

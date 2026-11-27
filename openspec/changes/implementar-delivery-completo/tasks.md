@@ -5,7 +5,7 @@
 - [ ] 1.1 Verificar migraciones GPS aplicadas: `pedido_delivery` (lat/lng_cliente, lat/lng_repartidor, f_ubicacion + CHECKs), `distrito` (lat_ref, lng_ref, radio_km, costo_base), `usp_actualizar_ubicacion_delivery`, `vw_delivery_ubicacion` — `supabase db diff` o `\d` en psql
 - [ ] 1.2 Crear migration `add_dispositivo_token` para tabla push: `id_empleado FK EMPLEADO`, `token TEXT`, `plataforma VARCHAR(16)`, `activo BOOLEAN DEFAULT true`, `fecact TIMESTAMP DEFAULT NOW()`, índice único `(id_empleado, token)` — verificar con `supabase migration new` + apply
 - [ ] 1.3 Poblar `distrito` con `lat_ref`, `lng_ref`, `radio_km`, `costo_base` reales (centroides Lima/Callao) — script SQL `seed_distrito_gps.sql`, verificar `SELECT * FROM distrito WHERE lat_ref IS NOT NULL`
-- [ ] 1.4 Insertar permisos nuevos en `PERMISO` + `ROL_PERMISO`: `DELIVERY_VER`, `DELIVERY_ASIGNAR`, `DELIVERY_DESPACHAR`, `DELIVERY_ENTREGAR`, `CLIENTE_PEDIDOS`, `REN_VER`, `REN_REGISTRAR`, `REN_VALIDAR`; asignar a roles (REPARTIDOR, CAJERO, SUPERVISOR, ADMIN, MOZO) — verificar `SELECT * FROM permiso WHERE codigo LIKE 'DELIVERY_%' OR codigo LIKE 'REN_%' OR codigo='CLIENTE_PEDIDOS'`
+- [ ] 1.4 Insertar permisos nuevos en `PERMISO` + `ROL_PERMISO`: `DELIVERY_VER`, `DELIVERY_ASIGNAR`, `DELIVERY_DESPACHAR`, `DELIVERY_ENTREGAR`, `CLIENTE_PEDIDOS`, `REN_VER`, `REN_REGISTRAR`, `REN_VALIDAR`; asignar a roles (DELIVERY, CAJERO, SUPERVISOR, ADMIN, MOZO) — verificar `SELECT * FROM permiso WHERE codigo LIKE 'DELIVERY_%' OR codigo LIKE 'REN_%' OR codigo='CLIENTE_PEDIDOS'`
 - [ ] 1.5 Crear función SQL `haversine_km(lat1, lng1, lat2, lng2) RETURNS numeric` inlined para `sugerir-costo` — verificar `SELECT haversine_km(-12.05, -77.03, -12.10, -77.05)`
 
 ## 2. Backend — Shared y Core Delivery
@@ -20,7 +20,7 @@
 ## 3. Backend — Routers y Guards
 
 - [ ] 3.1 Crear `cliente-delivery.ts` router: `POST /`, `GET /sugerir-costo`, `GET /:id`, `GET /:id/ubicacion` — `clienteAuthGuard` + validación Zod schemas
-- [ ] 3.2 Crear `repartidor.ts` router: `GET /entregas`, `GET /entregas/:id`, `PATCH /entregas/:id/ruta`, `PATCH /entregas/:id/entregar`, `POST /entregas/:id/ubicacion`, `GET /por-rendir` — `authGuard` + guard rol REPARTIDOR (`requireRol('REPARTIDOR')`)
+- [ ] 3.2 Crear `repartidor.ts` router: `GET /entregas`, `GET /entregas/:id`, `PATCH /entregas/:id/ruta`, `PATCH /entregas/:id/entregar`, `POST /entregas/:id/ubicacion`, `GET /por-rendir` — `authGuard` + guard rol DELIVERY (`requireRol('DELIVERY')`)
 - [ ] 3.3 Crear `delivery-seguimiento.ts` router: `GET /`, `PATCH /:id/ruta`, `PATCH /:id/entregar`, `PATCH /:id/anular`, `GET /:id/ubicacion` — `authGuard` + `requirePermisos('DELIVERY_VER'|'DELIVERY_DESPACHAR'|'DELIVERY_ENTREGAR')`
 - [ ] 3.4 Crear `rendiciones.ts` router: `GET /pendientes`, `GET /`, `POST /`, `PATCH /:id/validar`, `PATCH /:id/observar`, `GET /:id/pdf` — `authGuard` + `requirePermisos('REN_VER'|'REN_REGISTRAR'|'REN_VALIDAR')`
 - [ ] 3.5 Registrar 4 routers en `app.ts` bajo `/api/v1/cliente/delivery`, `/api/v1/repartidor/entregas`, `/api/v1/delivery/seguimiento`, `/api/v1/rendiciones` — verificar `npm run dev` + `curl` health

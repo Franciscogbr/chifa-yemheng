@@ -30,7 +30,6 @@ function rutaInicialStaff(tipo: string | undefined): string {
     case 'COCINA':
       return '/admin/cocina';
     case 'DELIVERY':
-    case 'REPARTIDOR':
       return '/repartidor/mis-entregas';
     default:
       return '/admin';
@@ -118,7 +117,7 @@ export function RoleGuard({ roles, children }: { roles: string[]; children: Reac
   return <>{children}</>;
 }
 
-/** RepartidorGuard: exige rol REPARTIDOR con token VÁLIDO. */
+/** RepartidorGuard: exige el rol DELIVERY con token VÁLIDO. */
 export function RepartidorGuard({ children }: { children: ReactNode }) {
   const { token, usuario } = useAuth();
   const navigate = useNavigate();
@@ -129,8 +128,8 @@ export function RepartidorGuard({ children }: { children: ReactNode }) {
     if (!payload) {
       navigate('/auth/login', { replace: true });
     } else {
-      const esRepartidor = (usuario?.tipo ?? payload.tipo ?? '').toUpperCase() === 'REPARTIDOR';
-      if (!esRepartidor) {
+      const esDelivery = (usuario?.tipo ?? payload.tipo ?? '').toUpperCase() === 'DELIVERY';
+      if (!esDelivery) {
         navigate('/auth/login', { replace: true });
       } else {
         setAuthorized(true);

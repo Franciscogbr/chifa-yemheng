@@ -39,7 +39,7 @@ FROM (VALUES
   ('p.ramos','MOZO'),('a.flores','MOZO'),('l.garcia','MOZO'),
   ('c.vargas','CAJERO'),('m.torres','CAJERO'),
   ('d.fernandez','MOZO'),('s.mendoza','MOZO'),
-  ('r.quispe','REPARTIDOR'),('j.poma','REPARTIDOR'),
+  ('r.quispe','DELIVERY'),('j.poma','DELIVERY'),
   ('e.nunez','ALMACENERO')
 ) AS v(Logeo, Rol)
   INNER JOIN USUARIO u ON u.Logeo = v.Logeo

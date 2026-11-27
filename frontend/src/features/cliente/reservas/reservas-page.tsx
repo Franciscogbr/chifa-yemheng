@@ -1,8 +1,8 @@
 import { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ArrowLeft, CalendarDays, X } from 'lucide-react';
-import { Loading, Empty } from '../../../components/ui';
-import { ReservaCard } from '../../../components/ReservaParts';
+import { ArrowLeft, CalendarCheck, CalendarDays, CalendarPlus, Clock3, UsersRound, X } from 'lucide-react';
+import { Empty, Loading } from '../../../components/ui';
+import { ReservaCard, ReservaForm } from '../../../components/ReservaParts';
 import { QrScannerModal } from '../../../components/QrScannerModal';
 import type { Reserva } from '../../../types/db';
 import { useClienteAuth } from '../auth/cliente-auth-context';
@@ -19,12 +19,14 @@ export function ClienteReservasPage() {
   const navigate = useNavigate();
   const [reservasActuales, setReservasActuales] = useState<Reserva[]>([]);
   const [reservasHistorial, setReservasHistorial] = useState<Reserva[]>([]);
+  const [reservasCargadas, setReservasCargadas] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
   const [reservaAccionId, setReservaAccionId] = useState<number | null>(null);
   const [mensajeAccion, setMensajeAccion] = useState<string | null>(null);
   const [historialAbierto, setHistorialAbierto] = useState(false);
+  const [solicitudAbierta, setSolicitudAbierta] = useState(false);
   const [paginaHistorial, setPaginaHistorial] = useState(1);
   const [reservaSeleccionada, setReservaSeleccionada] = useState<{
     id: number;
@@ -60,6 +62,8 @@ export function ClienteReservasPage() {
       );
       setReservasActuales(reservasActivas);
       setReservasHistorial(reservasHistorial);
+      setReservasCargadas(true);
+      if (reservasActivas.length > 0) setSolicitudAbierta(false);
     } catch (e: unknown) {
       if (!controller.signal.aborted) {
         setError(e instanceof Error ? e.message : 'No se pudieron cargar tus reservas.');
@@ -74,6 +78,15 @@ export function ClienteReservasPage() {
   useEffect(() => {
     void cargarReservas();
   }, [cliente, token, refreshKey]);
+
+  useEffect(() => {
+    if (!solicitudAbierta) return;
+    const cerrarConEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setSolicitudAbierta(false);
+    };
+    window.addEventListener('keydown', cerrarConEscape);
+    return () => window.removeEventListener('keydown', cerrarConEscape);
+  }, [solicitudAbierta]);
 
   async function continuarReserva(reserva: Reserva) {
     if (!token) {
@@ -220,6 +233,7 @@ export function ClienteReservasPage() {
     busy: reservaAccionId != null,
   };
   const reservasActivas = reservasActuales.filter((r) => ['P', 'C', 'A'].includes(String(r.situacion)));
+  const puedeSolicitarReserva = reservasCargadas && !error && reservasActivas.length === 0;
   const historialPorPagina = 5;
   const totalPaginasHistorial = Math.max(1, Math.ceil(reservasHistorial.length / historialPorPagina));
   const paginaHistorialSegura = Math.min(paginaHistorial, totalPaginasHistorial);
@@ -285,7 +299,12 @@ export function ClienteReservasPage() {
         <section aria-label="Reservas activas">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h3 className="font-d" style={{ fontSize: 18, margin: 0 }}>Reservas activas</h3>
+              <div className="flex items-center gap-2">
+                <h3 className="font-d" style={{ fontSize: 18, margin: 0 }}>Reservas activas</h3>
+                <span className="y-chip" aria-label={`${reservasActivas.length} reservas activas`}>
+                  {reservasActivas.length}
+                </span>
+              </div>
               <p style={{ margin: '4px 0 0', color: 'var(--muted)', fontSize: 12 }}>
                 Solicitudes pendientes y reservas confirmadas.
               </p>
@@ -299,15 +318,103 @@ export function ClienteReservasPage() {
             </button>
           </div>
           {reservasActivas.length > 0 ? (
-            <div style={{ display: 'grid', gap: 10 }}>
-              {reservasActivas.map((r) => (
-                <ReservaCard key={r.id_reserva} r={r} nombre={cliente?.nombre} {...accionesReserva} />
-              ))}
-            </div>
+            <>
+              <div style={{ display: 'grid', gap: 10 }}>
+                {reservasActivas.map((r) => (
+                  <ReservaCard key={r.id_reserva} r={r} nombre={cliente?.nombre} {...accionesReserva} />
+                ))}
+              </div>
+              <p className="y-reserva-form__note" role="status" style={{ marginTop: 12 }}>
+                Ya tienes una reserva activa. Cuando finalice o la canceles, podrás solicitar otra.
+              </p>
+            </>
           ) : (
-            <Empty title="No tienes reservas activas" sub="Tus reservas finalizadas o canceladas están en el historial." />
+            <section className="y-panel" aria-labelledby="reservas-empty-title" style={{
+              display: 'grid',
+              justifyItems: 'center',
+              gap: 12,
+              marginTop: 14,
+              padding: 'clamp(24px, 5vw, 40px)',
+              textAlign: 'center',
+              background: 'radial-gradient(ellipse at 50% 0, rgba(201, 164, 92, 0.13), transparent 55%), var(--surface)',
+            }}>
+              <span style={{
+                display: 'grid',
+                width: 58,
+                height: 58,
+                placeItems: 'center',
+                borderRadius: 18,
+                border: '1px solid rgba(201, 164, 92, 0.35)',
+                background: 'rgba(201, 164, 92, 0.12)',
+                color: 'var(--gold-dark)',
+              }}>
+                <CalendarDays size={27} aria-hidden="true" />
+              </span>
+              <div>
+                <h3 id="reservas-empty-title" className="font-d" style={{ margin: 0, fontSize: 20 }}>
+                  Tu próxima visita empieza aquí
+                </h3>
+                <p style={{ maxWidth: 430, margin: '7px auto 0', color: 'var(--muted)', fontSize: 13, lineHeight: 1.6 }}>
+                  Elige la fecha, la hora y cuántas personas asistirán. El equipo confirmará la disponibilidad de tu mesa.
+                </p>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'center', gap: 16, flexWrap: 'wrap', color: 'var(--muted)', fontSize: 12 }}>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}><Clock3 size={15} aria-hidden="true" /> Fecha y hora</span>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}><UsersRound size={15} aria-hidden="true" /> Número de personas</span>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}><CalendarCheck size={15} aria-hidden="true" /> Confirmación del local</span>
+              </div>
+              {puedeSolicitarReserva && (
+                <button
+                  type="button"
+                  className="y-btn red"
+                  onClick={() => setSolicitudAbierta(true)}
+                  style={{ marginTop: 4 }}
+                >
+                  <CalendarPlus size={17} aria-hidden="true" />
+                  Solicitar una reserva
+                </button>
+              )}
+              {reservasHistorial.length > 0 && (
+                <span style={{ color: 'var(--muted)', fontSize: 11 }}>
+                  Tus {reservasHistorial.length} reservas anteriores están en el historial.
+                </span>
+              )}
+            </section>
           )}
         </section>
+      )}
+      {solicitudAbierta && puedeSolicitarReserva && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-[2px]"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setSolicitudAbierta(false);
+          }}
+        >
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="solicitud-reserva-title"
+            className="relative max-h-[92vh] w-full max-w-3xl overflow-y-auto rounded-2xl"
+          >
+            <button
+              type="button"
+              aria-label="Cerrar solicitud de reserva"
+              onClick={() => setSolicitudAbierta(false)}
+              className="absolute right-3 top-3 z-10 rounded-full border border-white/40 bg-white/90 p-2 text-gray-600 shadow-sm hover:bg-white"
+            >
+              <X size={18} />
+            </button>
+            <h2 id="solicitud-reserva-title" className="sr-only">Solicitar una reserva</h2>
+            <ReservaForm
+              token={token}
+              onDone={() => {
+                setSolicitudAbierta(false);
+                setReservasCargadas(false);
+                setRefreshKey((key) => key + 1);
+              }}
+            />
+          </section>
+        </div>
       )}
       {historialAbierto && (
         <div

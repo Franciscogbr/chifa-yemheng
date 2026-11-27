@@ -14,6 +14,8 @@ export interface PedidoPendienteRendicion {
   metodoPago: string;
   fechaEntrega: string;
   estadoRendicion: 'P';
+  avisoEntregado: boolean;
+  fechaAviso: string | null;
 }
 
 export interface RendicionRegistroResultado {
@@ -27,6 +29,8 @@ export interface RendicionHistorial {
   id: number;
   repartidorId: number;
   repartidor: string;
+  registradoPor?: string | null;
+  validador?: string | null;
   montoEsperado: number;
   montoEntregado: number;
   diferencia: number;

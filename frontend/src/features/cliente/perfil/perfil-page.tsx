@@ -1,7 +1,8 @@
-import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { X, CalendarDays, MapPin, LogOut, ChevronRight, FileText } from 'lucide-react';
+import { X, LogOut, ChevronRight, FileText, LockKeyhole, Mail, UserRound } from 'lucide-react';
 import { useClienteAuth } from '../auth/cliente-auth-context';
 import {
   clienteActualizarClaveConCodigo,
@@ -10,7 +11,8 @@ import {
 
 export function ClientePerfilPage() {
   const { cliente, logoutCliente } = useClienteAuth();
-  const [datosAbiertos, setDatosAbiertos] = useState(false);
+  const location = useLocation();
+  const navigate = useNavigate();
   const [modalClaveAbierto, setModalClaveAbierto] = useState(false);
   const [pasoClave, setPasoClave] = useState<'confirmar' | 'codigo' | 'completado'>('confirmar');
   const [codigoClave, setCodigoClave] = useState('');
@@ -18,6 +20,16 @@ export function ClientePerfilPage() {
   const [repetirClave, setRepetirClave] = useState('');
   const [errorClave, setErrorClave] = useState('');
   const [procesandoClave, setProcesandoClave] = useState(false);
+
+  function cerrarPerfil() {
+    const state = location.state as { returnTo?: unknown } | null;
+    const returnTo = typeof state?.returnTo === 'string' &&
+      state.returnTo.startsWith('/cliente/') &&
+      state.returnTo !== '/cliente/perfil'
+      ? state.returnTo
+      : '/cliente/inicio';
+    navigate(returnTo, { replace: true });
+  }
 
   function cerrarModalClave() {
     if (procesandoClave) return;
@@ -72,84 +84,169 @@ export function ClientePerfilPage() {
     }
   }
 
+  useEffect(() => {
+    const overflowAnterior = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = overflowAnterior;
+    };
+  }, []);
+
+  useEffect(() => {
+    const alPresionarEscape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      if (modalClaveAbierto) {
+        cerrarModalClave();
+      } else {
+        cerrarPerfil();
+      }
+    };
+    window.addEventListener('keydown', alPresionarEscape);
+    return () => window.removeEventListener('keydown', alPresionarEscape);
+  }, [modalClaveAbierto, procesandoClave, location.state, navigate]);
+
   return (
-    <div className="y-shell">
-      <main className="y-cliente-page">
-        <section className="y-flow-hero y-cliente-flow-hero" aria-labelledby="perfil-title">
-          <div className="y-flow-hero__content">
-            <span className="y-flow-hero__eyebrow">Tu cuenta</span>
-            <h1 id="perfil-title" className="y-flow-hero__title">Hola{cliente?.nombre ? `, ${cliente.nombre}` : ''}.</h1>
-            <p className="y-flow-hero__description">
-              Revisa los datos asociados a tu cuenta y accede a tus pedidos y reservas.
-            </p>
-          </div>
-        </section>
-      <div className="y-panel" style={{ padding: 22 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-          <h2 className="font-d" style={{ margin: 0, fontSize: 24 }}>Datos de la cuenta</h2>
-          <Link to="/cliente/inicio" aria-label="Cerrar" className="y-icon-btn" style={{ width: 32, height: 32 }}>
-            <X size={16} />
-          </Link>
-        </div>
-
-        <div style={{ display: 'flex', alignItems: 'center', gap: 14, marginTop: 16 }}>
-          <div className="y-avatar" style={{ width: 56, height: 56, fontSize: 20 }}>
-            {(cliente?.nombre ?? 'C').charAt(0).toUpperCase()}
-          </div>
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <b style={{ fontSize: 16, display: 'block' }}>{cliente?.nombre ?? 'Cliente'}</b>
-            <span style={{ fontSize: 12, color: 'var(--muted)' }}>{cliente?.email ?? '—'}</span>
-          </div>
-        </div>
-
-        <button
-          onClick={() => setDatosAbiertos((v) => !v)}
-          className="y-row y-profile-toggle"
-          aria-expanded={datosAbiertos}
+    createPortal(
+      <>
+      <AnimatePresence>
+        <motion.div
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/65 p-4 backdrop-blur-sm"
+          role="presentation"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) cerrarPerfil();
+          }}
         >
-          <span>Mis datos</span>
-          <ChevronRight size={16} style={{ transform: datosAbiertos ? 'rotate(90deg)' : 'none', transition: '0.2s' }} />
-        </button>
-        <AnimatePresence>
-          {datosAbiertos && (
-            <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.3 }} style={{ overflow: 'hidden' }}>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginTop: 10 }}>
-                <div className="y-panel" style={{ padding: 12 }}>
-                  <dt style={{ fontSize: 11, fontWeight: 700, letterSpacing: '.08em', textTransform: 'uppercase', opacity: 0.6 }}>Nombre</dt>
-                  <dd style={{ margin: '4px 0 0', fontWeight: 600, fontSize: 13 }}>{cliente?.nombre ?? '—'}</dd>
+          <motion.section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="perfil-title"
+            className="y-panel"
+            style={{
+              width: 'min(500px, 100%)',
+              maxHeight: 'min(680px, 90dvh)',
+              overflowY: 'auto',
+              padding: 0,
+              borderRadius: 22,
+              boxShadow: '0 24px 80px rgba(0,0,0,.32)',
+            }}
+            initial={{ opacity: 0, y: 18, scale: 0.97 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 12, scale: 0.98 }}
+            transition={{ duration: 0.18, ease: 'easeOut' }}
+            onMouseDown={(event) => event.stopPropagation()}
+          >
+            <div style={{
+              padding: '24px 24px 20px',
+              color: '#fff',
+              background: 'linear-gradient(130deg, #7d171b 0%, #b4232a 64%, #d04a3f 100%)',
+            }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
+                <div>
+                  <span style={{ fontSize: 12, fontWeight: 700, letterSpacing: '.12em', textTransform: 'uppercase', opacity: .8 }}>
+                    Tu cuenta
+                  </span>
+                  <h1 id="perfil-title" className="font-d" style={{ margin: '5px 0 0', fontSize: 28 }}>
+                    Mi perfil
+                  </h1>
                 </div>
-                <div className="y-panel" style={{ padding: 12 }}>
-                  <dt style={{ fontSize: 11, fontWeight: 700, letterSpacing: '.08em', textTransform: 'uppercase', opacity: 0.6 }}>Correo</dt>
-                  <dd style={{ margin: '4px 0 0', fontWeight: 600, fontSize: 13, wordBreak: 'break-all' }}>{cliente?.email ?? '—'}</dd>
+                <button
+                  type="button"
+                  onClick={cerrarPerfil}
+                  aria-label="Cerrar perfil"
+                  className="y-icon-btn"
+                  style={{ width: 36, height: 36, color: '#fff', borderColor: 'rgba(255,255,255,.35)', background: 'rgba(255,255,255,.12)' }}
+                >
+                  <X size={18} />
+                </button>
+              </div>
+              <p style={{ margin: '8px 0 0', fontSize: 14, opacity: .88 }}>
+                Administra tu cuenta y tus preferencias.
+              </p>
+            </div>
+
+            <div style={{ padding: 24 }}>
+              <div style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 16,
+                padding: 16,
+                borderRadius: 16,
+                background: 'var(--surface-2, rgba(127,127,127,.08))',
+              }}>
+                <div
+                  className="y-avatar"
+                  aria-hidden="true"
+                  style={{ width: 58, height: 58, flex: '0 0 58px', fontSize: 23, background: '#a61e22', color: '#fff' }}
+                >
+                  {(cliente?.nombre ?? 'C').charAt(0).toUpperCase()}
+                </div>
+                <div style={{ minWidth: 0 }}>
+                  <b style={{ display: 'block', fontSize: 18, lineHeight: 1.25 }}>
+                    {cliente?.nombre ?? 'Cliente'}
+                  </b>
+                  <span style={{ display: 'block', marginTop: 4, color: 'var(--muted)', fontSize: 13, overflowWrap: 'anywhere' }}>
+                    {cliente?.email ?? '—'}
+                  </span>
                 </div>
               </div>
-              <p style={{ fontSize: 11, color: 'var(--muted)', marginTop: 8, textAlign: 'center' }}>
-                Los datos mostrados corresponden a la sesión de tu cuenta.
-              </p>
-            </motion.div>
-          )}
-        </AnimatePresence>
 
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 16 }}>
-          <button type="button" onClick={() => { setErrorClave(''); setModalClaveAbierto(true); }} className="y-row" style={{ textAlign: 'left' }}>
-            Cambiar contraseña <span className="r">Enviar código al correo <ChevronRight size={14} /></span>
-          </button>
-          <Link to="/cliente/compras" className="y-row">
-            <FileText size={18} /> Historial de boletas <span className="r">Ver boletas y facturas <ChevronRight size={14} /></span>
-          </Link>
-          <Link to="/cliente/reservas" className="y-row">
-            <CalendarDays size={18} /> Mis reservas <span className="r">Ver reservas <ChevronRight size={14} /></span>
-          </Link>
-          <Link to="/cliente/delivery" className="y-row">
-            <MapPin size={18} /> Delivery <span className="r">Hacer un pedido <ChevronRight size={14} /></span>
-          </Link>
-        </div>
+              <div style={{ display: 'grid', gap: 10, marginTop: 18 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 14px', border: '1px solid var(--border, rgba(127,127,127,.2))', borderRadius: 12 }}>
+                  <UserRound size={18} color="#a61e22" aria-hidden="true" />
+                  <div style={{ minWidth: 0 }}>
+                    <span style={{ display: 'block', color: 'var(--muted)', fontSize: 11, fontWeight: 700, letterSpacing: '.08em', textTransform: 'uppercase' }}>Nombre</span>
+                    <span style={{ display: 'block', marginTop: 2, fontSize: 14, fontWeight: 600 }}>{cliente?.nombre ?? '—'}</span>
+                  </div>
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 14px', border: '1px solid var(--border, rgba(127,127,127,.2))', borderRadius: 12 }}>
+                  <Mail size={18} color="#a61e22" aria-hidden="true" />
+                  <div style={{ minWidth: 0 }}>
+                    <span style={{ display: 'block', color: 'var(--muted)', fontSize: 11, fontWeight: 700, letterSpacing: '.08em', textTransform: 'uppercase' }}>Correo electrónico</span>
+                    <span style={{ display: 'block', marginTop: 2, fontSize: 14, fontWeight: 600, overflowWrap: 'anywhere' }}>{cliente?.email ?? '—'}</span>
+                  </div>
+                </div>
+              </div>
 
-        <button onClick={() => void logoutCliente()} className="y-btn line" style={{ width: '100%', marginTop: 20 }}>
-          <LogOut size={14} /> Cerrar sesión
-        </button>
-      </div>
-      </main>
+              <div style={{ display: 'grid', gap: 10, marginTop: 20 }}>
+                <button
+                  type="button"
+                  onClick={() => { setErrorClave(''); setModalClaveAbierto(true); }}
+                  className="y-row"
+                  style={{ minHeight: 58, textAlign: 'left', borderRadius: 12 }}
+                >
+                  <LockKeyhole size={19} color="#a61e22" aria-hidden="true" />
+                  <span style={{ flex: 1 }}>
+                    <b style={{ display: 'block', fontSize: 14 }}>Cambiar contraseña</b>
+                    <small style={{ color: 'var(--muted)', fontSize: 12 }}>Te enviaremos un código a tu correo</small>
+                  </span>
+                  <ChevronRight size={17} aria-hidden="true" />
+                </button>
+                <Link to="/cliente/compras" state={{ returnTo: '/cliente/perfil' }} className="y-row" style={{ minHeight: 58, borderRadius: 12 }}>
+                  <FileText size={19} color="#a61e22" aria-hidden="true" />
+                  <span style={{ flex: 1 }}>
+                    <b style={{ display: 'block', fontSize: 14 }}>Historial de boletas</b>
+                    <small style={{ color: 'var(--muted)', fontSize: 12 }}>Consulta tus comprobantes de compra</small>
+                  </span>
+                  <ChevronRight size={17} aria-hidden="true" />
+                </Link>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => void logoutCliente()}
+                className="y-btn line"
+                style={{ width: '100%', marginTop: 20, minHeight: 44, color: '#a61e22', borderColor: 'rgba(166,30,34,.3)' }}
+              >
+                <LogOut size={16} aria-hidden="true" />
+                Cerrar sesión
+              </button>
+            </div>
+          </motion.section>
+        </motion.div>
+      </AnimatePresence>
       <AnimatePresence>
         {modalClaveAbierto && (
           <motion.div
@@ -262,6 +359,8 @@ export function ClientePerfilPage() {
           </motion.div>
         )}
       </AnimatePresence>
-    </div>
+      </>,
+      document.body,
+    )
   );
 }

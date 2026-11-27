@@ -1,5 +1,13 @@
 import { Router } from 'express';
-import { getPendientesRendicion, getRendicionPdf, patchObservarRendicion, patchValidarRendicion, postRendicion } from '../controllers/rendicion-controller.js';
+import {
+  getPendientesRendicion,
+  getRepartidoresRendicion,
+  getRendiciones,
+  getRendicionPdf,
+  patchObservarRendicion,
+  patchValidarRendicion,
+  postRendicion,
+} from '../controllers/rendicion-controller.js';
 import { authGuard } from '../middlewares/auth-guard.js';
 import { requirePermisos } from '../middlewares/permission-guard.js';
 import { asyncHandler } from '../utils/async-handler.js';
@@ -7,6 +15,8 @@ import { asyncHandler } from '../utils/async-handler.js';
 export const rendicionRouter = Router();
 
 rendicionRouter.use(authGuard);
+rendicionRouter.get('/', requirePermisos('REN_VER'), asyncHandler(getRendiciones));
+rendicionRouter.get('/repartidores', requirePermisos('REN_VER'), asyncHandler(getRepartidoresRendicion));
 rendicionRouter.get('/pendientes', requirePermisos('REN_VER'), asyncHandler(getPendientesRendicion));
 rendicionRouter.post('/', requirePermisos('REN_REGISTRAR'), asyncHandler(postRendicion));
 rendicionRouter.patch('/:id/validar', requirePermisos('REN_VALIDAR'), asyncHandler(patchValidarRendicion));

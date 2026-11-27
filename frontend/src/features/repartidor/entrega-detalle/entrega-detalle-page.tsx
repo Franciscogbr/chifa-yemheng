@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { NumericInput } from '../../../components/numeric-input';
 import { Loading } from '../../../components/ui';
+import { PageHero } from '@/components/PageHero';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, Bike, CheckCircle2, ExternalLink, MapPin, Phone, ReceiptText } from 'lucide-react';
 import { fmtPEN } from '@/lib/format';
@@ -64,7 +65,7 @@ export function EntregaDetallePage() {
 
   /* Modal de confirmación de venta realizada */
   const [ventaConfirmada, setVentaConfirmada] = useState(false);
-  const [resultadoVenta, setResultadoVenta] = useState<{ idVenta: number | null; montoPagado: number; metodoPago: string } | null>(null);
+  const [resultadoVenta, setResultadoVenta] = useState<{ montoPagado: number; metodoPago: string } | null>(null);
 
   const cargar = useCallback(async (): Promise<DeliveryShared | null> => {
     if (!deliveryId) {
@@ -174,7 +175,6 @@ export function EntregaDetallePage() {
       setModalVenta(false);
       setFormVenta({ monto: 0, metodoPago: 'EFECTIVO', referencia: '' });
       setResultadoVenta({
-        idVenta: resultado.idVenta,
         montoPagado: resultado.montoPagado,
         metodoPago: resultado.metodoPago,
       });
@@ -187,7 +187,6 @@ export function EntregaDetallePage() {
         // Si ya existe una venta y el delivery quedó marcado como entregado, mostrar confirmación
         if (entregado?.estado === 'E' && (entregado.montoPagado ?? 0) > 0) {
           setResultadoVenta({
-            idVenta: null,
             montoPagado: entregado.montoPagado ?? 0,
             metodoPago: entregado.metodoPago ?? 'EFECTIVO',
           });
@@ -248,20 +247,35 @@ export function EntregaDetallePage() {
   const terminal = entrega.estado === 'E' || entrega.estado === 'C';
 
   return (
-    <div className="y-shell y-responsive-page y-padding-repartidor">
-      <div className="mx-auto max-w-3xl space-y-4">
-        <Link to="/repartidor/mis-entregas" className="inline-flex items-center gap-2 text-sm text-gray-600">
-          <ArrowLeft size={17} /> Mis entregas
-        </Link>
+    <div className="mx-auto max-w-7xl space-y-5">
+      <PageHero
+        titleId="repartidor-entrega-detalle-title"
+        eyebrow={`Detalle de entrega · ${ESTADOS[entrega.estado]}`}
+        title={`Pedido #${entrega.pedidoId}`}
+        description="Consulta la dirección, los datos del cliente y el estado del cobro antes de continuar."
+        actions={(
+          <Link to="/repartidor/mis-entregas" className="y-btn line inline-flex items-center gap-2">
+            <ArrowLeft size={17} /> Mis entregas
+          </Link>
+        )}
+        stats={[
+          {
+            label: 'Estado',
+            value: ESTADOS[entrega.estado],
+            hint: entrega.estado === 'R' ? 'GPS activo durante la ruta' : 'Estado actual de la entrega',
+            highlight: entrega.estado === 'R',
+          },
+          {
+            label: 'Pendiente de cobro',
+            value: entrega.montoPorCobrar === undefined ? '—' : fmtPEN(entrega.montoPorCobrar),
+            hint: entrega.metodoPago ? `Método: ${entrega.metodoPago}` : 'Monto que falta cobrar al cliente',
+            highlight: (entrega.montoPorCobrar ?? 0) > 0,
+          },
+        ]}
+        statsLabel="Resumen de la entrega"
+      />
 
         <section className="y-panel space-y-5 p-5 sm:p-6">
-          <header className="flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <p className="m-0 text-sm text-gray-500">Detalle de entrega</p>
-              <h1 className="m-0 text-2xl font-bold text-[#7F1518]">Pedido #{entrega.pedidoId}</h1>
-            </div>
-            <span className="rounded-full bg-gray-100 px-3 py-1.5 text-sm font-semibold">{ESTADOS[entrega.estado]}</span>
-          </header>
 
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="rounded-xl border p-4">
@@ -501,29 +515,25 @@ export function EntregaDetallePage() {
           >
             <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
               <div className="flex flex-col items-center justify-center text-center">
-                <div className="w-12 h-12 rounded-full bg-green-100 flex items-center justify-center mx-auto mb-4">
-                  <CheckCircle2 size={24} className="text-green-600" />
+                <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-green-100">
+                  <CheckCircle2 size={30} className="text-green-600" />
                 </div>
-                <h2 id="venta-confirmada-titulo" className="text-xl font-bold text-[#7F1518] mb-2">¡Cobro realizado correctamente!</h2>
-                <p id="venta-confirmada-descripcion" className="text-gray-600 mb-6">
-                  {resultadoVenta?.idVenta != null
-                    ? <>El cobro de la venta <strong>#{resultadoVenta.idVenta}</strong> se registró correctamente y el pedido quedó como entregado.</>
-                    : 'El cobro ya registrado se confirmó correctamente y el pedido quedó como entregado.'}
+                <h2 id="venta-confirmada-titulo" className="mb-2 text-xl font-bold text-[#7F1518]">
+                  ¡Cobro realizado correctamente!
+                </h2>
+                <p id="venta-confirmada-descripcion" className="mb-6 text-sm text-gray-600">
+                  El pago quedó registrado y el pedido figura como entregado.
                 </p>
-                <div className="space-y-2 mb-6">
-                  <div className="flex justify-between text-sm border-b pb-2">
-                    <span className="text-gray-500">Número de venta</span>
-                    <span className="text-gray-700 font-bold">
-                      {resultadoVenta?.idVenta != null ? `#${resultadoVenta.idVenta}` : 'Ya registrada'}
+                <div className="mb-6 w-full rounded-xl bg-gray-50 p-4 text-left">
+                  <div className="mb-3 text-center">
+                    <span className="block text-xs font-medium uppercase tracking-wide text-gray-500">Monto cobrado</span>
+                    <span className="text-3xl font-bold text-gray-900">
+                      {fmtPEN(resultadoVenta?.montoPagado ?? 0)}
                     </span>
                   </div>
-                  <div className="flex justify-between text-sm border-b pb-2">
-                    <span className="text-gray-500">Monto cobrado</span>
-                    <span className="text-gray-700 font-bold">S/ {resultadoVenta?.montoPagado?.toFixed(2) ?? '0.00'}</span>
-                  </div>
-                  <div className="flex justify-between text-sm">
+                  <div className="flex items-center justify-between border-t border-gray-200 pt-3 text-sm">
                     <span className="text-gray-500">Método de pago</span>
-                    <span className="text-gray-700">{resultadoVenta?.metodoPago ?? '—'}</span>
+                    <span className="font-semibold text-gray-800">{resultadoVenta?.metodoPago ?? '—'}</span>
                   </div>
                 </div>
                 <button
@@ -541,7 +551,6 @@ export function EntregaDetallePage() {
             </div>
           </div>
         )}
-      </div>
     </div>
   );
 }

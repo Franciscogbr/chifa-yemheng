@@ -279,7 +279,7 @@ export const router = createBrowserRouter([
     ],
   },
 
-  // 4. REPARTIDOR (RepartidorLayout + AuthGuard + RoleGuard REPARTIDOR)
+  // 4. DELIVERY (RepartidorLayout + AuthGuard + RoleGuard DELIVERY)
   {
     path: '/repartidor/login',
     element: <PublicGuard><UnifiedLoginPage /></PublicGuard>,
@@ -287,13 +287,13 @@ export const router = createBrowserRouter([
   },
   {
     path: '/repartidor',
-    element: <AuthGuard><RoleGuard roles={['REPARTIDOR', 'DELIVERY']}><RepartidorLayout /></RoleGuard></AuthGuard>,
+    element: <AuthGuard><RoleGuard roles={['DELIVERY']}><RepartidorLayout /></RoleGuard></AuthGuard>,
     errorElement: <RouteError />,
     children: [
       { index: true, element: <Navigate to="/repartidor/mis-entregas" replace /> },
-      { path: 'mis-entregas', element: <RoleGuard roles={['REPARTIDOR', 'DELIVERY']}><MisEntregasPage /></RoleGuard> },
-      { path: 'entrega/:id', element: <RoleGuard roles={['REPARTIDOR', 'DELIVERY']}><EntregaDetallePage /></RoleGuard> },
-      { path: 'por-rendir', element: <RoleGuard roles={['REPARTIDOR', 'DELIVERY']}><PorRendirPage /></RoleGuard> },
+      { path: 'mis-entregas', element: <RoleGuard roles={['DELIVERY']}><MisEntregasPage /></RoleGuard> },
+      { path: 'entrega/:id', element: <RoleGuard roles={['DELIVERY']}><EntregaDetallePage /></RoleGuard> },
+      { path: 'por-rendir', element: <RoleGuard roles={['DELIVERY']}><PorRendirPage /></RoleGuard> },
     ],
   },
 

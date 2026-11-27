@@ -33,6 +33,8 @@ export interface DeliveryUbicacion {
   metodoPago?: string | null;
 }
 
+export type DeliveryUbicacionError = 'not-found' | 'unavailable';
+
 /**
  * Ubicación/estado de un delivery para el cliente.
  * Actualiza el seguimiento por el endpoint autenticado del cliente.
@@ -41,15 +43,28 @@ export interface DeliveryUbicacion {
 export function useDeliveryUbicacion(deliveryId: number | null, interval?: number) {
   const [ubicacion, setUbicacion] = useState<DeliveryUbicacion | null>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<DeliveryUbicacionError | null>(null);
   const pollingInterval = interval ?? (ubicacion?.situacion === 'R' ? 8000 : ubicacion?.situacion === 'P' ? 20000 : 0);
 
   const refresh = useCallback(async () => {
     if (!deliveryId) return;
+    setLoading(true);
+    setError(null);
     try {
       const data = await api.getDeliveryUbicacion(deliveryId);
+      if (!data || typeof data !== 'object') {
+        setUbicacion(null);
+        setError('not-found');
+        return;
+      }
       setUbicacion(data as DeliveryUbicacion);
     } catch (e) {
       console.error('Error consultando ubicación delivery:', e);
+      const notFound = typeof e === 'object'
+        && e !== null
+        && 'error' in e
+        && e.error === 'NOT_FOUND';
+      setError(notFound ? 'not-found' : 'unavailable');
     } finally {
       setLoading(false);
     }
@@ -63,5 +78,5 @@ export function useDeliveryUbicacion(deliveryId: number | null, interval?: numbe
     return () => clearInterval(timer);
   }, [deliveryId, pollingInterval, refresh]);
 
-  return { ubicacion, loading, refresh };
+  return { ubicacion, loading, error, refresh };
 }

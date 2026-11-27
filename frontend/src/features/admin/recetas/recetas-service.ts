@@ -116,10 +116,11 @@ export function getCostoReceta(productoId: number): Promise<RecetaCostoView> {
   return fetch(`${BASE}/recetas/costo?${q.toString()}`, { headers: headers() }).then(lanzar<RecetaCostoView>);
 }
 
-export function listarRecetas(f: { page: number; limit: number; productoId?: number; texto?: string; estado?: 'A' | 'I' }): Promise<RecetaLista> {
+export function listarRecetas(f: { page: number; limit: number; productoId?: number; texto?: string; tipo?: 'P' | 'B'; estado?: 'A' | 'I' }): Promise<RecetaLista> {
   const q = new URLSearchParams({ page: String(f.page), limit: String(f.limit) });
   if (f.productoId) q.set('productoId', String(f.productoId));
   if (f.texto) q.set('texto', f.texto);
+  if (f.tipo) q.set('tipo', f.tipo);
   if (f.estado) q.set('estado', f.estado);
   return fetch(`${BASE}/recetas?${q.toString()}`, { headers: headers() }).then(lanzar<RecetaLista>);
 }

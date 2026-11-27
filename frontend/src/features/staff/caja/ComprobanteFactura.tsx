@@ -1,11 +1,16 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { HtmlReportPdfViewer, useHtmlReportPdf } from '../../../components/HtmlReportPdfViewer';
+import '../../../components/receipt-80mm.css';
 import { Loading } from '../../../components/ui';
 import { fmtPEN } from '../../../lib/format';
-import { verComprobante, type ComprobanteData } from '../staff-service';
+import type { ComprobanteData } from '../../../shared/types/comprobante';
+import { verComprobante } from '../staff-service';
 
 interface ComprobanteFacturaProps {
-  ventaId: number;
+  ventaId?: number;
+  data?: ComprobanteData;
   onClose: () => void;
+  autoDownload?: boolean;
 }
 
 function registro(valor: unknown): Record<string, unknown> | null {
@@ -33,12 +38,33 @@ function nombrePersona(persona: Record<string, unknown> | null): string {
   ].filter(Boolean).join(' ');
 }
 
-export function ComprobanteFactura({ ventaId, onClose }: ComprobanteFacturaProps) {
-  const [data, setData] = useState<ComprobanteData | null>(null);
-  const [loading, setLoading] = useState(true);
+export function ComprobanteFactura({
+  ventaId,
+  data: datosIniciales,
+  onClose,
+  autoDownload = false,
+}: ComprobanteFacturaProps) {
+  const reportRef = useRef<HTMLElement>(null);
+  const [data, setData] = useState<ComprobanteData | null>(datosIniciales ?? null);
+  const [loading, setLoading] = useState(!datosIniciales);
   const [error, setError] = useState<string | null>(null);
+  const pdf = useHtmlReportPdf(reportRef, Boolean(data), 80);
+  const descargaRealizada = useRef(false);
+  const descargaDataRef = useRef<ComprobanteData | null>(null);
 
   useEffect(() => {
+    if (datosIniciales) {
+      setData(datosIniciales);
+      setLoading(false);
+      setError(null);
+      return;
+    }
+    if (ventaId === undefined) {
+      setError('No se indicó la venta del comprobante.');
+      setLoading(false);
+      return;
+    }
+
     let vigente = true;
     setLoading(true);
     setError(null);
@@ -56,7 +82,21 @@ export function ComprobanteFactura({ ventaId, onClose }: ComprobanteFacturaProps
     return () => {
       vigente = false;
     };
-  }, [ventaId]);
+  }, [datosIniciales, ventaId]);
+
+  useEffect(() => {
+    if (descargaDataRef.current !== data) {
+      descargaDataRef.current = data;
+      descargaRealizada.current = false;
+    }
+    if (!autoDownload || !pdf.url || !data || descargaRealizada.current) return;
+    const comprobante = registro(data.comprobante);
+    const enlace = document.createElement('a');
+    enlace.href = pdf.url;
+    enlace.download = `factura-${texto(comprobante?.['serie'], 'comprobante')}-${texto(comprobante?.['numero'])}.pdf`;
+    enlace.click();
+    descargaRealizada.current = true;
+  }, [autoDownload, data, pdf.url]);
 
   if (loading) {
     return (
@@ -103,6 +143,7 @@ export function ComprobanteFactura({ ventaId, onClose }: ComprobanteFacturaProps
   const razonSocialEmisor = texto(emisor?.['razon_social']);
   const rucEmisor = texto(emisor?.['ruc']);
   const direccionEmisor = texto(emisor?.['direccion_fiscal'], '');
+  const telefonoEmisor = texto(emisor?.['telefono'], '');
   const nombreCliente = texto(empresa?.['razon_social'], nombrePersona(persona) || 'CLIENTE');
   const rucCliente = texto(empresa?.['ruc'], texto(cliente?.['ruc'], texto(persona?.['n_documento'])));
   const direccionCliente = texto(empresa?.['direccion'], texto(persona?.['direccion'], ''));
@@ -118,7 +159,12 @@ export function ComprobanteFactura({ ventaId, onClose }: ComprobanteFacturaProps
   const totalPagado = data.pagos.reduce((suma, pago) => suma + monto(pago['monto']), 0);
 
   return (
-    <div className="factura-print-overlay fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/50 p-4">
+    <>
+    <div
+      className="factura-print-overlay fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/50 p-4"
+      style={{ position: 'fixed', top: 0, left: '-10000px' }}
+      aria-hidden="true"
+    >
       <style>{`
         @page {
           size: 80mm auto;
@@ -144,6 +190,8 @@ export function ComprobanteFactura({ ventaId, onClose }: ComprobanteFacturaProps
             position: static !important;
             display: block !important;
             overflow: visible !important;
+            top: 0 !important;
+            left: 0 !important;
             padding: 0 !important;
             background: #fff !important;
           }
@@ -158,7 +206,7 @@ export function ComprobanteFactura({ ventaId, onClose }: ComprobanteFacturaProps
             border: 0 !important;
             box-shadow: none !important;
             font-size: 10pt !important;
-            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace !important;
+            font-family: Arial, sans-serif !important;
             print-color-adjust: exact;
             -webkit-print-color-adjust: exact;
           }
@@ -172,119 +220,116 @@ export function ComprobanteFactura({ ventaId, onClose }: ComprobanteFacturaProps
       `}</style>
 
       <article
-        className="factura-print-content w-full max-w-[80mm] border border-gray-300 bg-white p-4 font-mono text-[11px] leading-snug text-black shadow-xl"
+        ref={reportRef}
+        className="factura-print-content receipt-80mm shadow-xl"
         role="dialog"
         aria-modal="true"
         aria-label={`Factura ${serie}-${numero}`}
       >
-        <header className="text-center">
-          <div className="mb-1 text-xl font-black uppercase tracking-widest">{nombreComercial}</div>
-          {razonSocialEmisor !== '—' && razonSocialEmisor !== nombreComercial && (
-            <p className="text-[10px]">{razonSocialEmisor}</p>
-          )}
-          <p className="text-[10px] font-bold">RUC: {rucEmisor}</p>
-          {direccionEmisor && direccionEmisor !== '—' && <p className="mt-1 text-[10px]">{direccionEmisor}</p>}
+        <header className="receipt-80mm-center">
+          <div className="receipt-80mm-company">{razonSocialEmisor !== '—' ? razonSocialEmisor : nombreComercial}</div>
+          {direccionEmisor && direccionEmisor !== '—' && <div>{direccionEmisor}</div>}
+          {telefonoEmisor && <div>Teléfono: {telefonoEmisor}</div>}
+          {rucEmisor !== '—' && <div className="receipt-80mm-bold">RUC: {rucEmisor}</div>}
+          <div className="receipt-80mm-separator" />
+          <div className="receipt-80mm-document-title">FACTURA ELECTRÓNICA</div>
+          <div className="receipt-80mm-bold">{serie} - {numero}</div>
         </header>
 
-        <section className="my-3 border-2 border-black px-2 py-2 text-center">
-          <h1 className="text-sm font-bold uppercase leading-tight">Factura de venta</h1>
-          <p className="mt-1 text-sm font-bold">{serie}-{numero}</p>
-          <p className="mt-1 text-[9px] uppercase">{anulada ? 'Anulada' : 'Representación impresa'}</p>
+        <div className="receipt-80mm-separator" />
+        <div>Fecha: {fechaTexto}</div>
+        <div>Hora: {horaTexto}</div>
+        <div className="receipt-80mm-separator" />
+        <div className="receipt-80mm-bold">DATOS DEL CLIENTE</div>
+        <div>RUC: {rucCliente}</div>
+        <div>Razón social: {nombreCliente}</div>
+        {direccionCliente && direccionCliente !== '—' && <div>Dirección: {direccionCliente}</div>}
+        {telefonoCliente && telefonoCliente !== '—' && <div>Teléfono: {telefonoCliente}</div>}
+        <div>Venta: #{texto(venta?.['id_venta'], ventaId === undefined ? '—' : String(ventaId))}</div>
+        <div>Mesa: {texto(pedido?.['id_mesa'])}</div>
+        <div>Atendió: {cajero}</div>
+        {anulada && <div className="receipt-80mm-bold">ANULADA</div>}
+        <div className="receipt-80mm-separator" />
+
+        <section aria-label="Detalle de productos">
+          <table className="receipt-80mm-table">
+            <thead>
+              <tr>
+                <th style={{ width: '15%' }}>CANT.</th>
+                <th>DESCRIPCIÓN</th>
+                <th className="receipt-80mm-right">IMPORTE</th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.detalles.length > 0 ? data.detalles.map((detalle, index) => {
+                const cantidad = monto(detalle['cantidad']);
+                const precio = monto(detalle['precio_unitario'] ?? detalle['precio']);
+                const importe = monto(detalle['sub_total']);
+                const descuentoLinea = monto(detalle['descuento']);
+                const nombre = texto(detalle['producto'], `Producto ${texto(detalle['id_producto'])}`);
+                const esCombo = detalle['es_combo_principal'] === 'S';
+                return (
+                  <tr key={texto(detalle['id_detalle'], String(index))} className="factura-print-row">
+                    <td>{cantidad}</td>
+                    <td>
+                      {esCombo ? `${cantidad} x ${nombre}` : nombre}
+                      <div>{fmtPEN(precio)} c/u</div>
+                      {descuentoLinea > 0 && <div>Descuento: -{fmtPEN(descuentoLinea)}</div>}
+                    </td>
+                    <td className="receipt-80mm-right">{fmtPEN(importe)}</td>
+                  </tr>
+                );
+              }) : (
+                <tr><td colSpan={3} className="receipt-80mm-center">No hay detalle de productos disponible.</td></tr>
+              )}
+            </tbody>
+          </table>
         </section>
 
-        <div className="flex justify-between gap-2 text-[10px]">
-          <span>FECHA: {fechaTexto}</span>
-          <span>HORA: {horaTexto}</span>
+        <div className="receipt-80mm-separator" />
+        <div className="receipt-80mm-row receipt-80mm-bold">
+          <span>Cantidad de ítems:</span><span>{cantidadItems}</span>
         </div>
-
-        <section className="my-2 border-y border-dashed border-black py-2 text-[10px]" aria-label="Datos del cliente y emisión">
-          <p>CLIENTE: <strong className="break-words">{nombreCliente}</strong></p>
-          <p>RUC: <strong>{rucCliente}</strong></p>
-          {direccionCliente && <p className="break-words">DIRECCIÓN: <strong>{direccionCliente}</strong></p>}
-          {telefonoCliente && <p>TELÉFONO: <strong>{telefonoCliente}</strong></p>}
-          <p>VENTA: <strong>#{ventaId}</strong></p>
-          <p>MESA: <strong>{texto(pedido?.['id_mesa'])}</strong></p>
-          <p>ATENDIÓ: <strong>{cajero}</strong></p>
-        </section>
-
-        <section aria-label="Detalle de productos" className="text-[10px]">
-          <div className="grid grid-cols-[1fr_auto] border-b border-black pb-1 font-bold uppercase">
-            <span>Producto</span>
-            <span>Importe</span>
-          </div>
-          {data.detalles.length > 0 ? data.detalles.map((detalle, index) => {
-            const cantidad = monto(detalle['cantidad']);
-            const precio = monto(detalle['precio_unitario'] ?? detalle['precio']);
-            const importe = monto(detalle['sub_total']);
-            const descuentoLinea = monto(detalle['descuento']);
-            const nombre = texto(detalle['producto'], `Producto ${texto(detalle['id_producto'])}`);
-            const esCombo = detalle['es_combo_principal'] === 'S';
-            return (
-              <div key={texto(detalle['id_detalle'], String(index))} className="factura-print-row border-b border-dotted border-gray-400 py-1">
-                <div className="break-words font-bold">{esCombo ? `${cantidad} x ${nombre}` : nombre}</div>
-                <div className="flex justify-between gap-2">
-                  <span>{cantidad} x {fmtPEN(precio)}</span>
-                  <span className="whitespace-nowrap">{fmtPEN(importe)}</span>
-                </div>
-                {descuentoLinea > 0 && (
-                  <div className="flex justify-between">
-                    <span>Descuento</span>
-                    <span>-{fmtPEN(descuentoLinea)}</span>
-                  </div>
-                )}
-              </div>
-            );
-          }) : (
-            <p className="py-2 text-center">No hay detalle de productos disponible.</p>
-          )}
-        </section>
-
-        <div className="my-2 flex justify-between border-y border-black py-1 font-bold">
-          <span>CANTIDAD DE ITEMS</span>
-          <span>{cantidadItems}</span>
+        <div className="receipt-80mm-row"><span>Op. gravadas:</span><span>{fmtPEN(subtotal)}</span></div>
+        {descuento > 0 && (
+          <div className="receipt-80mm-row"><span>Op. descuento:</span><span>-{fmtPEN(descuento)}</span></div>
+        )}
+        {servicio > 0 && (
+          <div className="receipt-80mm-row"><span>Servicio:</span><span>{fmtPEN(servicio)}</span></div>
+        )}
+        <div className="receipt-80mm-row"><span>IGV:</span><span>{fmtPEN(igv)}</span></div>
+        <div className="receipt-80mm-separator" />
+        <div className="receipt-80mm-row receipt-80mm-total">
+          <span>TOTAL:</span><span>{fmtPEN(total)}</span>
         </div>
-
-        <section className="space-y-1 border-b border-black pb-2 text-[10px]">
-          <div className="flex justify-between"><span>SUBTOTAL</span><span>{fmtPEN(subtotal)}</span></div>
-          {descuento > 0 && (
-            <div className="flex justify-between"><span>DESCUENTO</span><span>-{fmtPEN(descuento)}</span></div>
-          )}
-          <div className="flex justify-between"><span>IGV</span><span>{fmtPEN(igv)}</span></div>
-          {servicio > 0 && (
-            <div className="flex justify-between"><span>SERVICIO</span><span>{fmtPEN(servicio)}</span></div>
-          )}
-          <div className="flex justify-between pt-1 text-sm font-bold">
-            <span>TOTAL</span><span>{fmtPEN(total)}</span>
-          </div>
-        </section>
+        <div className="receipt-80mm-separator" />
 
         {data.pagos.length > 0 && (
-          <section className="py-2 text-[10px]" aria-label="Medios de pago">
-            <p className="mb-1 font-bold uppercase">Forma de pago</p>
+          <section aria-label="Medios de pago">
+            <div className="receipt-80mm-bold">Forma de pago:</div>
             {data.pagos.map((pago, index) => {
               const metodo = registro(pago['metodo_pago']);
               return (
-                <div key={texto(pago['id_pago'], String(index))} className="flex justify-between gap-2">
-                  <span className="break-words">{texto(metodo?.['n_metodopago'], 'Otro medio de pago')}</span>
-                  <span className="whitespace-nowrap">{fmtPEN(monto(pago['monto']))}</span>
+                <div key={texto(pago['id_pago'], String(index))} className="receipt-80mm-row">
+                  <span>{texto(metodo?.['n_metodopago'], 'Otro medio de pago')}</span>
+                  <span>{fmtPEN(monto(pago['monto']))}</span>
                 </div>
               );
             })}
-            <div className="mt-1 flex justify-between border-t border-black pt-1 font-bold">
-              <span>PAGADO</span><span>{fmtPEN(totalPagado)}</span>
+            <div className="receipt-80mm-row receipt-80mm-bold">
+              <span>Pagado:</span><span>{fmtPEN(totalPagado)}</span>
             </div>
           </section>
         )}
 
-        <footer className="border-t border-dashed border-black pt-2 text-center text-[9px]">
-          <p className="font-bold uppercase">Gracias por elegir Chifa Yemheng</p>
-          <p className="mt-1">
-            Representación impresa para control interno. Este documento no acredita emisión
-            ni validación electrónica ante SUNAT.
-          </p>
+        <div className="receipt-80mm-separator" />
+        <footer className="receipt-80mm-footer">
+          <div>Representación impresa del comprobante</div>
+          <div className="receipt-80mm-bold">Gracias por su preferencia</div>
+          <div>Representación impresa para control interno. Este documento no acredita emisión ni validación electrónica ante SUNAT.</div>
         </footer>
 
-        <div className="factura-print-actions mt-4 flex justify-center gap-2">
+        <div className="factura-print-actions report-pdf-actions mt-4 flex justify-center gap-2">
           <button type="button" onClick={onClose} className="rounded border border-gray-400 px-3 py-2 text-xs">
             Cerrar
           </button>
@@ -294,5 +339,13 @@ export function ComprobanteFactura({ ventaId, onClose }: ComprobanteFacturaProps
         </div>
       </article>
     </div>
+    <HtmlReportPdfViewer
+      title={`Factura ${serie}-${numero}`}
+      pdfUrl={pdf.url}
+      loading={pdf.loading}
+      error={pdf.error}
+      onClose={onClose}
+    />
+    </>
   );
 }

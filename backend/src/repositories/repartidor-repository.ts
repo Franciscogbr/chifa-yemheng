@@ -153,7 +153,7 @@ export async function getMiEntregaDetalle(id: number, empleadoId: number): Promi
   // Ítems del pedido (solo en detalle individual, no en listado para evitar N+1)
   const { data: itemsRows } = await supabase
     .from('detalle_pedido')
-    .select('id_producto, cantidad, precio_unitario, descuento, nota_cocina, producto:n_producto(n_producto)')
+    .select('id_producto, cantidad, precio_unitario, descuento, nota_cocina, producto:producto(n_producto)')
     .eq('id_pedido', delivery.pedidoId)
     .eq('estado', 'A');
   delivery.items = mapPedidoItemsRepartidor(itemsRows ?? []);

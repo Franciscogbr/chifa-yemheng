@@ -66,4 +66,6 @@ export interface PorRendirShared {
   metodoPago: string;
   fechaEntrega: string;
   estadoRendicion: 'P';
+  avisoEntregado: boolean;
+  fechaAviso: string | null;
 }

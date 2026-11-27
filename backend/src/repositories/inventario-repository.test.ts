@@ -179,6 +179,48 @@ describe('recetas agrupadas por producto', () => {
     expect(completeGroup.data[0]?.insumos).toHaveLength(2);
   });
 
+  it('filters recipes by product type and searches product names only', async () => {
+    const recetaRows = [
+      {
+        id_receta: 2,
+        id_producto: 2,
+        producto: { n_producto: 'Limonada', tipo_producto: 'B' },
+        id_insumo: 20,
+        insumo: { n_producto: 'Azúcar', unidad_medida: { n_unidad: 'kg' } },
+        cantidad: 0.1,
+        estado: 'A',
+      },
+      {
+        id_receta: 1,
+        id_producto: 1,
+        producto: { n_producto: 'Arroz chaufa', tipo_producto: 'P' },
+        id_insumo: 21,
+        insumo: { n_producto: 'Limón', unidad_medida: { n_unidad: 'kg' } },
+        cantidad: 0.2,
+        estado: 'A',
+      },
+    ];
+
+    mocks.execute.mockResolvedValueOnce({ data: recetaRows, error: null });
+    const bebidas = await listarRecetas(recetaQuerySchema.parse({
+      page: 1,
+      limit: 20,
+      tipo: 'B',
+      texto: 'limo',
+    }));
+    expect(bebidas.data.map((receta) => receta.producto)).toEqual(['Limonada']);
+    expect(bebidas.total).toBe(1);
+
+    mocks.execute.mockResolvedValueOnce({ data: recetaRows, error: null });
+    const porInsumo = await listarRecetas(recetaQuerySchema.parse({
+      page: 1,
+      limit: 20,
+      texto: 'azúcar',
+    }));
+    expect(porInsumo.data).toEqual([]);
+    expect(porInsumo.total).toBe(0);
+  });
+
   it('rejects empty or duplicate ingredient compositions', () => {
     expect(recetaCreateSchema.safeParse({ productoId: 1, insumos: [] }).success).toBe(false);
     expect(recetaCreateSchema.safeParse({

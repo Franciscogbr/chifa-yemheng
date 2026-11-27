@@ -41,7 +41,8 @@ export function RecetasPage() {
   const [guardando, setGuardando] = useState(false);
   const [insumos, setInsumos] = useState<OpcionProducto[]>([]);
   const [platos, setPlatos] = useState<OpcionProducto[]>([]);
-  const [filtroProductoId, setFiltroProductoId] = useState<number | null>(null);
+  const [filtroTextoProducto, setFiltroTextoProducto] = useState('');
+  const [filtroTipoProducto, setFiltroTipoProducto] = useState<'todos' | 'P' | 'B'>('todos');
   const [filtroEstado, setFiltroEstado] = useState<'todos' | 'A' | 'I'>('todos');
 
   const cargar = async () => {
@@ -51,7 +52,8 @@ export function RecetasPage() {
       const res: RecetaLista = await listarRecetas({
         page,
         limit: LIMITE,
-        productoId: filtroProductoId ?? undefined,
+        texto: filtroTextoProducto.trim() || undefined,
+        tipo: filtroTipoProducto === 'todos' ? undefined : filtroTipoProducto,
         estado: filtroEstado === 'todos' ? undefined : filtroEstado,
       });
       setRecetas(res.data);
@@ -78,7 +80,7 @@ export function RecetasPage() {
 
   useEffect(() => {
     void cargar();
-  }, [page, filtroProductoId, filtroEstado]);
+  }, [page, filtroTextoProducto, filtroTipoProducto, filtroEstado]);
 
   useEffect(() => {
     void cargarMaestros();
@@ -286,23 +288,35 @@ export function RecetasPage() {
         <div className="flex items-center mb-3">
           <span className="text-xs font-bold uppercase tracking-wider text-[#333]/60 mr-2">Filtros</span>
         </div>
-        <div className="grid grid-cols-1 items-end gap-4 sm:grid-cols-2 lg:grid-cols-[minmax(0,2fr)_minmax(180px,1fr)_auto]">
+        <div className="grid grid-cols-1 items-end gap-4 sm:grid-cols-2 lg:grid-cols-[minmax(0,2fr)_minmax(160px,1fr)_minmax(150px,1fr)_auto]">
           <div className="min-w-0">
-            <label className="text-xs font-bold uppercase opacity-60 block mb-1">Producto:</label>
+            <label htmlFor="recetas-buscar-producto" className="text-xs font-bold uppercase opacity-60 block mb-1">Buscar producto:</label>
+            <input
+              id="recetas-buscar-producto"
+              type="search"
+              value={filtroTextoProducto}
+              onChange={(e) => { setFiltroTextoProducto(e.target.value); setPage(1); }}
+              placeholder="Escribe el nombre del producto…"
+              className="w-full rounded-lg bg-white border border-[#E8E1DB] px-3 py-2 text-sm focus:border-[#A61E22] focus:ring-1 focus:ring-[#A61E22] outline-none"
+            />
+          </div>
+          <div className="min-w-0">
+            <label htmlFor="recetas-filtro-tipo" className="text-xs font-bold uppercase opacity-60 block mb-1">Tipo de producto:</label>
             <select
-              value={filtroProductoId ?? ''}
-              onChange={(e) => { setFiltroProductoId(e.target.value ? Number(e.target.value) : null); setPage(1); }}
+              id="recetas-filtro-tipo"
+              value={filtroTipoProducto}
+              onChange={(e) => { setFiltroTipoProducto(e.target.value as 'todos' | 'P' | 'B'); setPage(1); }}
               className="w-full rounded-lg bg-white border border-[#E8E1DB] px-3 py-2 text-sm focus:border-[#A61E22] focus:ring-1 focus:ring-[#A61E22] outline-none"
             >
-              <option value="">Todos los productos</option>
-              {platos.map((p) => (
-                <option key={p.id} value={p.id}>{p.nombre} ({p.tipo === 'B' ? 'Bebida' : 'Preparado'})</option>
-              ))}
+              <option value="todos">Todos</option>
+              <option value="P">Platos (preparados)</option>
+              <option value="B">Bebidas</option>
             </select>
           </div>
           <div className="min-w-0">
-            <label className="text-xs font-bold uppercase opacity-60 block mb-1">Estado:</label>
+            <label htmlFor="recetas-filtro-estado" className="text-xs font-bold uppercase opacity-60 block mb-1">Estado:</label>
             <select
+              id="recetas-filtro-estado"
               value={filtroEstado}
               onChange={(e) => { setFiltroEstado(e.target.value as 'todos' | 'A' | 'I'); setPage(1); }}
               className="w-full rounded-lg bg-white border border-[#E8E1DB] px-3 py-2 text-sm focus:border-[#A61E22] focus:ring-1 focus:ring-[#A61E22] outline-none"
@@ -314,7 +328,7 @@ export function RecetasPage() {
           </div>
           <div className="flex items-end">
             <button
-              onClick={() => { setFiltroProductoId(null); setFiltroEstado('todos'); setPage(1); }}
+              onClick={() => { setFiltroTextoProducto(''); setFiltroTipoProducto('todos'); setFiltroEstado('todos'); setPage(1); }}
               className="rounded-lg border border-[#E8E1DB] bg-white px-3 py-2 text-xs font-semibold text-[#A61E22] hover:bg-[#FFF8F3] hover:text-[#7F1518]"
             >
               Limpiar filtros
