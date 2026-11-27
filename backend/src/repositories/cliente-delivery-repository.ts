@@ -364,20 +364,22 @@ export async function getDeliveryComprobante(id: number, clienteId: number) {
   }
   if (!documento) return null;
 
+  const doc = documento as any;
+
   let clienteDocumento: string | null = null;
   let clienteNombre: string | null = null;
   if (esFactura) {
     const { data: empresa, error: empresaError } = await supabase
       .from('empresa')
       .select('ruc, razon_social')
-      .eq('id_empresa', documento.id_empresa)
+      .eq('id_empresa', doc.id_empresa)
       .maybeSingle();
     if (empresaError) throw new Error(`DB_EMPRESA_FAIL: ${empresaError.message}`);
     clienteDocumento = empresa?.ruc ?? null;
     clienteNombre = empresa?.razon_social ?? null;
   } else {
-    clienteDocumento = documento.cliente_documento;
-    clienteNombre = documento.cliente_nombre;
+    clienteDocumento = doc.cliente_documento;
+    clienteNombre = doc.cliente_nombre;
   }
 
   // Obtener método de pago
