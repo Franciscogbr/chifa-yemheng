@@ -15,7 +15,6 @@ import {
   actualizarConfiguracionReservas,
   type MesaDisponible,
 } from './reservas-service';
-import { ESTADO_RESERVA as ER } from './reservas-types';
 import { PageHeader } from '../../../components/ui';
 import type { FiltrosReservas } from './reservas-service';
 import { listarMesas } from '../mesas/mesas-service';

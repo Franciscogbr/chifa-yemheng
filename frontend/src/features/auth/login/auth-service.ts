@@ -7,11 +7,10 @@ const USER_KEY = 'chifa.user';
 const PERMISOS_KEY = 'chifa.permisos';
 
 export class AuthRequestError extends Error {
-  constructor(
-    message: string,
-    readonly requestId: string,
-  ) {
+  readonly requestId: string;
+  constructor(message: string, requestId: string) {
     super(message);
+    this.requestId = requestId;
     this.name = 'AuthRequestError';
   }
 }
