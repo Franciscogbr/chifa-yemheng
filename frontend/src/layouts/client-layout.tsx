@@ -1,11 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Link, NavLink, Navigate, Outlet, useNavigate, useLocation } from 'react-router-dom';
 import { motion, useReducedMotion } from 'framer-motion';
-import { House, BookOpen, CalendarDays, User, ScanLine, LogOut, Ellipsis, Truck, ReceiptText, DoorOpen } from 'lucide-react';
+import { House, BookOpen, CalendarDays, User, LogOut, Ellipsis, Truck, ReceiptText, DoorOpen } from 'lucide-react';
 import { useClienteAuth } from '../features/cliente/auth/cliente-auth-context';
 import { limpiarModoCliente, limpiarQrValidado, useModoCliente } from '../features/cliente/auth/cliente-mode';
 import { useCart } from '../contexts/CartContext';
-import { QrScannerModal } from '../components/QrScannerModal';
 import Logo from '../components/Logo';
 import {
   limpiarVisitaSesion,
@@ -23,7 +22,6 @@ export default function ClientLayout() {
   const nav = useNavigate();
   const { pathname } = useLocation();
   const reduceMotion = useReducedMotion();
-  const [scannerOpen, setScannerOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const [visita, setVisita] = useState<VisitaSesion | null>(
@@ -47,6 +45,7 @@ export default function ClientLayout() {
   };
   const irAlInicio = cliente ? '/cliente/inicio' : '/';
   const selectorInicial = Boolean(cliente && pathname === '/cliente/inicio' && !modo);
+  const enLanding = pathname === '/';
   const moreActive = ['/cliente/delivery', '/cliente/perfil', '/cliente/compras'].includes(pathname);
   const seguimientoMesaActivo = modo === 'local' && pathname.startsWith('/cliente/pedido/');
   const boletaActiva = Boolean(
@@ -58,7 +57,8 @@ export default function ClientLayout() {
   const visitaEnCurso = Boolean(
     cliente &&
     visita?.clienteId === cliente.id &&
-    visita.estado === 'ACTIVA',
+    visita.estado === 'ACTIVA' &&
+    visita.cuentaSolicitada,
   );
   const rutaBoleta = boletaActiva && visita?.ventaId != null
     ? `/cliente/comprobante/${visita.ventaId}`
@@ -98,7 +98,7 @@ export default function ClientLayout() {
           <header className="y-header">
             <div className="in">
               <Link to={visitaEnCurso ? '/cliente/mi-consumo' : irAlInicio}><Logo /></Link>
-              {!visitaEnCurso && !selectorInicial && (
+              {!visitaEnCurso && !selectorInicial && !enLanding && (
                 <nav className="y-nav y-nav--client" aria-label="Navegación principal">
                   <NavLink to={irAlInicio} end className={cls}>Inicio</NavLink>
                   {(!cliente || modo === 'local') && <NavLink to="/cliente/menu" className={cls}>Carta</NavLink>}
@@ -197,7 +197,7 @@ export default function ClientLayout() {
           </NavLink>
         </nav>
       )}
-      {!isLoginPage && !visitaEnCurso && !selectorInicial && (
+      {!isLoginPage && !visitaEnCurso && !selectorInicial && !enLanding && (
         <nav className="y-bnav">
         <NavLink to={irAlInicio} end className={cls}><House size={20} /><span>Inicio</span></NavLink>
         {(!cliente || modo === 'local') && <NavLink to="/cliente/menu" className={cls}><BookOpen size={20} /><span>Carta</span></NavLink>}
@@ -209,14 +209,6 @@ export default function ClientLayout() {
             <ReceiptText size={20} /><span>Mi mesa</span>
           </NavLink>
         )}
-        {(!cliente || modo === 'local') && <button
-          type="button"
-          className="qr"
-          aria-label={cliente ? 'Escanear QR de mesa' : 'Iniciar sesión para escanear mesa'}
-          onClick={() => cliente ? setScannerOpen(true) : nav('/cliente/login')}
-        >
-          <ScanLine size={28} />
-        </button>}
         {(!cliente || modo === 'casa') && <NavLink to="/cliente/reservas" className={cls}><CalendarDays size={20} /><span>Reservas</span></NavLink>}
         {cliente && modo === 'casa' && <NavLink to="/cliente/delivery" className={cls}><Truck size={20} /><span>Delivery</span></NavLink>}
         <div className="y-bnav-more">
@@ -240,14 +232,6 @@ export default function ClientLayout() {
         </div>
         </nav>
       )}
-      <QrScannerModal
-        open={scannerOpen}
-        onClose={() => setScannerOpen(false)}
-        onScan={(_mesaId, _ambiente, codigoQr) => {
-          setScannerOpen(false);
-          nav(`/cliente/mesa/${encodeURIComponent(codigoQr)}`);
-        }}
-      />
     </div>
   );
 }

@@ -103,12 +103,15 @@ function lanzarErrorComanda(error: { message: string }, fallback: string): never
     'PRODUCTO_NO_DISPONIBLE',
     'STOCK_INSUFICIENTE',
     'INSUMO_INVALIDO',
+    'RECETA_NO_CONFIGURADA',
+    'RESERVA_STOCK_CERRADA',
     'MESA_OCUPADA',
     'MESA_CON_PEDIDO',
     'CANCELACION_MESA_NO_DISPONIBLE',
     'CIERRE_MESA_NO_DISPONIBLE',
     'CUENTA_NO_SOLICITADA',
     'CUENTA_NO_DISPONIBLE',
+    'PLATOS_PENDIENTES',
     'RESERVA_REQUIERE_ID',
     'RESERVA_NOT_FOUND',
     'RESERVA_MESA_NO_COINCIDE',
@@ -977,6 +980,7 @@ export interface CuentaParticipanteSaldo {
   estadoCuenta: 'ABIERTA' | 'PAGADA';
   saldoPendiente: number;
   montoPagado: number;
+  cuentaSolicitada: boolean;
   platos: {
     id: number;
     producto: string;
@@ -1003,25 +1007,15 @@ export async function saldoParticipante(
     return null;
   }
   const idCuenta = Number(row['id_cuenta']);
-  let idVenta: number | null = null;
   const { data: cuentaData, error: cuentaError } = await supabase
     .from('cuenta_participante')
-    .select('id_venta')
+    .select('id_venta, solicitud_cuenta')
     .eq('id', idCuenta)
     .maybeSingle();
   if (cuentaError) {
     throw new Error(`DB_SALDO_FAIL: ${cuentaError.message}`);
   }
-  idVenta = cuentaData?.id_venta ? Number(cuentaData.id_venta) : null;
-  if (!idVenta && row['estado_cuenta'] !== 'PAGADA') {
-    const { data: ventaData, error: ventaError } = await supabase
-      .from('venta')
-      .select('id_venta')
-      .eq('id_pedido', pedidoId)
-      .maybeSingle();
-    if (ventaError) throw new Error(`DB_SALDO_FAIL: ${ventaError.message}`);
-    if (ventaData) idVenta = Number(ventaData.id_venta);
-  }
+  const idVenta = cuentaData?.id_venta ? Number(cuentaData.id_venta) : null;
   const platosRaw = (row['platos'] ?? []) as unknown as CuentaParticipanteSaldo['platos'];
   return {
     idCuenta,
@@ -1029,6 +1023,7 @@ export async function saldoParticipante(
     estadoCuenta: (row['estado_cuenta'] === 'PAGADA' ? 'PAGADA' : 'ABIERTA') as 'ABIERTA' | 'PAGADA',
     saldoPendiente: Number(row['consumo_abierto'] ?? 0),
     montoPagado: Number(row['monto_pagado'] ?? 0),
+    cuentaSolicitada: cuentaData?.solicitud_cuenta != null,
     platos: platosRaw,
   };
 }
@@ -1130,6 +1125,16 @@ export async function pedirCuentaComanda(pedidoId: number, clienteId: number): P
   });
   if (error) {
     lanzarErrorComanda(error, 'DB_CUENTA_FAIL');
+  }
+}
+
+export async function pedirCuentaParticipante(pedidoId: number, clienteId: number): Promise<void> {
+  const { error } = await supabase.rpc('fn_pedir_cuenta_participante_cliente', {
+    p_pedido: pedidoId,
+    p_cliente: clienteId,
+  });
+  if (error) {
+    lanzarErrorComanda(error, 'DB_CUENTA_PARTICIPANTE_FAIL');
   }
 }
 

@@ -32,7 +32,7 @@ import { KardexPage } from '../features/admin/inventario/kardex-page';
 import { RecetasPage } from '../features/admin/recetas/recetas-page';
 import { AdminReservasPage } from '../features/admin/reservas-admin/reservas-admin-page';
 import { ParametrosDeliveryPage } from '../features/admin/parametros-delivery/parametros-delivery-page';
-import { PedidosDeliveryPage } from '../features/admin/pedidos-delivery/PedidosDeliveryPage';
+// import { PedidosDeliveryPage } from '../features/admin/pedidos-delivery/PedidosDeliveryPage';
 import { CombosPage } from '../features/admin/combos/combos-page';
 import { AdminPedidosPage } from '../features/admin/pedidos/pedidos-page';
 
@@ -42,7 +42,6 @@ import { StaffCajaPage } from '../features/staff/caja/caja-page';
 import { SupervisionCajaPage } from '../features/staff/caja/supervision-caja-page';
 import { StaffDeliveryPage } from '../features/staff/delivery/delivery-page';
 import { StaffCocinaPage } from '../features/staff/cocina/cocina-page';
-import { RendicionPage } from '../features/caja/rendicion/RendicionPage';
 
 // Repartidor Pages
 import { MisEntregasPage } from '../features/repartidor/mis-entregas/mis-entregas-page';
@@ -225,10 +224,6 @@ export const router = createBrowserRouter([
         element: <RoleGuard roles={ADMIN_ROLES.adminSupervisor}><AreaGuard area="CAJA"><SupervisionCajaPage /></AreaGuard></RoleGuard>,
       },
       {
-        path: 'rendiciones',
-        element: <RoleGuard roles={ADMIN_ROLES.cashier}><RendicionPage /></RoleGuard>,
-      },
-      {
         path: 'delivery',
         element: <RoleGuard roles={ADMIN_ROLES.delivery}><StaffDeliveryPage /></RoleGuard>,
       },
@@ -242,7 +237,7 @@ export const router = createBrowserRouter([
       },
       {
         path: 'pedidos-delivery',
-        element: <RoleGuard roles={ADMIN_ROLES.delivery}><PedidosDeliveryPage /></RoleGuard>,
+        element: <Navigate to="/admin/delivery" replace />,
       },
       {
         path: 'reportes',

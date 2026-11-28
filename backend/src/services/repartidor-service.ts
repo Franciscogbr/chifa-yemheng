@@ -1,4 +1,4 @@
-﻿import type { Delivery, DeliveryLista } from '../models/delivery.js';
+import type { Delivery, DeliveryLista } from '../models/delivery.js';
 import { listarMisEntregas, getMiEntregaDetalle, iniciarRutaRepartidor, confirmarEntregaRepartidor, actualizarUbicacionRepartidor, getPorRendir, type PorRendirItem } from '../repositories/repartidor-repository.js';
 import { DeliveryError } from '../models/delivery.js';
 import type { RepartidorEntregasQuery } from '../schemas/repartidor.js';
@@ -101,6 +101,22 @@ export async function actualizarUbicacionRepartidorService(
 
 export async function getPorRendirService(empleadoId: number): Promise<PorRendirItem[]> {
   return getPorRendir(empleadoId);
+}
+
+/**
+ * Alias de registrarVentaRepartidorService para uso interno desde seguimiento-service.
+ * Llama a la misma RPC fn_registrar_venta_delivery_atomic con el empleado indicado.
+ */
+export async function ejecutarVentaDeliveryAtomic(
+  id: number,
+  empleadoId: number,
+  monto: number,
+  metodoPago: string,
+  referencia: string | null,
+  usumod: string,
+  pc?: string,
+): Promise<{ idVenta: number; idPago: number; montoPagado: number; metodoPago: string; estado: Delivery['estado']; montoPorCobrar: number }> {
+  return registrarVentaRepartidorService(id, empleadoId, monto, metodoPago, referencia, usumod, pc);
 }
 
 export async function registrarVentaRepartidorService(

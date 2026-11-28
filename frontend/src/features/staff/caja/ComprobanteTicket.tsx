@@ -114,8 +114,20 @@ export function ComprobanteTicket({
   }
 
   const venta = registro(data.venta);
+  const pedido = registro(data.pedido);
   const comprobante = registro(data.comprobante);
   const emisor = registro(data.emisor);
+  const delivery = data.delivery ?? null;
+  const reserva = data.reserva ?? null;
+  const modalidad = data.modalidad ?? (delivery ? 'DELIVERY' : reserva ? 'RESERVA' : 'PRESENCIAL');
+  const modalidadLabel = modalidad === 'DELIVERY'
+    ? 'Delivery'
+    : modalidad === 'RESERVA'
+      ? 'Reserva'
+      : modalidad === 'PARA_LLEVAR'
+        ? 'Para llevar'
+        : 'Presencial (Salón)';
+  const mesaTexto = data.mesa || texto(pedido?.['id_mesa']);
   const fechaRaw = texto(comprobante?.['f_emision'], texto(venta?.['f_venta']));
   const fecha = fechaRaw ? new Date(fechaRaw) : null;
   const fechaValida = fecha && Number.isFinite(fecha.getTime());
@@ -140,7 +152,8 @@ export function ComprobanteTicket({
   const igv = monto(venta?.['igv']);
   const total = monto(venta?.['total']);
   const vuelto = monto(venta?.['vuelto']);
-  const cantidadItems = data.detalles.reduce((suma, detalle) => suma + monto(detalle['cantidad']), 0);
+  const costoEnvio = monto(delivery?.costoEnvio);
+  const adelantoReserva = monto(reserva?.adelanto);
   const totalPagado = data.pagos.reduce((suma, pago) => suma + monto(pago['monto']), 0);
 
   return (
@@ -225,7 +238,22 @@ export function ComprobanteTicket({
         <div>Hora: {horaTexto}</div>
         <div>Cliente: {nombreCliente || 'CLIENTE VARIOS'}</div>
         {documentoCliente && <div>Documento: {documentoCliente}</div>}
-        <div>Venta: #{texto(venta?.['id_venta'], ventaId === undefined ? '—' : String(ventaId))}</div>
+        <div>Modalidad: {modalidadLabel}</div>
+        {(modalidad === 'PRESENCIAL' || modalidad === 'RESERVA') && mesaTexto && (
+          <div>Mesa: {mesaTexto}</div>
+        )}
+        {reserva && (
+          <>
+            <div>Reserva: #{reserva.idReserva} ({reserva.personas} pers.)</div>
+            {reserva.fechaReserva && (
+              <div>
+                Fecha reserva: {new Date(reserva.fechaReserva).toLocaleString('es-PE', {
+                  day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit',
+                })}
+              </div>
+            )}
+          </>
+        )}
         <div className="receipt-80mm-separator" />
 
         <section aria-label="Detalle de productos">
@@ -265,12 +293,12 @@ export function ComprobanteTicket({
         </section>
 
         <div className="receipt-80mm-separator" />
-        <div className="receipt-80mm-row receipt-80mm-bold">
-          <span>Cantidad de ítems:</span><span>{cantidadItems}</span>
-        </div>
         <div className="receipt-80mm-row">
           <span>Op. gravadas:</span><span>{fmtPEN(subtotal)}</span>
         </div>
+        {costoEnvio > 0 && (
+          <div className="receipt-80mm-row"><span>Costo de envío:</span><span>{fmtPEN(costoEnvio)}</span></div>
+        )}
         {descuento > 0 && (
           <div className="receipt-80mm-row"><span>Descuento:</span><span>-{fmtPEN(descuento)}</span></div>
         )}
@@ -283,6 +311,11 @@ export function ComprobanteTicket({
         <div className="receipt-80mm-row receipt-80mm-total">
           <span>TOTAL:</span><span>{fmtPEN(total)}</span>
         </div>
+        {adelantoReserva > 0 && (
+          <div className="receipt-80mm-row">
+            <span>Adelanto reserva:</span><span>-{fmtPEN(adelantoReserva)}</span>
+          </div>
+        )}
         <div className="receipt-80mm-separator" />
 
         {data.pagos.length > 0 && (
@@ -297,13 +330,15 @@ export function ComprobanteTicket({
                 </div>
               );
             })}
-            <div className="receipt-80mm-row receipt-80mm-bold">
-              <span>Pagado:</span><span>{fmtPEN(totalPagado)}</span>
-            </div>
             {vuelto > 0 && (
-              <div className="receipt-80mm-row receipt-80mm-bold">
-                <span>Vuelto:</span><span>{fmtPEN(vuelto)}</span>
-              </div>
+              <>
+                <div className="receipt-80mm-row receipt-80mm-bold">
+                  <span>Pagado:</span><span>{fmtPEN(totalPagado)}</span>
+                </div>
+                <div className="receipt-80mm-row receipt-80mm-bold">
+                  <span>Vuelto:</span><span>{fmtPEN(vuelto)}</span>
+                </div>
+              </>
             )}
           </section>
         )}
@@ -312,10 +347,6 @@ export function ComprobanteTicket({
         <footer className="receipt-80mm-footer">
           <div>Representación impresa del comprobante</div>
           <div className="receipt-80mm-bold">¡Gracias por su compra!</div>
-          <div className="mt-2">
-            Representación impresa para control interno.
-            No es un comprobante electrónico validado por SUNAT.
-          </div>
         </footer>
 
         <div className="ticket-print-actions report-pdf-actions mt-4 flex justify-center gap-2">

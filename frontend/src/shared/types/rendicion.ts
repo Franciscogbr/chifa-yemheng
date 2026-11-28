@@ -13,9 +13,9 @@ export interface PedidoPendienteRendicion {
   total: number;
   metodoPago: string;
   fechaEntrega: string;
-  estadoRendicion: 'P';
-  avisoEntregado: boolean;
-  fechaAviso: string | null;
+  estadoRendicion: 'P' | 'R' | 'N';
+  fechaRendicion: string | null;
+  motivoNoRendido: string | null;
 }
 
 export interface RendicionRegistroResultado {

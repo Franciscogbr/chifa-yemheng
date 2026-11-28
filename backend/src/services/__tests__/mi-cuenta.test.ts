@@ -15,7 +15,7 @@ vi.mock('../../repositories/pedidos-repository.js', () => ({
   pedidosAbiertosPorMesa: vi.fn(),
   recalcularPedido: vi.fn(),
   obtenerEstadoMesa: vi.fn(),
-  pedirCuentaComanda: vi.fn(),
+  pedirCuentaParticipante: vi.fn(),
   registrarParticipanteMesa: vi.fn(),
   listarParticipantesPedido: vi.fn(),
   configurarModoPagoMesa: vi.fn(),

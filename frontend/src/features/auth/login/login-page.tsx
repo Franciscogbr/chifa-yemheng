@@ -51,7 +51,7 @@ export function LoginPage() {
                 Yemheng <span className="font-[Newsreader] text-xs font-normal tracking-normal text-[#d97707] italic">益恒</span>
               </span>
               <span className="text-[10px] font-semibold tracking-[0.2em] text-[#e4beb9]/70 uppercase">
-                Chifa Tradicional · Lima
+                Chifa Tradicional
               </span>
             </div>
           </div>
@@ -123,12 +123,6 @@ export function LoginPage() {
                 <p className="text-xs text-[#e4beb9]/75">Acceso seguro al sistema de servicio y cocina</p>
               </div>
               <LoginForm />
-              <div className="pt-1 text-center">
-                <p className="text-xs text-[#e4beb9]/70">
-                  ¿No tienes una cuenta asignada?
-                  <span className="ml-1 font-medium text-[#ffb77d]">Contactar al Administrador</span>
-                </p>
-              </div>
             </div>
           </div>
         </div>

@@ -13,9 +13,9 @@ interface Delivery {
   direccion: string;
   referencia: string | null;
   telefono: string | null;
+  costo: number;
   repartidor: string | null;
   repartidorId: number | null;
-  costo: number;
   estado: 'P' | 'R' | 'E' | 'C';
   estadoSolicitud: 'P' | 'A' | 'R';
   platosListos: boolean;
@@ -130,7 +130,6 @@ export function PedidosDeliveryPage() {
                         <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Pedido</th>
                         <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Dirección</th>
                         <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Teléfono</th>
-                        <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Costo envío</th>
                         <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Repartidor</th>
                         <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Estado</th>
                       </tr>
@@ -149,7 +148,6 @@ export function PedidosDeliveryPage() {
                             {d.direccion} {d.referencia ? `(${d.referencia})` : ''}
                           </td>
                           <td className="px-4 py-3 text-sm">{d.telefono || '-'}</td>
-                          <td className="px-4 py-3 text-sm font-medium">S/ {d.costo.toFixed(2)}</td>
                           <td className="px-4 py-3 text-sm">{d.repartidor || <span className="text-gray-400">Sin asignar</span>}</td>
                           <td className="px-4 py-3">
                             <DeliveryStatusBadge estado={d.estado} />
@@ -260,7 +258,6 @@ export function PedidosDeliveryPage() {
                     <th className="px-4 py-3 text-left text-sm font-medium text-gray-500">Cliente</th>
                     <th className="px-4 py-3 text-left text-sm font-medium text-gray-500">Dirección</th>
                     <th className="px-4 py-3 text-left text-sm font-medium text-gray-500">Teléfono</th>
-                    <th className="px-4 py-3 text-left text-sm font-medium text-gray-500">Costo de envío</th>
                     <th className="px-4 py-3 text-left text-sm font-medium text-gray-500">Repartidor</th>
                     <th className="px-4 py-3 text-left text-sm font-medium text-gray-500">Estado</th>
                     <th className="px-4 py-3 text-left text-sm font-medium text-gray-500">Acciones</th>
@@ -277,9 +274,6 @@ export function PedidosDeliveryPage() {
                         {d.direccion} {d.referencia ? `(${d.referencia})` : ''}
                       </td>
                       <td className="px-4 py-3 text-sm">{d.telefono || '-'}</td>
-                      <td className="px-4 py-3 text-sm font-medium">
-                        S/ {d.costo.toFixed(2)}
-                      </td>
                       <td className="px-4 py-3 text-sm">
                         {d.repartidor || <span className="text-gray-400">Sin asignar</span>}
                       </td>
@@ -291,7 +285,7 @@ export function PedidosDeliveryPage() {
                                 : d.repartidorId ? 'success'
                                   : d.platosListos ? 'warning' : 'neutral'
                           }>
-                            PENDIENTE
+                            {d.estadoSolicitud === 'R' ? 'RECHAZADO' : 'PENDIENTE'}
                           </Badge>
                         ) : <DeliveryStatusBadge estado={d.estado} />}
                       </td>
@@ -388,3 +382,4 @@ export function PedidosDeliveryPage() {
     </div>
   );
 }
+

@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { NumericInput } from '../../../components/numeric-input';
 import { ErrorBox, Loading, PageHeader } from '../../../components/ui';
 import { Ico } from '../../../components/Icon';
-import { timeAgo } from '../../../lib/format';
 import {
   cambiarPreparacion,
   listarPedidosCocina,
@@ -42,17 +41,6 @@ function describirErrorCocina(error: unknown, fallback: string): string {
 }
 
 const AUDIO_URL = '/sonidos/nuevo-pedido.mp3';
-
-const minutosEspera = (fechaSolicitud: string | null): number => {
-  if (!fechaSolicitud) return 0;
-  return Math.floor((Date.now() - new Date(fechaSolicitud).getTime()) / 60000);
-};
-
-const colorUrgencia = (minutos: number): string => {
-  if (minutos >= 10) return '#ef4444';
-  if (minutos >= 5) return '#f59e0b';
-  return '#22c55e';
-};
 
 function timestampFecha(fecha: string | null): number | null {
   if (!fecha) return null;
@@ -342,7 +330,6 @@ export function StaffCocinaPage() {
             )}
           </div>
         </div>
-        <div className="fixed inset-0 z-40" onClick={() => setPantallaCompletaAbierta(false)} />
       </div>
     );
   };
@@ -354,8 +341,6 @@ export function StaffCocinaPage() {
         sub="Productos separados y ordenados desde el que llegó primero."
         right={(
           <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-            <EstadoChip estado="P" texto={`${conteo.p} pend`} />
-            <EstadoChip estado="L" texto={`${conteo.l} listo`} />
             <button
               className="btn btn-ghost"
               aria-expanded={mostrarConfiguracion}
@@ -384,41 +369,49 @@ export function StaffCocinaPage() {
       />
       {errorConfiguracion && <p role="alert" style={{ color: '#ef4444', margin: '0 0 12px' }}>{errorConfiguracion}</p>}
       {mostrarConfiguracion && (
-        <section
-          id="cocina-configurar-tiempo"
-          className="card"
-          aria-label="Configuración del tiempo para historial"
-          style={{ marginBottom: 16, padding: 16 }}
+        <div
+          className="ys-veil"
+          style={{ position: 'fixed', inset: 0, zIndex: 70, display: 'grid', placeItems: 'center', padding: 16, background: 'rgba(0,0,0,.45)' }}
+          onClick={() => setMostrarConfiguracion(false)}
         >
-          <form
-            onSubmit={(event) => {
-              event.preventDefault();
-              guardarConfiguracion();
-            }}
-            style={{ display: 'flex', gap: 12, alignItems: 'end', flexWrap: 'wrap' }}
+          <section
+            className="card"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="cocina-config-modal-title"
+            style={{ width: 'min(360px, 100%)', padding: 22 }}
+            onClick={(event) => event.stopPropagation()}
           >
-            <label style={{ display: 'grid', gap: 6, fontSize: 13 }}>
-              Segundos antes de mover a historial
-              <NumericInput
-                className="input"
-                min={RETRASO_HISTORIAL_MIN_SEGUNDOS}
-                max={RETRASO_HISTORIAL_MAX_SEGUNDOS}
-                step={1}
-                required
-                value={retrasoHistorialDraft}
-                onChange={(event) => setRetrasoHistorialDraft(event.target.value)}
-                style={{ width: 180 }}
-              />
-            </label>
-            <button type="submit" className="btn btn-gold">Guardar</button>
-            <button type="button" className="btn btn-ghost" onClick={() => setMostrarConfiguracion(false)}>
-              Cancelar
-            </button>
-          </form>
-          <p style={{ margin: '8px 0 0', color: 'var(--text-muted)', fontSize: 12 }}>
-            Entre {RETRASO_HISTORIAL_MIN_SEGUNDOS} y {RETRASO_HISTORIAL_MAX_SEGUNDOS} segundos. Se guarda en este navegador.
-          </p>
-        </section>
+            <h2 id="cocina-config-modal-title" style={{ margin: '0 0 16px' }}>Configurar tiempo de historial</h2>
+            <form
+              onSubmit={(event) => {
+                event.preventDefault();
+                guardarConfiguracion();
+              }}
+              style={{ display: 'grid', gap: 12 }}
+            >
+              <label style={{ display: 'grid', gap: 6, fontSize: 13 }}>
+                Segundos antes de mover a historial
+                <NumericInput
+                  className="input"
+                  min={RETRASO_HISTORIAL_MIN_SEGUNDOS}
+                  max={RETRASO_HISTORIAL_MAX_SEGUNDOS}
+                  step={1}
+                  required
+                  value={retrasoHistorialDraft}
+                  onChange={(event) => setRetrasoHistorialDraft(event.target.value)}
+                  style={{ width: 180 }}
+                />
+              </label>
+              <div style={{ display: 'flex', justifyContent: 'end', gap: 8, marginTop: 24 }}>
+                <button type="button" className="btn btn-ghost" onClick={() => setMostrarConfiguracion(false)}>
+                  Cancelar
+                </button>
+                <button type="submit" className="btn btn-gold">Guardar</button>
+              </div>
+            </form>
+          </section>
+        </div>
       )}
       {error && <ErrorBox msg={error} retry={cargar} />}
       {tickets === null && error === null && <Loading text="Cargando comandas..." />}
@@ -432,7 +425,7 @@ export function StaffCocinaPage() {
       {tickets && tickets.length > 0 && !error && (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           <section className="ys-col card" aria-label="Productos pendientes" style={{ minWidth: 0, padding: 12 }}>
-            <h3 style={{ color: TONE.P }}>Pendientes ({productosPendientes.length})</h3>
+            <h3 style={{ color: TONE.P }}>Pendientes</h3>
             {productosPendientes.length === 0 ? (
               <p style={{ color: 'var(--text-muted)', margin: '8px 4px' }}>No hay productos pendientes.</p>
             ) : (
@@ -446,7 +439,7 @@ export function StaffCocinaPage() {
             )}
           </section>
           <section className="ys-col card" aria-label="Productos listos" style={{ minWidth: 0, padding: 12 }}>
-            <h3 style={{ color: TONE.L }}>Listos ({productosListos.length})</h3>
+            <h3 style={{ color: TONE.L }}>Listos</h3>
             {productosListos.length === 0 ? (
               <p style={{ color: 'var(--text-muted)', margin: '8px 4px' }}>Aún no hay productos listos.</p>
             ) : (
@@ -460,7 +453,7 @@ export function StaffCocinaPage() {
             )}
           </section>
           <section className="ys-col card md:col-span-2" style={{ padding: 12 }}>
-            <h3 style={{ color: TONE.H }}>Historial de listos ({historialListos.length})</h3>
+            <h3 style={{ color: TONE.H }}>Historial de listos</h3>
             {historialListos.length === 0 ? (
               <p style={{ color: 'var(--text-muted)', margin: '8px 4px' }}>Aún no hay platos listos en el historial.</p>
             ) : (
@@ -554,6 +547,13 @@ function EstadoChip({ estado, texto }: { estado: string; texto: string }) {
   );
 }
 
+const ESTADO_STYLE: Record<string, { bg: string; color: string; label: string }> = {
+  P: { bg: '#fef3c7', color: '#92400e', label: 'Pendiente' },
+  L: { bg: '#dcfce7', color: '#166534', label: 'Listo' },
+  H: { bg: '#e2e8f0', color: '#475569', label: 'Listo' },
+  A: { bg: '#fee2e2', color: '#991b1b', label: 'Anulado' },
+};
+
 function DetalleLinea({
   ticket,
   d,
@@ -566,52 +566,62 @@ function DetalleLinea({
   onMove: (t: number, d: number, e: EstadoPreparacion) => Promise<void>;
 }) {
   const estado = d.estadoPreparacion;
-  const minutos = minutosEspera(d.fechaSolicitud);
-  const tonoUrgencia = colorUrgencia(minutos);
+  const estilo = ESTADO_STYLE[estado] ?? ESTADO_STYLE.P;
   return (
-    <div style={{ display: 'grid', gap: 6, padding: '4px 0' }}>
-      <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-        <EstadoBadge estado={estado} size="lg" />
-        <b style={{ minWidth: 22 }}>{d.cantidad}x</b>
-        <span style={{ flex: 1 }}>{d.producto}</span>
+    <div style={{
+      display: 'flex',
+      flexDirection: 'column',
+      gap: 10,
+      padding: '12px 16px',
+      border: '1px solid var(--border)',
+      borderRadius: 12,
+      background: '#fff',
+    }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+        <span style={{
+          display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+          minWidth: 32, height: 32, borderRadius: 8, background: '#fef3c7', color: '#92400e',
+          fontWeight: 800, fontSize: 16,
+        }}>
+          {d.cantidad}×
+        </span>
+        <span style={{ flex: 1, fontSize: 20, fontWeight: 700, color: '#111827' }}>{d.producto}</span>
       </div>
-      <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', color: 'var(--text-muted)', fontSize: 12 }}>
-        <span>{ticket.mesaId !== null ? `Mesa ${ticket.mesaNumero ?? ticket.mesaId}` : 'Delivery'}</span>
-        <span style={estado === 'P' ? { color: tonoUrgencia, fontWeight: 700 } : undefined}>
-          Recibido {d.fechaSolicitud ? timeAgo(d.fechaSolicitud) : 'sin hora registrada'}
-          {estado === 'P' ? ` · ${minutos} min esperando` : ''}
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: 'var(--text-muted)', fontSize: 13 }}>
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>📋</span>
+        <span style={{ fontWeight: 600, color: '#374151' }}>
+          {ticket.mesaId !== null ? `Mesa ${ticket.mesaNumero ?? ticket.mesaId}` : 'Delivery'}
         </span>
       </div>
       {d.nombreComboSnapshot && (
         <div style={{
-          display: 'inline-flex',
-          alignSelf: 'flex-start',
-          borderRadius: 8,
-          background: 'var(--surface-low)',
-          border: '1px solid var(--line2)',
-          padding: '3px 7px',
-          fontSize: 11,
-          fontWeight: 800,
+          display: 'inline-flex', alignItems: 'center', gap: 4,
+          borderRadius: 8, background: 'var(--surface-low)', border: '1px solid var(--line2)',
+          padding: '3px 8px', fontSize: 11, fontWeight: 800, color: 'var(--text-muted)',
         }}>
           Combo: {d.nombreComboSnapshot}
           {d.comboNumeroUnidad ? ` · Unidad ${d.comboNumeroUnidad}` : ''}
         </div>
       )}
       {d.notaCocina && <p style={{ margin: 0, fontSize: 12, color: 'var(--gold-light)' }}>{d.notaCocina}</p>}
-      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-        {estado === 'P' && (
-          <button className="btn btn-gold" disabled={busy} onClick={() => void onMove(ticket.id, d.id, 'L')}>
-            Marcar listo
-          </button>
-        )}
+      <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 6 }}>
         {estado !== 'L' && estado !== 'A' && (
           <button
             className="btn btn-ghost"
             disabled={busy}
-            style={{ color: '#fca5a5' }}
+            style={{
+              color: '#dc2626', border: '1px solid #fca5a5', background: '#fff',
+              padding: '8px 16px', borderRadius: 8, fontWeight: 600, fontSize: 14,
+            }}
             onClick={() => void onMove(ticket.id, d.id, 'A')}
           >
-            Anular
+            ❌ Anular
+          </button>
+        )}
+        {estado === 'P' && (
+          <button className="btn btn-gold" disabled={busy} onClick={() => void onMove(ticket.id, d.id, 'L')}
+            style={{ background: '#16a34a', borderColor: '#16a34a', color: '#fff', padding: '8px 16px', borderRadius: 8, fontWeight: 600, fontSize: 14 }}>
+            ✅ Marcar listo
           </button>
         )}
       </div>

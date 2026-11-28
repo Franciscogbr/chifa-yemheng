@@ -1,6 +1,12 @@
 import { supabase } from '../config/supabase.js';
 import type { Combo, ComboComponente } from '../models/combo.js';
 import type { ComboCreate } from '../schemas/combo.js';
+import {
+  calcularUnidadesDisponiblesCombo,
+  type ComboStockProducto,
+  type ComboStockReceta,
+  type ComboStockReserva,
+} from '../utils/combo-stock.js';
 
 interface ComboRow {
   id_combo: number;
@@ -76,7 +82,11 @@ async function componentes(ids: number[]): Promise<Map<number, ComboComponente[]
   return map;
 }
 
-function mapCombo(row: ComboRow, comp: ComboComponente[] = []): Combo {
+function mapCombo(
+  row: ComboRow,
+  comp: ComboComponente[] = [],
+  unidadesDisponibles?: number | null,
+): Combo {
   return {
     id: row.id_combo,
     nombre: row.nombre,
@@ -88,7 +98,66 @@ function mapCombo(row: ComboRow, comp: ComboComponente[] = []): Combo {
     fechaFin: row.fecha_fin,
     estado: row.estado,
     componentes: comp,
+    ...(unidadesDisponibles === undefined ? {} : { unidadesDisponibles }),
   };
+}
+
+async function disponibilidadCombos(
+  rows: ComboRow[],
+  componentesPorCombo: Map<number, ComboComponente[]>,
+): Promise<Map<number, number | null>> {
+  const componentes = rows.flatMap((row) => componentesPorCombo.get(row.id_combo) ?? []);
+  const idsProducto = [...new Set(componentes.map((item) => item.idProducto))];
+  const resultado = new Map<number, number | null>();
+
+  if (rows.length === 0) return resultado;
+  if (idsProducto.length === 0) {
+    for (const row of rows) resultado.set(row.id_combo, 0);
+    return resultado;
+  }
+
+  const { data: recetasData, error: recetasError } = await supabase
+    .from('receta')
+    .select('id_producto, id_insumo, cantidad')
+    .in('id_producto', idsProducto)
+    .eq('estado', 'A');
+  if (recetasError) throw new Error(`DB_COMBO_RECIPES_FAIL: ${recetasError.message}`);
+  const recetas = (recetasData ?? []) as unknown as ComboStockReceta[];
+  const idsRelacionados = [...new Set([
+    ...idsProducto,
+    ...recetas.map((receta) => receta.id_insumo),
+  ])];
+
+  const [{ data: productosData, error: productosError }, { data: reservasData, error: reservasError }] =
+    await Promise.all([
+      supabase
+        .from('producto')
+        .select('id_producto, tipo_producto, estado, disponible, controla_stock, stock_actual')
+        .in('id_producto', idsRelacionados),
+      supabase
+        .from('pedido_insumo_reserva')
+        .select('id_insumo, cantidad')
+        .in('id_insumo', idsRelacionados)
+        .eq('estado', 'R'),
+    ]);
+
+  if (productosError) throw new Error(`DB_COMBO_STOCK_FAIL: ${productosError.message}`);
+  if (reservasError) throw new Error(`DB_COMBO_RESERVATIONS_FAIL: ${reservasError.message}`);
+
+  const productos = (productosData ?? []) as unknown as ComboStockProducto[];
+  const reservas = (reservasData ?? []) as unknown as ComboStockReserva[];
+  for (const row of rows) {
+    resultado.set(
+      row.id_combo,
+      calcularUnidadesDisponiblesCombo(
+        componentesPorCombo.get(row.id_combo) ?? [],
+        productos,
+        recetas,
+        reservas,
+      ),
+    );
+  }
+  return resultado;
 }
 
 export async function cambiarEstadoCombo(id: number, estado: 'A' | 'I'): Promise<void> {
@@ -134,8 +203,13 @@ export async function listarCombosActivos(): Promise<Combo[]> {
     .order('id_combo', { ascending: false });
   if (error) throw new Error(`DB_COMBO_LIST_FAIL: ${error.message}`);
   const rows = (data ?? []) as ComboRow[];
-  const map = await componentes(rows.map((row) => row.id_combo));
-  return rows.map((row) => mapCombo(row, map.get(row.id_combo) ?? []));
+  const componentesPorCombo = await componentes(rows.map((row) => row.id_combo));
+  const unidadesPorCombo = await disponibilidadCombos(rows, componentesPorCombo);
+  return rows.map((row) => mapCombo(
+    row,
+    componentesPorCombo.get(row.id_combo) ?? [],
+    unidadesPorCombo.get(row.id_combo) ?? 0,
+  ));
 }
 
 export async function guardarCombo(id: number | null, input: ComboCreate): Promise<Combo> {

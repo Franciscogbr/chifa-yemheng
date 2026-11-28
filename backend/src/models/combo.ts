@@ -15,4 +15,5 @@ export interface Combo {
   fechaFin: string | null;
   estado: 'A' | 'I';
   componentes: ComboComponente[];
+  unidadesDisponibles?: number | null;
 }

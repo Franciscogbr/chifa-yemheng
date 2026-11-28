@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import { NumericInput } from '../../../../components/numeric-input';
 import { api } from '@/shared/services/api-client';
 import { Badge } from '@/shared/ui/Badge';
 import { Button } from '@/shared/ui/Button';
@@ -71,10 +70,6 @@ export function CrearDeliveryModal({ abierto, onCerrar, onExito }: CrearDelivery
   const [departamentos, setDepartamentos] = useState<Departamento[]>([]);
   const [provincias, setProvincias] = useState<Provincia[]>([]);
   const [distritos, setDistritos] = useState<Distrito[]>([]);
-  const [costoEnvio, setCostoEnvio] = useState(0);
-  const [costoSugerido, setCostoSugerido] = useState<number | null>(null);
-  const [fueraRadio, setFueraRadio] = useState(false);
-
   const [categorias, setCategorias] = useState<Categoria[]>([]);
   const [categoriaActiva, setCategoriaActiva] = useState<number | null>(null);
   const [productos, setProductos] = useState<Producto[]>([]);
@@ -242,24 +237,7 @@ export function CrearDeliveryModal({ abierto, onCerrar, onExito }: CrearDelivery
   };
 
   const subtotal = items.reduce((sum, item) => sum + item.precio * item.cantidad, 0);
-  const total = subtotal + costoEnvio;
-
-  const handleSugerirCosto = async () => {
-    if (!distritoId) return;
-
-    try {
-      const res = await api.sugerirCosto(distritoId);
-      if (!Number.isFinite(res.costoSugerido) || res.costoSugerido < 0) {
-        throw new Error('El costo sugerido recibido no es válido.');
-      }
-      setCostoSugerido(res.costoSugerido);
-      setFueraRadio(res.fueraRadio);
-      setCostoEnvio(res.costoSugerido);
-    } catch (error) {
-      console.error('Error sugiriendo costo:', error);
-      toast({ title: 'Error calculando costo de envío', description: error instanceof Error ? error.message : 'No se pudo calcular el costo de envío.', variant: 'destructive' });
-    }
-  };
+  const total = subtotal;
 
   const handleSubmit = async () => {
     if (!clienteId) {
@@ -298,7 +276,6 @@ export function CrearDeliveryModal({ abierto, onCerrar, onExito }: CrearDelivery
           distritoId,
           referencia,
           telefono,
-          costoEnvio,
         }),
       });
 
@@ -476,60 +453,6 @@ export function CrearDeliveryModal({ abierto, onCerrar, onExito }: CrearDelivery
               </div>
             </div>
 
-            <div className="flex items-center gap-4">
-              <div className="flex-1">
-                <label className="block text-sm font-medium mb-1">Costo Envío *</label>
-                <div className="flex gap-2">
-                  <NumericInput
-                    value={costoEnvio}
-                    onChange={(e) => {
-                      const costo = Number(e.target.value);
-                      setCostoEnvio(Number.isFinite(costo) && costo >= 0 ? costo : 0);
-                    }}
-                    min="0"
-                    step="0.1"
-                    className="w-full px-3 py-2 border rounded-lg"
-                  />
-                  <span className="flex items-center text-gray-500">S/</span>
-                </div>
-                {provinciaId && distritoId && (
-                  <div className="mt-1 text-xs text-gray-500">
-                    <span className="font-medium text-gray-600">Provincia: </span>
-                    <span className="text-blue-600" style={{ marginLeft: '4px' }}>
-                      {provincias.find((p) => p.id_provincia === provinciaId)?.d_provincia || ''}
-                    </span>
-                    <span className="ml-2 text-gray-400">|</span>
-                    <span className="font-medium text-gray-600">Distrito: </span>
-                    <span className="text-green-600" style={{ marginLeft: '4px' }}>
-                      {distritos.find((d) => d.id_distrito === distritoId)?.d_distrito || ''}
-                    </span>
-                  </div>
-                )}
-              </div>
-              <Button variant="outline" onClick={handleSugerirCosto} disabled={!distritoId}>
-                Sugerir por distrito
-              </Button>
-            </div>
-
-            {costoSugerido !== null && (
-              <div
-                className={`p-3 rounded-lg ${
-                  fueraRadio ? 'bg-yellow-50 border-yellow-200' : 'bg-green-50 border-green-200'
-                }`}
-              >
-                <span className="font-medium">Costo sugerido: </span>
-                <Badge variant={fueraRadio ? 'warning' : 'success'}>S/ {costoSugerido.toFixed(2)}</Badge>
-                {fueraRadio && <span className="ml-2 text-sm text-yellow-700">(Fuera de radio)</span>}
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  onClick={() => setCostoEnvio(costoSugerido)}
-                  className="ml-2"
-                >
-                  Usar
-                </Button>
-              </div>
-            )}
 
             {renderMapa()}
           </div>
@@ -592,10 +515,6 @@ export function CrearDeliveryModal({ abierto, onCerrar, onExito }: CrearDelivery
                 <div className="flex justify-between text-sm">
                   <span>Subtotal</span>
                   <span>S/ {subtotal.toFixed(2)}</span>
-                </div>
-                <div className="flex justify-between text-sm">
-                  <span>Envío</span>
-                  <span>S/ {costoEnvio.toFixed(2)}</span>
                 </div>
                 <div className="flex justify-between font-medium text-lg border-t pt-2">
                   <span>Total</span>

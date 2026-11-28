@@ -246,7 +246,23 @@ export function ComprobanteFactura({
         {direccionCliente && direccionCliente !== '—' && <div>Dirección: {direccionCliente}</div>}
         {telefonoCliente && telefonoCliente !== '—' && <div>Teléfono: {telefonoCliente}</div>}
         <div>Venta: #{texto(venta?.['id_venta'], ventaId === undefined ? '—' : String(ventaId))}</div>
-        <div>Mesa: {texto(pedido?.['id_mesa'])}</div>
+        <div>
+          Modalidad: {data.modalidad === 'DELIVERY' ? 'Delivery' : data.modalidad === 'RESERVA' ? 'Reserva' : data.modalidad === 'PARA_LLEVAR' ? 'Para llevar' : 'Presencial (Salón)'}
+        </div>
+        {(data.mesa || texto(pedido?.['id_mesa'])) && (
+          <div>Mesa: {data.mesa || texto(pedido?.['id_mesa'])}</div>
+        )}
+        {data.reserva && (
+          <div>Reserva: #{data.reserva.idReserva} ({data.reserva.personas} pers.)</div>
+        )}
+        {data.delivery && (
+          <>
+            {data.delivery.direccion && (
+              <div>Entrega: {data.delivery.direccion}{data.delivery.distrito ? `, ${data.delivery.distrito}` : ''}</div>
+            )}
+            {data.delivery.repartidor && <div>Repartidor: {data.delivery.repartidor}</div>}
+          </>
+        )}
         <div>Atendió: {cajero}</div>
         {anulada && <div className="receipt-80mm-bold">ANULADA</div>}
         <div className="receipt-80mm-separator" />
@@ -291,6 +307,9 @@ export function ComprobanteFactura({
           <span>Cantidad de ítems:</span><span>{cantidadItems}</span>
         </div>
         <div className="receipt-80mm-row"><span>Op. gravadas:</span><span>{fmtPEN(subtotal)}</span></div>
+        {monto(data.delivery?.costoEnvio) > 0 && (
+          <div className="receipt-80mm-row"><span>Costo de envío:</span><span>{fmtPEN(monto(data.delivery?.costoEnvio))}</span></div>
+        )}
         {descuento > 0 && (
           <div className="receipt-80mm-row"><span>Op. descuento:</span><span>-{fmtPEN(descuento)}</span></div>
         )}

@@ -2,6 +2,22 @@ import pinoHttp from 'pino-http';
 import { logger } from './index.js';
 import { loggingConfig } from '../config/logging.js';
 
+const CAMPOS_SENSIBLES = ['clave', 'password', 'token', 'authorization', 'actual', 'nueva'];
+
+export function redactarBodySolicitud(body: unknown): unknown {
+  if (typeof body !== 'object' || body === null || Array.isArray(body)) {
+    return body;
+  }
+
+  const bodySeguro = { ...body as Record<string, unknown> };
+  for (const campo of CAMPOS_SENSIBLES) {
+    if (Object.prototype.hasOwnProperty.call(bodySeguro, campo)) {
+      bodySeguro[campo] = '[REDACTED]';
+    }
+  }
+  return bodySeguro;
+}
+
 export const httpLogger = (pinoHttp as any)({
   logger,
   redactReqBody: ['clave', 'password', 'token', 'authorization', 'actual', 'nueva'],
@@ -19,13 +35,7 @@ export const httpLogger = (pinoHttp as any)({
     req: (req: any) => {
       const headers = req.headers || {};
       const body = req.method === 'POST' || req.method === 'PUT' || req.method === 'PATCH'
-        ? {
-            ...req.body,
-            clave: '[REDACTED]',
-            password: '[REDACTED]',
-            actual: '[REDACTED]',
-            nueva: '[REDACTED]',
-          }
+        ? redactarBodySolicitud(req.body)
         : undefined;
       return {
         id: req.id,

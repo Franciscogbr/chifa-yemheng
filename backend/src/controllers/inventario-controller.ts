@@ -36,6 +36,10 @@ export async function postMovimiento(req: Request, res: Response): Promise<void>
       res.status(409).json({ error: 'STOCK_INSUFICIENTE' });
       return;
     }
+    if (msg.includes('STOCK_RESERVADO')) {
+      res.status(409).json({ error: 'STOCK_RESERVADO' });
+      return;
+    }
     res.status(500).json({ error: 'INTERNAL_ERROR', detalle: msg });
   }
 }

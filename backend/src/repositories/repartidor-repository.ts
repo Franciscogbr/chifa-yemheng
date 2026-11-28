@@ -2,7 +2,7 @@ import { supabase } from '../config/supabase.js';
 import { DeliveryError, type Delivery, type DeliveryLista, type PedidoItem } from '../models/delivery.js';
 import type { RepartidorEntregasQuery } from '../schemas/repartidor.js';
 import { updateAudit } from '../utils/auditoria.js';
-import { listarPendientesRendicion, type PendienteRendicionItem } from './rendicion-repository.js';
+import { listarRendicionRepartidor, type PendienteRendicionItem } from './rendicion-repository.js';
 
 interface DeliveryRow {
   id_pedidodelivery: number;
@@ -29,18 +29,22 @@ interface DeliveryRow {
     total: number | null;
     cliente?: { persona?: { nombre: string; ap_paterno: string | null } | null } | null;
     venta?: Array<{
-      pago_venta?: Array<{ monto: number; metodo_pago?: { n_metodopago: string } | null }> | null;
+      estado?: string | null;
+      pago_venta?: Array<{ estado?: string | null; monto: number; metodo_pago?: { n_metodopago: string } | null }> | null;
     }> | null;
   } | null;
 }
 
 const SELECT = 'id_pedidodelivery, id_pedido, id_distrito, distrito(d_distrito), direccion_entrega, referencia, telefono_contacto, id_empleado, repartidor:empleado(persona(nombre, ap_paterno)), costo_envio, situacion, feccre, lat_cliente, lng_cliente, lat_repartidor, lng_repartidor, f_ubicacion';
-const SELECT_REPARTIDOR = `${SELECT}, f_salida, f_entrega, costo_envio_confirmado, pedido:pedido!inner(total, cliente:cliente!fk_pedido_cliente(persona:persona(nombre, ap_paterno)), venta:venta(pago_venta:pago_venta(monto, metodo_pago:metodo_pago(n_metodopago))))`;
+const SELECT_REPARTIDOR = `${SELECT}, f_salida, f_entrega, costo_envio_confirmado, pedido:pedido!inner(total, cliente:cliente!fk_pedido_cliente(persona:persona(nombre, ap_paterno)), venta:venta(estado, pago_venta:pago_venta(estado, monto, metodo_pago:metodo_pago(n_metodopago))))`;
 
 function mapRepartidorRow(row: DeliveryRow): Delivery {
   const result = mapRow(row);
   const totalPedido = Number(row.pedido?.total ?? 0);
-  const pagos = row.pedido?.venta?.flatMap((venta) => venta.pago_venta ?? []) ?? [];
+  const pagos = (row.pedido?.venta ?? [])
+    .filter((venta) => !venta.estado || venta.estado === 'A')
+    .flatMap((venta) => venta.pago_venta ?? [])
+    .filter((pago) => !pago.estado || pago.estado === 'A');
   const montoPagado = pagos.reduce((total, pago) => total + Number(pago.monto ?? 0), 0);
   const costo = Number(row.costo_envio ?? 0);
   const costoConfirmado = row.costo_envio_confirmado ?? true;
@@ -217,5 +221,5 @@ export async function actualizarUbicacionRepartidor(
 export type PorRendirItem = PendienteRendicionItem;
 
 export async function getPorRendir(empleadoId: number): Promise<PorRendirItem[]> {
-  return listarPendientesRendicion(empleadoId);
+  return listarRendicionRepartidor(empleadoId);
 }

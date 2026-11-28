@@ -58,8 +58,40 @@ describe('crearDeliveryCliente', () => {
       p_lng_cliente: -77.03,
       p_items: [{ productoId: 3, cantidad: 2, nota: 'Sin cebolla' }],
       p_pc: '127.0.0.1',
+      p_combos: null,
     });
     expect(delivery).toEqual({ id: 41, pedidoId: 73, estado: 'P', costo: 7.5, costoConfirmado: false });
+  });
+
+  it('passes combos atomically via p_combos when provided', async () => {
+    const query = {
+      select: vi.fn(),
+      eq: vi.fn(),
+      maybeSingle: vi.fn().mockResolvedValue({ data: { id_pedido: 90 }, error: null }),
+    };
+    query.select.mockReturnValue(query);
+    query.eq.mockReturnValue(query);
+    mocks.from.mockReturnValue(query);
+    mocks.rpc.mockResolvedValueOnce({
+      data: [{ id_pedidodelivery: 55, situacion: 'P', costo_envio: 6.0 }],
+      error: null,
+    });
+
+    const delivery = await crearDeliveryCliente({
+      clienteId: 8,
+      items: [{ productoId: 3, cantidad: 1 }],
+      combos: [{ comboId: 2, cantidad: 1, nota: 'Sin ají' }],
+      direccion: 'Av. Lima 500',
+      distritoId: 5,
+      telefono: '912345678',
+      costoEnvio: 6.0,
+    }, '127.0.0.1', 1);
+
+    expect(mocks.rpc).toHaveBeenCalledTimes(1);
+    expect(mocks.rpc).toHaveBeenCalledWith('fn_crear_delivery_cliente', expect.objectContaining({
+      p_combos: [{ comboId: 2, cantidad: 1, nota: 'Sin ají' }],
+    }));
+    expect(delivery).toEqual({ id: 55, pedidoId: 90, estado: 'P', costo: 6.0, costoConfirmado: false });
   });
 
   it('returns a business error when an item is unavailable', async () => {

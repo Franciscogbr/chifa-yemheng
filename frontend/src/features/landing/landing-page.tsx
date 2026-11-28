@@ -94,11 +94,8 @@ export default function Landing() {
               Escanea el QR de tu mesa, elige, pide y disfruta. Así de simple. Así de Yemheng.
             </motion.p>
             <motion.div {...up(1.05)} className="y-landing-hero-actions">
-              <Link className="y-landing-cta" to="/cliente/menu">
-                Ver la carta <ArrowRight size={18} />
-              </Link>
-              <Link className="y-landing-cta-secondary" to="/cliente/delivery">
-                Pedir delivery
+              <Link className="y-landing-cta" to="/cliente/inicio">
+                Empezar <ArrowRight size={18} />
               </Link>
             </motion.div>
             <div className="y-steps">
@@ -134,8 +131,8 @@ export default function Landing() {
       ) : errorPlatos ? (
         <section className="y-landing-section" aria-live="polite">
           <div className="y-panel y-landing-status" role="status">
-            No se pudo cargar la carta. Puedes volver a intentarlo desde la sección Carta.
-            <Link className="y-btn red sm" to="/cliente/menu">Abrir carta</Link>
+            No se pudo cargar la carta. Puedes volver a intentarlo más adelante.
+            <Link className="y-btn red sm" to="/cliente/inicio">Empezar</Link>
           </div>
         </section>
       ) : productosVisibles.length === 0 ? (
@@ -161,7 +158,7 @@ export default function Landing() {
                   {p.detalle && <p style={{ fontSize: 12, color: 'var(--muted)', margin: 0, lineHeight: 1.4 }}>{p.detalle}</p>}
                   <div className="row">
                     <span className="y-price">S/ {Number(p.precio).toFixed(2)}</span>
-                    <Link to="/cliente/menu" className="y-plus" aria-label={`Ver carta para pedir ${p.nombre}`}><ArrowRight size={17} /></Link>
+                    <Link to="/cliente/inicio" className="y-plus" aria-label={`Elegir modo para pedir ${p.nombre}`}><ArrowRight size={17} /></Link>
                   </div>
                 </div>
               </motion.div>
@@ -179,7 +176,7 @@ export default function Landing() {
             <p style={{ color: 'var(--muted)', fontSize: 14, lineHeight: 1.6, margin: 0 }}>
               Consulta la carta, agrega platos a tu carrito y envía la comanda a cocina. Si estás en una mesa, también puedes seguir el pedido desde tu celular.
             </p>
-            <Link className="y-btn red" to="/cliente/menu" style={{ alignSelf: 'flex-start', marginTop: 8 }}>Conocer la carta</Link>
+            <Link className="y-btn red" to="/cliente/inicio" style={{ alignSelf: 'flex-start', marginTop: 8 }}>Empezar</Link>
           </div>
         </div>
       </section>
@@ -205,8 +202,7 @@ export default function Landing() {
           <h2 className="font-d" style={{ fontSize: 32, margin: '0 0 8px' }}>¿Listo para pedir?</h2>
           <p style={{ color: 'var(--muted)', marginBottom: 20 }}>Escanea el QR de tu mesa o pide delivery desde tu celular.</p>
           <div style={{ display: 'flex', gap: 12, justifyContent: 'center', flexWrap: 'wrap' }}>
-            <Link className="y-btn red" to="/cliente/menu">Ver la carta</Link>
-            <Link className="y-btn line" to="/cliente/delivery">Pedir delivery</Link>
+            <Link className="y-btn red" to="/cliente/inicio">Empezar <ArrowRight size={18} /></Link>
           </div>
         </motion.div>
       </section>
@@ -233,9 +229,9 @@ export default function Landing() {
           </div>
           <nav className="y-landing-footer__column" aria-label="Enlaces del sitio">
             <h2>Explora</h2>
-            <Link to="/cliente/menu">Carta</Link>
-            <Link to="/cliente/reservas">Reservar mesa</Link>
-            <Link to="/cliente/delivery">Pedir delivery</Link>
+            <Link to="/cliente/inicio">Carta</Link>
+            <Link to="/cliente/inicio">Reservar mesa</Link>
+            <Link to="/cliente/inicio">Pedir delivery</Link>
           </nav>
         </div>
         <div className="y-landing-footer__bottom">

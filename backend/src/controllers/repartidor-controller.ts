@@ -12,6 +12,17 @@ const ubicacionSchema = z.object({
   lng: z.number().min(-180).max(180),
 });
 
+const positiveIdSchema = z.coerce.number().int().positive();
+
+function parseDeliveryId(req: Request, res: Response): number | null {
+  const parsed = positiveIdSchema.safeParse(req.params.id);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'VALIDATION_ERROR' });
+    return null;
+  }
+  return parsed.data;
+}
+
 function sesion(req: Request): { usuarioId: number; empleadoId: number; logeo: string; pc: string } {
   const user = (req as AuthenticatedRequest).user;
   if (!user.empleadoId) throw new Error('REPARTIDOR_EMPLEADO_NOT_FOUND');
@@ -30,8 +41,10 @@ export async function getMisEntregas(req: Request, res: Response): Promise<void>
 }
 
 export async function getMiEntrega(req: Request, res: Response): Promise<void> {
+  const id = parseDeliveryId(req, res);
+  if (id === null) return;
   const s = sesion(req);
-  try { res.json(await getMiEntregaDetalleService(Number(req.params.id), s.empleadoId)); }
+  try { res.json(await getMiEntregaDetalleService(id, s.empleadoId)); }
   catch (error) {
     if (error instanceof DeliveryError && error.code === 'NOT_FOUND') {
       res.status(404).json({ error: 'NOT_FOUND' });
@@ -42,8 +55,10 @@ export async function getMiEntrega(req: Request, res: Response): Promise<void> {
 }
 
 export async function postIniciarRuta(req: Request, res: Response): Promise<void> {
+  const id = parseDeliveryId(req, res);
+  if (id === null) return;
   const s = sesion(req);
-  try { res.json(await iniciarRutaRepartidorService(Number(req.params.id), s.empleadoId, s.logeo, s.pc)); }
+  try { res.json(await iniciarRutaRepartidorService(id, s.empleadoId, s.logeo, s.pc)); }
   catch (error) {
     if (error instanceof DeliveryError && error.code === 'NOT_FOUND') {
       res.status(404).json({ error: 'NOT_FOUND' });
@@ -54,8 +69,10 @@ export async function postIniciarRuta(req: Request, res: Response): Promise<void
 }
 
 export async function postConfirmarEntrega(req: Request, res: Response): Promise<void> {
+  const id = parseDeliveryId(req, res);
+  if (id === null) return;
   const s = sesion(req);
-  try { res.json(await confirmarEntregaRepartidorService(Number(req.params.id), s.empleadoId, s.logeo, s.pc)); }
+  try { res.json(await confirmarEntregaRepartidorService(id, s.empleadoId, s.logeo, s.pc)); }
   catch (error) {
     if (error instanceof DeliveryError && error.code === 'NOT_FOUND') {
       res.status(404).json({ error: 'NOT_FOUND' });
@@ -70,12 +87,14 @@ export async function postConfirmarEntrega(req: Request, res: Response): Promise
 }
 
 export async function postUbicacion(req: Request, res: Response): Promise<void> {
+  const id = parseDeliveryId(req, res);
+  if (id === null) return;
   const parsed = ubicacionSchema.safeParse(req.body);
   if (!parsed.success) { res.status(400).json({ error: 'VALIDATION_ERROR', details: parsed.error.flatten() }); return; }
   const s = sesion(req);
   try {
     await actualizarUbicacionRepartidorService(
-      Number(req.params.id),
+      id,
       s.empleadoId,
       parsed.data.lat,
       parsed.data.lng,
@@ -99,7 +118,7 @@ export async function getPorRendir(req: Request, res: Response): Promise<void> {
 }
 
 export async function postAvisarEntregaEfectivo(req: Request, res: Response): Promise<void> {
-  const parsed = z.coerce.number().int().positive().safeParse(req.params.id);
+  const parsed = positiveIdSchema.safeParse(req.params.id);
   if (!parsed.success) {
     res.status(400).json({ error: 'VALIDATION_ERROR' });
     return;
@@ -118,6 +137,8 @@ export async function postAvisarEntregaEfectivo(req: Request, res: Response): Pr
 }
 
 export async function postRegistrarVenta(req: Request, res: Response): Promise<void> {
+  const id = parseDeliveryId(req, res);
+  if (id === null) return;
   const parsed = registrarVentaDeliverySchema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: 'VALIDATION_ERROR', details: parsed.error.flatten() });
@@ -126,7 +147,7 @@ export async function postRegistrarVenta(req: Request, res: Response): Promise<v
   const s = sesion(req);
   try {
     const resultado = await registrarVentaRepartidorService(
-      Number(req.params.id),
+      id,
       s.empleadoId,
       parsed.data.monto,
       parsed.data.metodoPago,
@@ -137,7 +158,7 @@ export async function postRegistrarVenta(req: Request, res: Response): Promise<v
     res.json(resultado);
   } catch (error) {
     const err = error as Error;
-    console.error('[REGISTRAR_VENTA_FAIL]', { deliveryId: Number(req.params.id), error: err.message });
+    console.error('[REGISTRAR_VENTA_FAIL]', { deliveryId: id, error: err.message });
 
     if (error instanceof DeliveryError) {
       if (error.code === 'NOT_FOUND') {

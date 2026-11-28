@@ -229,12 +229,6 @@ class ApiClient {
     return this.request<PorRendirShared[]>('/repartidor/por-rendir');
   }
 
-  avisarEntregaEfectivo(idPedidoDelivery: number) {
-    return this.request<{ ok: boolean }>(`/repartidor/por-rendir/${idPedidoDelivery}/avisar`, {
-      method: 'POST',
-    });
-  }
-
   registrarPushToken(token: string, platform: 'web' | 'android' | 'ios') {
     return this.request<{ ok: boolean }>('/repartidor/entregas/token', {
       method: 'POST',
@@ -300,6 +294,13 @@ class ApiClient {
 
   registrarRendicion(data: { repartidorId: number; pedidoIds: number[]; montoEntregado: number; observaciones?: string }) {
     return this.request<RendicionRegistroResultado>('/rendiciones', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+  }
+
+  marcarNoRendido(data: { repartidorId: number; pedidoDeliveryIds: number[]; motivo?: string }) {
+    return this.request<{ marcados: number }>('/rendiciones/no-rendido', {
       method: 'POST',
       body: JSON.stringify(data),
     });

@@ -1020,52 +1020,7 @@ export async function cobrarAtomicMixto(args: {
   }
   const row = (Array.isArray(data) ? data[0] : data) as Record<string, unknown> | null;
   if (!row) throw new Error('COBRO_SIN_RESULTADO');
-  const idVenta = Number(row['id_venta']);
-
-  const { data: detalles, error: detallesError } = await supabase
-    .from('detalle_pedido')
-    .select('id_producto, cantidad, precio_unitario, descuento')
-    .eq('id_pedido', args.pedidoId)
-    .is('id_pedido_combo', null)
-    .neq('estado_preparacion', 'A')
-    .eq('estado', 'A')
-    .eq('es_cortesia', 'N');
-  if (detallesError) throw new Error(`DB_DETALLE_COBRO_FAIL: ${detallesError.message}`);
-  if (detalles && detalles.length > 0) {
-    const { error } = await supabase.from('detalle_venta').insert(
-      detalles.map((detalle) => ({
-        id_venta: idVenta,
-        id_producto: detalle.id_producto,
-        cantidad: detalle.cantidad,
-        precio: detalle.precio_unitario,
-        descuento: detalle.descuento,
-      })),
-    );
-    if (error) throw new Error(`DB_DETALLE_COBRO_FAIL: ${error.message}`);
-  }
-
-  const { data: pedidosCombo, error: combosError } = await supabase
-    .from('pedido_combo')
-    .select('id_pedido_combo, id_combo, nombre_combo, cantidad, precio_unitario, subtotal')
-    .eq('id_pedido', args.pedidoId)
-    .eq('estado', 'A');
-  if (combosError) throw new Error(`DB_COMBO_COBRO_FAIL: ${combosError.message}`);
-  if (pedidosCombo && pedidosCombo.length > 0) {
-    const { error } = await supabase.from('detalle_venta').insert(
-      pedidosCombo.map((combo) => ({
-        id_venta: idVenta,
-        id_producto: null,
-        cantidad: combo.cantidad,
-        precio: combo.precio_unitario,
-        descuento: 0,
-        id_pedido_combo: combo.id_pedido_combo,
-        id_combo: combo.id_combo,
-        nombre_combo: combo.nombre_combo,
-        es_combo_principal: 'S',
-      })),
-    );
-    if (error) throw new Error(`DB_COMBO_COBRO_FAIL: ${error.message}`);
-  }
+  // La inserción en detalle_venta se realiza directamente en el procedimiento almacenado de Supabase.
 
   return {
     idVenta: Number(row['id_venta']),
@@ -1090,6 +1045,24 @@ export async function rechazarCierreCaja(args: {
 
 /* ------------------------- T17: comprobante (boleta/factura) ------------------------- */
 
+export interface ComprobanteDeliveryInfo {
+  idPedidoDelivery: number;
+  direccion: string;
+  distrito: string | null;
+  referencia: string | null;
+  telefono: string | null;
+  repartidor: string | null;
+  costoEnvio: number;
+}
+
+export interface ComprobanteReservaInfo {
+  idReserva: number;
+  fechaReserva: string;
+  personas: number;
+  adelanto: number;
+  mesa: string | null;
+}
+
 export interface ComprobanteData {
   venta: Record<string, unknown> | null;
   pedido: Record<string, unknown> | null;
@@ -1099,6 +1072,10 @@ export interface ComprobanteData {
   comprobante: Record<string, unknown> | null;
   emisor: Record<string, unknown> | null;
   pagos: Record<string, unknown>[];
+  modalidad?: 'PRESENCIAL' | 'PARA_LLEVAR' | 'RESERVA' | 'DELIVERY';
+  mesa?: string | null;
+  delivery?: ComprobanteDeliveryInfo | null;
+  reserva?: ComprobanteReservaInfo | null;
 }
 
 export function agruparCombosComprobante(
@@ -1277,6 +1254,7 @@ export async function buscarComprobanteMesaCliente(
       .from('venta')
       .select('id_venta, total')
       .eq('id_pedido', pedidoId)
+      .eq('id_cliente', clienteId)
       .eq('estado', 'A')
       .eq('anulada', 'N')
       .in('tipodocumento', ['01', '03'])
@@ -1389,11 +1367,16 @@ export async function getComprobante(ventaId: number): Promise<ComprobanteData> 
     .order('id_detalle', { ascending: true });
   if (errDetalleVenta) throw new Error(`DB_GET_FAIL: ${errDetalleVenta.message}`);
 
-  const { data: combosPedido, error: errCombosPedido } = await supabase
+  const esCuentaParticipante = !!cuenta;
+  const combosPedidoQuery = supabase
     .from('pedido_combo')
-    .select('id_pedido_combo, cantidad')
+    .select('id_pedido_combo, id_combo, nombre_combo, cantidad, precio_unitario, subtotal')
     .eq('id_pedido', venta.id_pedido)
     .eq('estado', 'A');
+  if (esCuentaParticipante) {
+    combosPedidoQuery.eq('id_cuenta', cuenta.id);
+  }
+  const { data: combosPedido, error: errCombosPedido } = await combosPedidoQuery;
   if (errCombosPedido) throw new Error(`DB_GET_FAIL: ${errCombosPedido.message}`);
 
   const cantidadesComponentesLegado = new Map<number, number>();
@@ -1425,7 +1408,7 @@ export async function getComprobante(ventaId: number): Promise<ComprobanteData> 
     }
   }
 
-  const detalles = agruparCombosComprobante((detalleVenta ?? []).map((detalle) => {
+  let detalles = agruparCombosComprobante((detalleVenta ?? []).map((detalle) => {
     const producto = Array.isArray(detalle.producto) ? detalle.producto[0] : detalle.producto;
     return {
       ...detalle,
@@ -1435,6 +1418,141 @@ export async function getComprobante(ventaId: number): Promise<ComprobanteData> 
       precio_unitario: detalle.precio,
     };
   }), cantidadesComponentesLegado);
+
+  if (detalles.length === 0 && venta.id_pedido) {
+    const detallePedidoQuery = supabase
+      .from('detalle_pedido')
+      .select('id_detallepedido, id_producto, cantidad, precio_unitario, descuento, sub_total, id_pedido_combo, producto:producto(n_producto)')
+      .eq('id_pedido', venta.id_pedido)
+      .eq('estado', 'A')
+      .neq('estado_preparacion', 'A')
+      .eq('es_cortesia', 'N')
+      .is('id_pedido_combo', null)
+      .order('id_detallepedido', { ascending: true });
+    if (esCuentaParticipante) {
+      detallePedidoQuery.eq('id_cuenta', cuenta.id);
+    }
+    const { data: detallesPedido, error: errDetPed } = await detallePedidoQuery;
+    if (errDetPed) throw new Error(`DB_GET_FAIL: ${errDetPed.message}`);
+
+    const itemsPedido = (detallesPedido ?? []).map((det) => {
+      const producto = Array.isArray(det.producto) ? det.producto[0] : det.producto;
+      const cantidad = Number(det.cantidad ?? 0);
+      const precioUnitario = Number(det.precio_unitario ?? 0);
+      const descuento = Number(det.descuento ?? 0);
+      return {
+        id_detalle: det.id_detallepedido,
+        id_producto: det.id_producto,
+        cantidad,
+        precio: precioUnitario,
+        precio_unitario: precioUnitario,
+        descuento,
+        sub_total: det.sub_total != null ? Number(det.sub_total) : Math.max(0, cantidad * precioUnitario - descuento),
+        producto: producto?.n_producto ?? `Producto ${det.id_producto}`,
+        es_combo_principal: 'N',
+      };
+    });
+
+    const combosMapeados = combosPedidoActivos.map((combo) => {
+      const c = combo as unknown as Record<string, unknown>;
+      return {
+        id_detalle: `combo-${c['id_pedido_combo']}`,
+        id_pedido_combo: c['id_pedido_combo'],
+        id_combo: c['id_combo'],
+        id_producto: null,
+        cantidad: Number(c['cantidad'] ?? 0),
+        precio: Number(c['precio_unitario'] ?? 0),
+        precio_unitario: Number(c['precio_unitario'] ?? 0),
+        descuento: 0,
+        sub_total: Number(c['subtotal'] ?? 0),
+        producto: String(c['nombre_combo'] ?? `Combo ${c['id_combo'] ?? ''}`),
+        es_combo_principal: 'S',
+      };
+    });
+
+    detalles = agruparCombosComprobante([...itemsPedido, ...combosMapeados]);
+  }
+
+  let delivery: ComprobanteDeliveryInfo | null = null;
+  let reserva: ComprobanteReservaInfo | null = null;
+  let mesaNumero: string | null = null;
+
+  if (venta.id_pedido) {
+    const { data: deliveryRow } = await supabase
+      .from('pedido_delivery')
+      .select('id_pedidodelivery, direccion_entrega, referencia, telefono_contacto, costo_envio, distrito(d_distrito), repartidor:empleado(persona(nombre, ap_paterno))')
+      .eq('id_pedido', venta.id_pedido)
+      .eq('estado', 'A')
+      .maybeSingle();
+
+    if (deliveryRow) {
+      const dr = deliveryRow as Record<string, unknown>;
+      const distritoObj = Array.isArray(dr['distrito']) ? dr['distrito'][0] : dr['distrito'];
+      const repObj = Array.isArray(dr['repartidor']) ? dr['repartidor'][0] : dr['repartidor'];
+      const repPersona = repObj && typeof repObj === 'object'
+        ? (Array.isArray((repObj as Record<string, unknown>)['persona'])
+          ? ((repObj as Record<string, unknown>)['persona'] as unknown[])[0]
+          : (repObj as Record<string, unknown>)['persona'])
+        : null;
+      const repNombre = repPersona && typeof repPersona === 'object'
+        ? `${String((repPersona as Record<string, unknown>)['nombre'] ?? '')} ${String((repPersona as Record<string, unknown>)['ap_paterno'] ?? '')}`.trim()
+        : '';
+
+      delivery = {
+        idPedidoDelivery: Number(dr['id_pedidodelivery']),
+        direccion: String(dr['direccion_entrega'] ?? ''),
+        distrito: distritoObj && typeof distritoObj === 'object' ? String((distritoObj as Record<string, unknown>)['d_distrito'] ?? '') || null : null,
+        referencia: dr['referencia'] ? String(dr['referencia']) : null,
+        telefono: dr['telefono_contacto'] ? String(dr['telefono_contacto']) : null,
+        repartidor: repNombre || null,
+        costoEnvio: Number(dr['costo_envio'] ?? 0),
+      };
+    }
+
+    const pedidoRecord = (pedido ?? null) as Record<string, unknown> | null;
+    if (pedidoRecord?.['id_reserva']) {
+      const { data: reservaRow } = await supabase
+        .from('reserva')
+        .select('id_reserva, f_reserva, n_personas, adelanto, mesa:mesa(numero)')
+        .eq('id_reserva', pedidoRecord['id_reserva'])
+        .maybeSingle();
+      if (reservaRow) {
+        const rr = reservaRow as Record<string, unknown>;
+        const mesaObj = Array.isArray(rr['mesa']) ? rr['mesa'][0] : rr['mesa'];
+        const mesaStr = mesaObj && typeof mesaObj === 'object' ? String((mesaObj as Record<string, unknown>)['numero'] ?? '') || null : null;
+        reserva = {
+          idReserva: Number(rr['id_reserva']),
+          fechaReserva: String(rr['f_reserva'] ?? ''),
+          personas: Number(rr['n_personas'] ?? 1),
+          adelanto: Number(rr['adelanto'] ?? 0),
+          mesa: mesaStr,
+        };
+        if (mesaStr) mesaNumero = mesaStr;
+      }
+    }
+
+    if (!mesaNumero && pedidoRecord?.['id_mesa']) {
+      const { data: mesaRow } = await supabase
+        .from('mesa')
+        .select('numero')
+        .eq('id_mesa', pedidoRecord['id_mesa'])
+        .maybeSingle();
+      if (mesaRow && typeof (mesaRow as Record<string, unknown>)['numero'] === 'string') {
+        mesaNumero = String((mesaRow as Record<string, unknown>)['numero']);
+      }
+    }
+  }
+
+  const tipoPedido = pedido && typeof (pedido as Record<string, unknown>)['tipo_pedido'] === 'string'
+    ? String((pedido as Record<string, unknown>)['tipo_pedido'])
+    : null;
+  const modalidad: ComprobanteData['modalidad'] = delivery
+    ? 'DELIVERY'
+    : (reserva || (pedido && (pedido as Record<string, unknown>)['id_reserva']))
+      ? 'RESERVA'
+      : tipoPedido === 'L'
+        ? 'PARA_LLEVAR'
+        : 'PRESENCIAL';
 
   const { data: boleta } = await supabase
     .from('boleta')
@@ -1473,7 +1591,11 @@ export async function getComprobante(ventaId: number): Promise<ComprobanteData> 
     detalles,
     comprobante,
     emisor,
-    pagos: pagos || []
+    pagos: pagos || [],
+    modalidad,
+    mesa: mesaNumero,
+    delivery,
+    reserva,
   };
 }
 
@@ -1586,7 +1708,7 @@ export async function resolverIncidencia(args: {
   if (error) throw new Error(`DB_UPDATE_FAIL: ${error.message}`);
 }
 
-/** S3: cobro de la cuenta individual de un participante por fn_cobrar_participante_atomic. */
+/** S3: cobro individual y estado real de liquidación tras el cierre automático. */
 export async function cobrarParticipanteAtomic(args: {
   pedidoId: number;
   clienteId: number;
@@ -1606,7 +1728,7 @@ export async function cobrarParticipanteAtomic(args: {
   vuelto: number;
   mesaLiquidada: boolean;
 }> {
-  const { data, error } = await supabase.rpc('fn_cobrar_participante_atomic', {
+  const { data, error } = await supabase.rpc('fn_cobrar_participante_atomic_cliente', {
     p_pedido: args.pedidoId,
     p_cliente: args.clienteId,
     p_usuario: args.usuarioId,
@@ -1625,66 +1747,7 @@ export async function cobrarParticipanteAtomic(args: {
   }
   const row = (Array.isArray(data) ? data[0] : data) as Record<string, unknown> | null;
   if (!row) throw new Error('COBRO_SIN_RESULTADO');
-  const idVenta = Number(row['id_venta']);
-
-  const { data: cuentaData, error: cuentaError } = await supabase
-    .from('cuenta_participante')
-    .select('id')
-    .eq('id_pedido', args.pedidoId)
-    .eq('id_cliente', args.clienteId)
-    .eq('id_venta', idVenta)
-    .maybeSingle();
-  if (cuentaError) throw new Error(`DB_CUENTA_FAIL: ${cuentaError.message}`);
-
-  if (cuentaData?.id) {
-    const { data: detalles, error: detallesError } = await supabase
-      .from('detalle_pedido')
-      .select('id_producto, cantidad, precio_unitario, descuento')
-      .eq('id_pedido', args.pedidoId)
-      .eq('id_cuenta', cuentaData.id)
-      .is('id_pedido_combo', null)
-      .neq('estado_preparacion', 'A')
-      .eq('estado', 'A')
-      .eq('es_cortesia', 'N');
-    if (detallesError) throw new Error(`DB_DETALLE_COBRO_FAIL: ${detallesError.message}`);
-    if (detalles && detalles.length > 0) {
-      const { error } = await supabase.from('detalle_venta').insert(
-        detalles.map((detalle) => ({
-          id_venta: idVenta,
-          id_producto: detalle.id_producto,
-          cantidad: detalle.cantidad,
-          precio: detalle.precio_unitario,
-          descuento: detalle.descuento,
-        })),
-      );
-      if (error) throw new Error(`DB_DETALLE_COBRO_FAIL: ${error.message}`);
-    }
-
-    const { data: pedidosCombo, error: combosError } = await supabase
-      .from('pedido_combo')
-      .select('id_pedido_combo, id_combo, nombre_combo, cantidad, precio_unitario, subtotal')
-      .eq('id_pedido', args.pedidoId)
-      .eq('id_cliente', args.clienteId)
-      .eq('id_cuenta', cuentaData.id)
-      .eq('estado', 'A');
-    if (combosError) throw new Error(`DB_COMBO_COBRO_FAIL: ${combosError.message}`);
-    if (pedidosCombo && pedidosCombo.length > 0) {
-      const { error } = await supabase.from('detalle_venta').insert(
-        pedidosCombo.map((combo) => ({
-          id_venta: idVenta,
-          id_producto: null,
-          cantidad: combo.cantidad,
-          precio: combo.precio_unitario,
-          descuento: 0,
-          id_pedido_combo: combo.id_pedido_combo,
-          id_combo: combo.id_combo,
-          nombre_combo: combo.nombre_combo,
-          es_combo_principal: 'S',
-        })),
-      );
-      if (error) throw new Error(`DB_COMBO_COBRO_FAIL: ${error.message}`);
-    }
-  }
+  // La inserción en detalle_venta se realiza directamente en el procedimiento almacenado de Supabase.
 
   return {
     idCuenta: Number(row['id_cuenta']),

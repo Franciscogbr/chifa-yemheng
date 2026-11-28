@@ -276,6 +276,7 @@ export async function despacharDelivery(id: number, usumod: string, pc = ''): Pr
     .eq('id_pedidodelivery', id)
     .eq('situacion', 'P')
     .eq('estado', 'A')
+    .not('id_empleado', 'is', null)
     .select(SELECT)
     .maybeSingle();
   if (error) throw new Error(`DB_UPDATE_FAIL: ${error.message}`);

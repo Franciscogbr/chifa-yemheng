@@ -146,13 +146,36 @@ export function EntregaDetallePage() {
   };
 
   const abrirModalCobro = () => {
-    if (guardandoVenta || !entrega || !['R', 'E'].includes(entrega.estado)) return;
+    if (guardandoVenta || !entrega || entrega.estado !== 'R') return;
     setFormVenta({
       monto: entrega.montoPorCobrar ?? entrega.totalPedido ?? 0,
       metodoPago: 'EFECTIVO',
       referencia: '',
     });
     setModalVenta(true);
+  };
+
+  const confirmarEntrega = async () => {
+    if (guardando || !entrega || entrega.estado !== 'R') return;
+    setGuardando(true);
+    try {
+      const actualizada = await api.confirmarEntrega(deliveryId);
+      setEntrega(actualizada);
+      setCompartiendoGps(false);
+      await toast({
+        title: 'Entrega confirmada',
+        description: 'El pedido quedó marcado como entregado.',
+      });
+    } catch (e) {
+      console.error('Error confirmando entrega:', e);
+      toast({
+        title: 'Error',
+        description: e instanceof Error ? e.message : 'No se pudo confirmar la entrega.',
+        variant: 'destructive',
+      });
+    } finally {
+      setGuardando(false);
+    }
   };
 
   const handleRegistrarVenta = async () => {
@@ -309,8 +332,8 @@ export function EntregaDetallePage() {
                   <span className="text-xs font-medium text-gray-500">{entrega.items.length} ítem(es)</span>
                 </div>
                 <div className="space-y-2 max-h-48 overflow-y-auto pr-2">
-                  {entrega.items.map((item) => (
-                    <div key={item.idProducto} className="flex justify-between items-start text-sm border-b pb-2 last:border-b-0">
+                  {entrega.items.map((item, idx) => (
+                    <div key={`${item.idProducto}-${idx}`} className="flex justify-between items-start text-sm border-b pb-2 last:border-b-0">
                       <div className="flex-1">
                         <p className="m-0 text-gray-700">{item.cantidad}× {item.nombre}</p>
                         {item.nota && (
@@ -365,6 +388,11 @@ export function EntregaDetallePage() {
             {entrega.estado === 'R' && !entrega.montoPagado && !entrega.metodoPago && (
               <button type="button" onClick={abrirModalCobro} disabled={guardandoVenta} className="y-btn red inline-flex items-center gap-2">
                 <ReceiptText size={18} /> Registrar cobro
+              </button>
+            )}
+            {entrega.estado === 'R' && (entrega.montoPagado ?? 0) > 0 && (
+              <button type="button" onClick={() => void confirmarEntrega()} disabled={guardando} className="y-btn red inline-flex items-center gap-2">
+                <CheckCircle2 size={18} /> {guardando ? 'Confirmando…' : 'Confirmar entrega'}
               </button>
             )}
             {entrega.estado === 'E' && (

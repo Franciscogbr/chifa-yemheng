@@ -410,7 +410,7 @@ describe('buscarComprobanteMesaCliente', () => {
 
     expect(mocks.select).toHaveBeenCalledWith('id_venta, total');
     expect(mocks.eq).toHaveBeenCalledWith('id_pedido', 59);
-    expect(mocks.eq).not.toHaveBeenCalledWith('id_cliente', 42);
+    expect(mocks.eq).toHaveBeenCalledWith('id_cliente', 42);
     expect(mocks.eq).not.toHaveBeenCalledWith('pedido.id_mesa', 3);
   });
 

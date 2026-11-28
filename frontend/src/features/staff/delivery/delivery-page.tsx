@@ -77,13 +77,13 @@ export function StaffDeliveryPage() {
   const retrasoHistorialMs = retrasoHistorialSegundos * 1000;
 
   /* Repartidores para asignar */
-  const [repartidores, setRepartidores] = useState<{ id: number; nombre: string; email: string }[]>([]);
+  const [repartidores, setRepartidores] = useState<{ id: number; nombre: string }[]>([]);
   const [cargandoRepartidores, setCargandoRepartidores] = useState(false);
 
   /* Modal asignar repartidor */
   const [modalAsignar, setModalAsignar] = useState(false);
   const [deliveryAsignarId, setDeliveryAsignarId] = useState<number | null>(null);
-  const [formAsignar, setFormAsignar] = useState({ repartidorId: 0, costoEnvio: '' });
+  const [formAsignar, setFormAsignar] = useState({ repartidorId: 0 });
   const [guardandoAsignar, setGuardandoAsignar] = useState(false);
 
   /* Modal anular */
@@ -92,12 +92,7 @@ export function StaffDeliveryPage() {
   const [formAnular, setFormAnular] = useState({ motivo: '' });
   const [guardandoAnular, setGuardandoAnular] = useState(false);
   const [noCancelableIds, setNoCancelableIds] = useState<Set<number>>(new Set());
-
-  /* Modal registro de venta (staff) */
-  const [modalVenta, setModalVenta] = useState(false);
-  const [deliveryVentaId, setDeliveryVentaId] = useState<number | null>(null);
-  const [formVenta, setFormVenta] = useState<{ monto: number; metodoPago: 'EFECTIVO' | 'YAPE' | 'PLIN' | 'TARJETA' | 'TRANSFERENCIA'; referencia: string }>({ monto: 0, metodoPago: 'EFECTIVO', referencia: '' });
-  const [guardandoVenta, setGuardandoVenta] = useState(false);
+  const [solicitudGuardandoId, setSolicitudGuardandoId] = useState<number | null>(null);
 
   const cargar = useCallback(async () => {
     try {
@@ -128,11 +123,11 @@ export function StaffDeliveryPage() {
   const cargarRepartidores = useCallback(async () => {
     setCargandoRepartidores(true);
     try {
-      const data = await api.getRepartidores();
-      setRepartidores(Array.isArray(data) ? data : []);
+      const resultado = await api.getRepartidoresDisponibles();
+      setRepartidores(Array.isArray(resultado?.data) ? resultado.data : []);
     } catch {
       setRepartidores([]);
-      toast({ title: 'Aviso', description: 'No se pudo cargar la lista de repartidores. Verifica permisos (SEG_USUARIO).', variant: 'destructive' });
+      toast({ title: 'Aviso', description: 'No se pudo cargar la lista de repartidores disponibles.', variant: 'destructive' });
     } finally {
       setCargandoRepartidores(false);
     }
@@ -283,46 +278,19 @@ export function StaffDeliveryPage() {
   };
 
   const handleAsignar = async () => {
-    const costoEnvio = Number(formAsignar.costoEnvio);
-    if (!formAsignar.repartidorId || !deliveryAsignarId || !formAsignar.costoEnvio.trim() || !Number.isFinite(costoEnvio) || costoEnvio < 0) return;
+    if (!formAsignar.repartidorId || !deliveryAsignarId) return;
     setGuardandoAsignar(true);
     try {
-      await api.asignarRepartidor(deliveryAsignarId, formAsignar.repartidorId, costoEnvio);
+      await api.asignarRepartidorDelivery(deliveryAsignarId, formAsignar.repartidorId);
       setModalAsignar(false);
       setDeliveryAsignarId(null);
-      setFormAsignar({ repartidorId: 0, costoEnvio: '' });
-      await cargar();
+      setFormAsignar({ repartidorId: 0 });
+      await Promise.all([cargar(), cargarRepartidores()]);
       toast({ title: 'Repartidor asignado', description: 'El pedido quedó designado y puede despacharse.' });
     } catch (e) {
       toast({ title: 'Error', description: (e as Error).message || 'No se pudo asignar el repartidor.', variant: 'destructive' });
     } finally {
       setGuardandoAsignar(false);
-    }
-  };
-
-  const handleDespachar = async (id: number) => {
-    setGuardando(true);
-    try {
-      await api.iniciarRutaStaff(id);
-      await cargar();
-      toast({ title: 'Ruta iniciada', description: 'El repartidor ha sido despachado.' });
-    } catch (e) {
-      toast({ title: 'Error', description: (e as Error).message || 'No se pudo iniciar la ruta.', variant: 'destructive' });
-    } finally {
-      setGuardando(false);
-    }
-  };
-
-  const handleEntregar = async (id: number) => {
-    setGuardando(true);
-    try {
-      await api.confirmarEntregaStaff(id);
-      await cargar();
-      toast({ title: 'Entrega completada', description: 'El pedido quedó marcado como entregado.' });
-    } catch (e) {
-      toast({ title: 'Error', description: (e as Error).message || 'No se pudo confirmar la entrega.', variant: 'destructive' });
-    } finally {
-      setGuardando(false);
     }
   };
 
@@ -351,34 +319,26 @@ export function StaffDeliveryPage() {
     }
   };
 
-  const handleRegistrarVentaStaff = async () => {
-    if (guardandoVenta || !deliveryVentaId) return;
-    setGuardandoVenta(true);
+  const handleDecisionSolicitud = async (delivery: Delivery, decision: 'ACEPTAR' | 'RECHAZAR') => {
+    if (decision === 'RECHAZAR' && !window.confirm(`¿Rechazar la solicitud del pedido #${delivery.pedidoId}?`)) return;
+    setSolicitudGuardandoId(delivery.id);
     try {
-      const resultado = await api.registrarVentaDeliveryStaff(deliveryVentaId, {
-        monto: formVenta.monto,
-        metodoPago: formVenta.metodoPago,
-        referencia: formVenta.referencia.trim() || undefined,
-      });
-      setModalVenta(false);
-      setDeliveryVentaId(null);
-      setFormVenta({ monto: 0, metodoPago: 'EFECTIVO', referencia: '' });
-      await cargar();
+      await api.revisarSolicitudDelivery(delivery.id, decision);
       toast({
-        title: 'Venta registrada',
-        description: `Venta #${resultado.idVenta} registrada correctamente.`,
+        title: decision === 'ACEPTAR' ? 'Pedido aceptado' : 'Solicitud rechazada',
+        description: decision === 'ACEPTAR'
+          ? 'El pedido ya fue enviado a cocina.'
+          : 'El cliente verá el estado de su solicitud.',
       });
-    } catch (e: unknown) {
-      console.error('Error registrando venta (staff):', e);
-      const msg = e instanceof Error ? e.message : 'No se pudo registrar la venta.';
-      if ((e as { error?: string })?.error === 'VENTA_YA_EXISTE') {
-        toast({ title: 'Ya registrado', description: 'Esta entrega ya tiene una venta registrada.', variant: 'destructive' });
-        await cargar();
-      } else {
-        toast({ title: 'Error', description: msg, variant: 'destructive' });
-      }
+      await cargar();
+    } catch (error) {
+      toast({
+        title: 'No se pudo actualizar el pedido',
+        description: error instanceof Error ? error.message : 'Intenta nuevamente.',
+        variant: 'destructive',
+      });
     } finally {
-      setGuardandoVenta(false);
+      setSolicitudGuardandoId(null);
     }
   };
 
@@ -395,10 +355,6 @@ export function StaffDeliveryPage() {
       <div className="bg-green-50 rounded-lg p-4">
         <p className="text-sm text-gray-500">Entregados Hoy</p>
         <p className="text-2xl font-bold text-green-600">{kpis.entregados}</p>
-      </div>
-      <div className="bg-gray-50 rounded-lg p-4">
-        <p className="text-sm text-gray-500">Tiempo Prom. Ruta (min)</p>
-        <p className="text-2xl font-bold text-gray-600">{kpis.tiempoPromedio}</p>
       </div>
     </div>
   );
@@ -448,26 +404,63 @@ export function StaffDeliveryPage() {
                         <div className="min-w-0 flex-1">
                           <p className="break-all font-mono text-sm text-gray-600">Pedido #{d.pedidoId}</p>
                           <p className="min-w-0 break-words text-sm font-medium text-gray-900 [overflow-wrap:anywhere]">{d.direccion}</p>
+                          {d.referencia && (
+                            <p className="mt-0.5 min-w-0 break-words text-xs text-gray-500 [overflow-wrap:anywhere]">Ref: {d.referencia}</p>
+                          )}
+                          {d.telefono && (
+                            <p className="mt-0.5 text-xs text-gray-500">Tel: {d.telefono}</p>
+                          )}
                         </div>
                         <div className="shrink-0">
                           <DeliveryStatusBadge estado={d.estado} />
                         </div>
                       </div>
-                      <div className="flex min-w-0 items-center justify-between gap-2 text-xs text-gray-500">
-                        <span className="min-w-0 break-words [overflow-wrap:anywhere]">{d.repartidor || 'Sin asignar'}</span>
-                        <span className="shrink-0 whitespace-nowrap">S/ {d.costo.toFixed(2)}</span>
-                      </div>
-                      {d.totalPedido !== undefined && (
-                        <div className="mt-1 flex min-w-0 items-center justify-between gap-2 text-xs text-gray-500">
-                          <span className="text-gray-500">Total pedido</span>
-                          <span className="shrink-0 whitespace-nowrap font-medium text-gray-700">S/ {d.totalPedido.toFixed(2)}</span>
+                      <div className="space-y-1 text-xs text-gray-500">
+                        <div className="flex min-w-0 items-center justify-between gap-2">
+                          <span>Repartidor</span>
+                          <span className="min-w-0 break-words text-right font-medium text-gray-700 [overflow-wrap:anywhere]">
+                            {d.repartidor || 'Sin asignar'}
+                          </span>
                         </div>
-                      )}
+                        <div className="flex min-w-0 items-center justify-between gap-2">
+                          <span>Envío</span>
+                          <span className="shrink-0 whitespace-nowrap">S/ {d.costo.toFixed(2)}</span>
+                        </div>
+                        {d.totalPedido !== undefined && (
+                          <>
+                            <div className="flex min-w-0 items-center justify-between gap-2">
+                              <span>Total pedido</span>
+                              <span className="shrink-0 whitespace-nowrap">S/ {d.totalPedido.toFixed(2)}</span>
+                            </div>
+                            <div className="flex min-w-0 items-center justify-between gap-2 font-semibold text-gray-800">
+                              <span>Total a cobrar</span>
+                              <span className="shrink-0 whitespace-nowrap">S/ {(d.totalPedido + d.costo).toFixed(2)}</span>
+                            </div>
+                          </>
+                        )}
+                      </div>
                       <div className="mt-2 flex flex-wrap gap-2 border-t pt-2">
                         {d.estado === 'P' && !d.repartidorId && d.estadoSolicitud === 'P' && (
-                          <Button variant="secondary" size="sm" disabled>
-                            Pendiente de aceptación
-                          </Button>
+                          <>
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              className="min-w-0 flex-1 whitespace-normal break-words leading-tight"
+                              onClick={() => void handleDecisionSolicitud(d, 'ACEPTAR')}
+                              disabled={solicitudGuardandoId === d.id}
+                            >
+                              {solicitudGuardandoId === d.id ? 'Guardando…' : 'Aceptar'}
+                            </Button>
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              className="min-w-0 flex-1 border-red-300 text-red-700 hover:bg-red-50 whitespace-normal break-words leading-tight"
+                              onClick={() => void handleDecisionSolicitud(d, 'RECHAZAR')}
+                              disabled={solicitudGuardandoId === d.id}
+                            >
+                              Rechazar
+                            </Button>
+                          </>
                         )}
                         {d.estado === 'P' && !d.repartidorId && d.estadoSolicitud === 'A' && !d.platosListos && (
                           <Button variant="secondary" size="sm" disabled>
@@ -481,8 +474,9 @@ export function StaffDeliveryPage() {
                             className="min-w-0 flex-1 whitespace-normal break-words leading-tight"
                             onClick={() => {
                               setDeliveryAsignarId(d.id);
-                              setFormAsignar({ repartidorId: 0, costoEnvio: String(d.costo) });
+                              setFormAsignar({ repartidorId: 0 });
                               setModalAsignar(true);
+                              void cargarRepartidores();
                             }}
                             disabled={cargandoRepartidores || repartidores.length === 0}
                           >
@@ -492,47 +486,6 @@ export function StaffDeliveryPage() {
                         {d.estado === 'P' && !d.repartidorId && d.estadoSolicitud === 'R' && (
                           <Button variant="destructive" size="sm" disabled>
                             Rechazado
-                          </Button>
-                        )}
-                        {d.estado === 'P' && d.repartidorId && (
-                          <Button
-                            variant="secondary"
-                            size="sm"
-                            className="min-w-0 flex-1 whitespace-normal break-words leading-tight"
-                            onClick={() => void handleDespachar(d.id)}
-                            disabled={guardando}
-                          >
-                            Despachar / Iniciar ruta
-                          </Button>
-                        )}
-                        {d.estado === 'R' && !d.montoPagado && !d.metodoPago && (
-                          <Button
-                            variant="secondary"
-                            size="sm"
-                            className="min-w-0 flex-1 whitespace-normal break-words leading-tight"
-                            onClick={() => {
-                              setDeliveryVentaId(d.id);
-                              setFormVenta({
-                                monto: d.totalPedido !== undefined ? d.totalPedido + d.costo : 0,
-                                metodoPago: 'EFECTIVO',
-                                referencia: '',
-                              });
-                              setModalVenta(true);
-                            }}
-                            disabled={guardandoVenta}
-                          >
-                            Registrar venta
-                          </Button>
-                        )}
-                        {d.estado === 'R' && (d.montoPagado || d.metodoPago) && (
-                          <Button
-                            variant="secondary"
-                            size="sm"
-                            className="min-w-0 flex-1 whitespace-normal break-words leading-tight"
-                            onClick={() => void handleEntregar(d.id)}
-                            disabled={guardando}
-                          >
-                            Entregar
                           </Button>
                         )}
                         {d.estado === 'P' && !noCancelableIds.has(d.id) && (
@@ -708,31 +661,20 @@ export function StaffDeliveryPage() {
       <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
         <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
           <h2 className="text-xl font-bold text-[#7F1518] mb-4">Designar repartidor</h2>
-          <p className="text-sm text-gray-500 mb-4">Confirma el costo y selecciona el repartidor que realizará la entrega.</p>
+          <p className="text-sm text-gray-500 mb-4">Selecciona el repartidor que realizará la entrega.</p>
           <div className="flex flex-col gap-3">
-            <label className="flex flex-col gap-1">
-              <span className="text-xs font-bold uppercase opacity-60">Costo de envío final (S/) *</span>
-              <input
-                type="number"
-                min="0"
-                step="0.01"
-                value={formAsignar.costoEnvio}
-                onChange={(e) => setFormAsignar((actual) => ({ ...actual, costoEnvio: e.target.value }))}
-                className="rounded-lg border bg-white px-3 py-2 text-sm"
-              />
-            </label>
             <label className="flex flex-col gap-1">
               <span className="text-xs font-bold uppercase opacity-60">Repartidor *</span>
               <select
-                value={formAsignar.repartidorId}
-                onChange={(e) => setFormAsignar({ ...formAsignar, repartidorId: Number(e.target.value) })}
+                value={formAsignar.repartidorId || ''}
+                onChange={(e) => setFormAsignar({ repartidorId: Number(e.target.value) })}
                 className="rounded-lg bg-gray-50 px-3 py-2 text-sm"
                 disabled={cargandoRepartidores || repartidores.length === 0}
               >
                 <option value="">Seleccionar repartidor…</option>
                 {repartidores.map((r) => (
                   <option key={r.id} value={r.id}>
-                    {r.nombre} ({r.email})
+                    {r.nombre}
                   </option>
                 ))}
               </select>
@@ -746,14 +688,7 @@ export function StaffDeliveryPage() {
             <Button variant="secondary" onClick={() => setModalAsignar(false)}>Cancelar</Button>
             <Button
               onClick={() => void handleAsignar()}
-              disabled={
-                guardandoAsignar
-                || !formAsignar.repartidorId
-                || !formAsignar.costoEnvio.trim()
-                || !Number.isFinite(Number(formAsignar.costoEnvio))
-                || Number(formAsignar.costoEnvio) < 0
-                || repartidores.length === 0
-              }
+              disabled={guardandoAsignar || !formAsignar.repartidorId || repartidores.length === 0}
             >
               {guardandoAsignar ? 'Asignando…' : 'Asignar repartidor'}
             </Button>
@@ -787,90 +722,6 @@ export function StaffDeliveryPage() {
             <Button onClick={() => void handleAnular()} disabled={guardandoAnular || !formAnular.motivo.trim()}>
               {guardandoAnular ? 'Anulando…' : 'Anular'}
             </Button>
-          </div>
-        </div>
-      </div>
-    );
-  };
-
-  const renderModalVenta = () => {
-    if (!modalVenta) return null;
-    return (
-      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 sm:p-6">
-        <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
-          <h2 className="text-xl font-bold text-[#7F1518] mb-4">Registrar Venta (Staff)</h2>
-          <p className="text-sm text-gray-500 mb-4">Registra el cobro al cliente para esta entrega.</p>
-          <div className="space-y-4">
-            <div className="flex flex-col gap-2">
-              <label className="flex flex-col gap-1">
-                <span className="text-xs font-bold uppercase opacity-60">Monto cobrado *</span>
-                <NumericInput
-                  step="0.01"
-                  min="0"
-                  value={formVenta.monto}
-                  onChange={(e) => setFormVenta({ ...formVenta, monto: Number(e.target.value) || 0 })}
-                  className="rounded-lg bg-gray-50 px-3 py-2 text-sm"
-                  placeholder="0.00"
-                  required
-                />
-              </label>
-              <p className="text-[10px] text-gray-500">Máximo sugerido: S/ {(deliveryVentaId ? (deliveries.find(d => d.id === deliveryVentaId)?.totalPedido ?? 0) + (deliveries.find(d => d.id === deliveryVentaId)?.costo ?? 0) : 0).toFixed(2)}</p>
-            </div>
-            <div className="flex flex-col gap-2">
-              <label className="flex flex-col gap-1">
-                <span className="text-xs font-bold uppercase opacity-60">Método de pago *</span>
-                <select
-                  value={formVenta.metodoPago}
-                  onChange={(e) =>
-                    setFormVenta({ ...formVenta, metodoPago: e.target.value as 'EFECTIVO' | 'YAPE' | 'PLIN' | 'TARJETA' | 'TRANSFERENCIA' })
-                  }
-                  className="rounded-lg bg-gray-50 px-3 py-2 text-sm"
-                >
-                  <option value="EFECTIVO">Efectivo</option>
-                  <option value="YAPE">Yape</option>
-                  <option value="PLIN">Plin</option>
-                  <option value="TARJETA">Tarjeta</option>
-                  <option value="TRANSFERENCIA">Transferencia</option>
-                </select>
-              </label>
-            </div>
-            <div className="flex flex-col gap-2">
-              <label className="flex flex-col gap-1">
-                <span className="text-xs font-bold uppercase opacity-60">Referencia</span>
-                <input
-                  type="text"
-                  value={formVenta.referencia}
-                  onChange={(e) => setFormVenta({ ...formVenta, referencia: e.target.value })}
-                  className="rounded-lg bg-gray-50 px-3 py-2 text-sm"
-                  placeholder="Nro. operación (obligatorio para Yape/Plin/Tarjeta/Transferencia)"
-                />
-              </label>
-              {(['YAPE', 'PLIN', 'TARJETA', 'TRANSFERENCIA'] as string[]).includes(formVenta.metodoPago) && !formVenta.referencia.trim() && (
-                <p className="text-[10px] text-[#DC2626]">La referencia es obligatoria para este método.</p>
-              )}
-            </div>
-          </div>
-          <div className="flex justify-end gap-3 mt-6">
-            <button
-              type="button"
-              onClick={() => setModalVenta(false)}
-              className="px-4 py-2 rounded-lg text-sm font-semibold text-gray-600 bg-gray-100 hover:bg-gray-200"
-            >
-              Cancelar
-            </button>
-            <button
-              type="button"
-              onClick={() => void handleRegistrarVentaStaff()}
-              disabled={
-                guardandoVenta ||
-                formVenta.monto <= 0 ||
-                (['YAPE', 'PLIN', 'TARJETA', 'TRANSFERENCIA'] as string[]).includes(formVenta.metodoPago) &&
-                  !formVenta.referencia.trim()
-              }
-              className="px-4 py-2 rounded-lg text-sm font-semibold text-white bg-[#7F1518] hover:bg-[#A61E22] disabled:opacity-50"
-            >
-              {guardandoVenta ? 'Registrando…' : 'Registrar venta'}
-            </button>
           </div>
         </div>
       </div>
@@ -1051,7 +902,6 @@ export function StaffDeliveryPage() {
       {renderModal()}
       {renderModalAsignar()}
       {renderModalAnular()}
-      {renderModalVenta()}
       {renderPantallaCompleta()}
     </div>
   );

@@ -11,7 +11,7 @@ import { StaffFeedbackModal, type StaffFeedback } from '../staff-feedback-modal'
 import { CajaArqueo } from './CajaArqueo';
 import { ComprobanteFactura } from './ComprobanteFactura';
 import { ComprobanteTicket } from './ComprobanteTicket';
-
+import { RendicionRegistro } from '../../caja/rendicion/RendicionRegistro';
 
 import {
   aperturarCaja,
@@ -62,11 +62,22 @@ function mensajeCaja(codigo: string): string {
   return 'No se pudo completar la operación. Revisa los datos e inténtalo nuevamente.';
 }
 
+type ParticipanteTicket = NonNullable<Ticket['participantes']>[number];
+
+interface CobroPendienteItem {
+  key: string;
+  ticket: Ticket;
+  participante: ParticipanteTicket | null;
+  totalCobrar: number;
+  detallesSinCombo: Ticket['detalles'];
+  combos: TicketCombo[];
+}
+
 export function StaffCajaPage() {
   const [pendientes, setPendientes] = useState<Ticket[] | null>(null);
   const [maestros, setMaestros] = useState<CajaMaestros | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [seleccion, setSeleccion] = useState<Ticket | null>(null);
+  const [seleccion, setSeleccion] = useState<CobroPendienteItem | null>(null);
   const [mensaje, setMensaje] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<StaffFeedback | null>(null);
   const [cajaTurno, setCajaTurno] = useState<number>(0);
@@ -109,6 +120,38 @@ export function StaffCajaPage() {
   }, [cargar]);
 
   const cajaSel = maestros?.cajas.find((c) => c.id === cajaTurno) ?? null;
+  const itemsPendientes = useMemo<CobroPendienteItem[]>(() => {
+    if (!pendientes) return [];
+    const items: CobroPendienteItem[] = [];
+    for (const t of pendientes) {
+      const participantesIndividuales = (t.participantes ?? [])
+        .filter((p) => p.consumoEstimado > 0);
+      if (t.modoPagoMesa === 'POR_CONSUMO' && participantesIndividuales.length > 0) {
+        for (const p of participantesIndividuales) {
+          items.push({
+            key: `${t.id}-${p.clienteId}`,
+            ticket: t,
+            participante: p,
+            totalCobrar: p.consumoEstimado,
+            detallesSinCombo: t.detalles.filter(
+              (d) => !d.pedidoComboId && d.clienteId === p.clienteId,
+            ),
+            combos: (t.combos ?? []).filter((c) => c.clienteId === p.clienteId),
+          });
+        }
+      } else {
+        items.push({
+          key: String(t.id),
+          ticket: t,
+          participante: null,
+          totalCobrar: t.total,
+          detallesSinCombo: t.detalles.filter((d) => !d.pedidoComboId),
+          combos: t.combos ?? [],
+        });
+      }
+    }
+    return items;
+  }, [pendientes]);
   const totalPendienteCobro = useMemo(
     () => (pendientes ?? []).reduce((total, pedido) => total + Number(pedido.total ?? 0), 0),
     [pendientes],
@@ -270,7 +313,7 @@ export function StaffCajaPage() {
               <span className="y-section-eyebrow">Cobros</span>
               <h2 className="y-section-title">Pedidos pendientes</h2>
             </div>
-            {pendientes.length === 0 ? (
+            {itemsPendientes.length === 0 ? (
               <div className="card" style={{ padding: 40, textAlign: 'center', border: '1px solid var(--border)' }}>
                 <Ico n="ok" size={44} />
                 <h3 style={{ margin: '10px 0 6px', color: 'var(--text)' }}>Todo en orden</h3>
@@ -278,31 +321,47 @@ export function StaffCajaPage() {
               </div>
             ) : (
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: 14 }}>
-                {pendientes.map((t) => (
-                  <div key={t.id} className="ys-ticket card" style={{ border: '1px solid var(--border)', padding: 16, borderRadius: 10, background: '#fff', display: 'flex', flexDirection: 'column', gap: 12 }}>
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                        <Ico n="receipt" size={16} />
-                        <b style={{ fontSize: 15 }}>{t.numero}</b>
+                {itemsPendientes.map((item) => {
+                  const t = item.ticket;
+                  const cantidadItems = item.detallesSinCombo.length + item.combos.length;
+                  return (
+                    <div key={item.key} className="ys-ticket card" style={{ border: '1px solid var(--border)', padding: 16, borderRadius: 10, background: '#fff', display: 'flex', flexDirection: 'column', gap: 12 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                          <Ico n="receipt" size={16} />
+                          <b style={{ fontSize: 15 }}>{t.numero}</b>
+                        </div>
+                        <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                          {t.mesaId ? `Mesa ${t.mesaId}` : 'Delivery'}
+                        </span>
                       </div>
-                      <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                        {t.mesaId ? `Mesa ${t.mesaId}` : 'Delivery'}
-                      </span>
+                      {item.participante && (
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, fontSize: 13 }}>
+                          <strong style={{ color: 'var(--text)' }}>
+                            {item.participante.nombre}
+                          </strong>
+                          {item.participante.cuentaSolicitada && (
+                            <span style={{ fontSize: 11, fontWeight: 600, padding: '2px 8px', borderRadius: 999, background: '#fef3c7', color: '#92400e' }}>
+                              Cuenta solicitada
+                            </span>
+                          )}
+                        </div>
+                      )}
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, fontSize: 13, color: 'var(--text-muted)' }}>
+                        <span>{cantidadItems} {cantidadItems === 1 ? 'ítem' : 'ítems'}</span>
+                        <b>S/ {(item.totalCobrar ?? 0).toFixed(2)}</b>
+                      </div>
+                      <button
+                        className="btn btn-gold"
+                        disabled={!cajaSel || cajaSel.aperturada !== 'S' || cajaSel.cierrePendiente}
+                        onClick={() => setSeleccion(item)}
+                        style={{ width: '100%', padding: 10, fontWeight: 600, fontSize: 14 }}
+                      >
+                        Cobrar
+                      </button>
                     </div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, fontSize: 13, color: 'var(--text-muted)' }}>
-                      <span>{t.detalles.length} {t.detalles.length === 1 ? 'ítem' : 'ítems'}</span>
-                      <b>S/ {(t.total ?? 0).toFixed(2)}</b>
-                    </div>
-                    <button
-                      className="btn btn-gold"
-                      disabled={!cajaSel || cajaSel.aperturada !== 'S' || cajaSel.cierrePendiente}
-                      onClick={() => setSeleccion(t)}
-                      style={{ width: '100%', padding: 10, fontWeight: 600, fontSize: 14 }}
-                    >
-                      Cobrar
-                    </button>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </section>
@@ -439,10 +498,11 @@ export function StaffCajaPage() {
           </section>
         </div>
       )}
-      {seleccion && maestros && (
+      {seleccion && maestros && cajaSel && (
         <CobroModal
-          ticket={seleccion}
-          cajas={maestros.cajas.filter((c) => c.turnoId !== null && !c.cierrePendiente)}
+          key={seleccion.key}
+          item={seleccion}
+          caja={cajaSel}
           metodos={maestros.metodosPago}
           onClose={() => {
             setSeleccion(null);
@@ -462,65 +522,45 @@ export function StaffCajaPage() {
               return;
             }
 
-            const participantesIndividuales = (seleccion.participantes ?? [])
-              .filter((participante) => participante.consumoEstimado > 0);
-            const cobroSeparado = seleccion.modoPagoMesa === 'POR_CONSUMO' &&
-              participantesIndividuales.length > 0;
-
-            if (cobroSeparado) {
-              const comprobantes: Array<{ idVenta: number; serie: string; numero: string }> = [];
-              for (const participante of participantesIndividuales) {
-                const pagos = payload.pagos
-                  .filter((pago) => pago.clienteId === participante.clienteId)
-                  .map((pago) => ({
-                    metodoPagoId: pago.metodoPagoId,
-                    monto: pago.monto,
-                    montoRecibido: pago.montoRecibido,
-                    referencia: pago.referencia,
-                    banco: pago.banco,
-                  }));
-                try {
-                  const resultado = await registrarCobroParticipante({
-                    pedidoId: seleccion.id,
-                    clienteId: participante.clienteId,
-                    cajaId: payload.cajaId,
-                    tipoDocumento: '03',
-                    participanteNombre: participante.nombre,
-                    pagos,
-                  });
-                  comprobantes.push(resultado);
-                } catch (error) {
-                  const detalleError = error instanceof Error ? mensajeCaja(error.message) : 'Error desconocido';
-                  setSeleccion(null);
-                  setFeedback({
-                    kind: comprobantes.length > 0 ? 'warning' : 'error',
-                    title: comprobantes.length > 0 ? 'Cobro parcial' : 'No se pudo registrar el cobro',
-                    description: comprobantes.length > 0
-                      ? `Se emitieron ${comprobantes.length} boleta(s). Las demás cuentas siguen pendientes; actualiza Caja antes de continuar. ${detalleError}`
-                      : `${participante.nombre}: ${detalleError}`,
-                  });
-                  await cargar();
-                  return;
-                }
+            if (seleccion.participante) {
+              const participante = seleccion.participante;
+              const pagos = payload.pagos.map((pago) => ({
+                metodoPagoId: pago.metodoPagoId,
+                monto: pago.monto,
+                montoRecibido: pago.montoRecibido,
+                referencia: pago.referencia,
+                banco: pago.banco,
+              }));
+              try {
+                const resultado = await registrarCobroParticipante({
+                  pedidoId: seleccion.ticket.id,
+                  clienteId: participante.clienteId,
+                  cajaId: payload.cajaId,
+                  tipoDocumento: '03',
+                  participanteNombre: participante.nombre,
+                  pagos,
+                });
+                setMensaje(`Boleta ${resultado.serie}-${resultado.numero} emitida (${participante.nombre})`);
+                toast({
+                  title: 'Cobro registrado',
+                  description: `Boleta ${resultado.serie}-${resultado.numero} emitida para ${participante.nombre}.`,
+                  variant: 'success',
+                });
+                setSeleccion(null);
+                setComprobanteAbierto({ idVenta: resultado.idVenta, tipoDocumento: '03' });
+                await cargar();
+                return;
+              } catch (error) {
+                const detalleError = error instanceof Error ? mensajeCaja(error.message) : 'Error desconocido';
+                setSeleccion(null);
+                setFeedback({
+                  kind: 'error',
+                  title: 'No se pudo registrar el cobro',
+                  description: `${participante.nombre}: ${detalleError}`,
+                });
+                await cargar();
+                return;
               }
-
-              const ultimoComprobante = comprobantes[comprobantes.length - 1];
-              if (!ultimoComprobante) {
-                throw new Error('No hay cuentas individuales pendientes de cobro');
-              }
-              const comprobantesEmitidos = comprobantes
-                .map((comprobante) => `${comprobante.serie}-${comprobante.numero}`)
-                .join(', ');
-              setMensaje(`Boletas emitidas: ${comprobantesEmitidos}`);
-              toast({
-                title: 'Cobros registrados',
-                description: `Se emitieron ${comprobantes.length} boletas independientes.`,
-                variant: 'success',
-              });
-              setSeleccion(null);
-              setComprobanteAbierto({ idVenta: ultimoComprobante.idVenta, tipoDocumento: '03' });
-              await cargar();
-              return;
             }
 
             const res = await registrarCobro(payload);
@@ -552,14 +592,14 @@ export function StaffCajaPage() {
 let nextPagoDraftKey = 1;
 
 function CobroModal({
-  ticket,
-  cajas,
+  item,
+  caja,
   metodos,
   onClose,
   onCobrar,
 }: {
-  ticket: Ticket;
-  cajas: CajaInfo[];
+  item: CobroPendienteItem;
+  caja: CajaInfo;
   metodos: MetodoPagoInfo[];
   onClose: () => void;
   onCobrar: (payload: {
@@ -579,6 +619,7 @@ function CobroModal({
     aportes?: { clienteId: number; monto: number; referencia: string }[];
   }) => Promise<void>;
 }) {
+  const { ticket, participante, totalCobrar, detallesSinCombo, combos } = item;
   type Draft = {
     key: number;
     metodoPagoId: number;
@@ -597,52 +638,34 @@ function CobroModal({
     banco: '',
     clienteId,
   });
-  const [cajaId, setCaja] = useState<number>(cajas[0]?.id ?? 0);
+  const cajaId = caja.id;
   const [tipoDocumento, setTipoDocumento] = useState('03');
   const [rucEmpresa, setRucEmpresa] = useState('');
   const [factilizaLoading, setFactilizaLoading] = useState(false);
   const [factilizaError, setFactilizaError] = useState<string | null>(null);
   const [datosRuc, setDatosRuc] = useState<{ razonSocial: string; direccion: string | null; ruc: string } | null>(null);
-  const [pagos, setPagos] = useState<Draft[]>(() => {
-    const participantes = (ticket.participantes ?? []).filter((p) => p.consumoEstimado > 0);
-    if (ticket.modoPagoMesa === 'POR_CONSUMO' && participantes.length > 0) {
-      return participantes.map((p) => crearLinea(p.clienteId, p.consumoEstimado));
-    }
-    return [crearLinea(null, ticket.total)];
-  });
+  const [pagos, setPagos] = useState<Draft[]>(() => [
+    crearLinea(participante?.clienteId ?? null, totalCobrar),
+  ]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const cajaCerrada = (cajas.find((c) => c.id === cajaId)?.aperturada ?? 'N') === 'N';
-  const participantes = (ticket.participantes ?? []).filter((p) => p.consumoEstimado > 0);
-  const pagoPorConsumo = ticket.modoPagoMesa === 'POR_CONSUMO';
-  const clienteIdsCuenta = new Set(participantes.map((participante) => participante.clienteId));
-  const soloBoletasIndividuales = pagoPorConsumo &&
-    participantes.length > 0;
-  const detallesSinCombo = ticket.detalles.filter((detalle) =>
-    !detalle.pedidoComboId &&
-    (!pagoPorConsumo || (detalle.clienteId != null && clienteIdsCuenta.has(detalle.clienteId))),
-  );
-  const combos = (ticket.combos ?? []).filter((combo) =>
-    !pagoPorConsumo || (combo.clienteId != null && clienteIdsCuenta.has(combo.clienteId)),
-  );
+  const cajaCerrada = (caja.aperturada ?? 'N') === 'N' || Boolean(caja.cierrePendiente);
+  const soloBoletaIndividual = participante !== null;
   const cantidadItems = detallesSinCombo.length + combos.length;
   const cents = (value: string | number) => Math.round(Number(value) * 100);
   const pagosCalculados: (Draft & { montoAplicado: number })[] = [];
   for (const pago of pagos) {
-    const metodo = metodos.find((item) => item.id === pago.metodoPagoId);
+    const metodo = metodos.find((itemMetodo) => itemMetodo.id === pago.metodoPagoId);
     let montoAplicado = Number(pago.monto);
     if (metodo?.afectaEfectivo) {
-      const limite = pagoPorConsumo
-        ? participantes.find((participante) => participante.clienteId === pago.clienteId)?.consumoEstimado ?? 0
-        : ticket.total;
-      const asignado = pagosCalculados.reduce((sum, anterior) => {
-        if (pagoPorConsumo && anterior.clienteId !== pago.clienteId) return sum;
-        return sum + (Number.isFinite(anterior.montoAplicado) ? cents(anterior.montoAplicado) : 0);
-      }, 0);
+      const asignado = pagosCalculados.reduce(
+        (sum, anterior) => sum + (Number.isFinite(anterior.montoAplicado) ? cents(anterior.montoAplicado) : 0),
+        0,
+      );
       const recibido = Number(pago.recibido);
       const recibidoCentimos = Number.isFinite(recibido) ? Math.max(0, cents(recibido)) : 0;
-      montoAplicado = Math.max(0, Math.min(recibidoCentimos, cents(limite) - asignado)) / 100;
+      montoAplicado = Math.max(0, Math.min(recibidoCentimos, cents(totalCobrar) - asignado)) / 100;
     }
     pagosCalculados.push({ ...pago, montoAplicado });
   }
@@ -650,16 +673,9 @@ function CobroModal({
     (sum, pago) => sum + (Number.isFinite(pago.montoAplicado) ? cents(pago.montoAplicado) : 0),
     0,
   );
-  const pagosCubrenTotal = totalPagos === cents(ticket.total);
-  const faltanAportes = pagoPorConsumo && (
-    participantes.length === 0 ||
-    participantes.some((participante) => pagosCalculados
-      .filter((pago) => pago.clienteId === participante.clienteId)
-      .reduce((sum, pago) => sum + (Number.isFinite(pago.montoAplicado) ? cents(pago.montoAplicado) : 0), 0)
-      !== cents(participante.consumoEstimado))
-  );
+  const pagosCubrenTotal = totalPagos === cents(totalCobrar);
   const lineaInvalida = pagosCalculados.some((pago) => {
-    const metodo = metodos.find((item) => item.id === pago.metodoPagoId);
+    const metodo = metodos.find((itemMetodo) => itemMetodo.id === pago.metodoPagoId);
     const monto = pago.montoAplicado;
     if (!metodo || !Number.isFinite(monto) || monto <= 0) return true;
     if (metodo.afectaEfectivo && (!Number.isFinite(Number(pago.recibido)) || cents(pago.recibido) < cents(monto))) return true;
@@ -722,27 +738,26 @@ function CobroModal({
       if (tipoDocumento === '01' && (!datosRuc || datosRuc.ruc !== rucEmpresa)) {
         throw new Error('FACTURA_CLIENTE_REQUERIDO');
       }
-      if (soloBoletasIndividuales && tipoDocumento !== '03') {
-        throw new Error('Las cuentas individuales de mozo solo admiten boletas');
+      if (soloBoletaIndividual && tipoDocumento !== '03') {
+        throw new Error('Las cuentas individuales solo admiten boletas');
       }
       if (tipoDocumento === '01' && (datosRuc?.direccion?.length ?? 0) > 150) {
         throw new Error('DIRECCION_EMPRESA_INVALIDA');
       }
       if (!pagosCubrenTotal) throw new Error('PAGOS_NO_CUBREN_TOTAL');
       if (lineaInvalida) throw new Error('PAGO_INCOMPLETO');
-      if (faltanAportes) throw new Error('APORTES_PENDIENTES');
       await onCobrar({
         pedidoId: ticket.id,
         cajaId,
         tipoDocumento,
-        clienteId: null,
+        clienteId: participante?.clienteId ?? null,
         empresa: tipoDocumento === '01' && datosRuc ? {
           razonSocial: datosRuc.razonSocial,
           direccion: datosRuc.direccion ?? '',
           ruc: datosRuc.ruc,
         } : undefined,
         pagos: pagosCalculados.map((pago) => {
-          const metodo = metodos.find((item) => item.id === pago.metodoPagoId);
+          const metodo = metodos.find((itemMetodo) => itemMetodo.id === pago.metodoPagoId);
           return {
             metodoPagoId: pago.metodoPagoId,
             monto: pago.montoAplicado,
@@ -752,24 +767,13 @@ function CobroModal({
             clienteId: pago.clienteId,
           };
         }),
-        ...(pagoPorConsumo
-          ? {
-              aportes: participantes.map((participante) => ({
-                clienteId: participante.clienteId,
-                monto: Number((pagosCalculados
-                  .filter((pago) => pago.clienteId === participante.clienteId)
-                  .reduce((sum, pago) => sum + pago.montoAplicado, 0)).toFixed(2)),
-                referencia: pagosCalculados.find((pago) => pago.clienteId === participante.clienteId)?.referencia ?? '',
-              })),
-            }
-          : {}),
       });
     } catch (e) {
       setError(e instanceof Error ? mensajeCaja(e.message) : 'No se pudo registrar el cobro');
     } finally {
       setBusy(false);
     }
-  }, [onCobrar, ticket, cajaId, tipoDocumento, rucEmpresa, datosRuc, pagosCalculados, metodos, pagosCubrenTotal, lineaInvalida, pagoPorConsumo, soloBoletasIndividuales, participantes, faltanAportes]);
+  }, [onCobrar, ticket, participante, cajaId, tipoDocumento, rucEmpresa, datosRuc, pagosCalculados, metodos, pagosCubrenTotal, lineaInvalida, soloBoletaIndividual]);
 
   useEffect(() => {
     const cerrarConEscape = (event: KeyboardEvent) => {
@@ -798,12 +802,13 @@ function CobroModal({
             <div className="caja-cobro-meta">
               <span>{ticket.mesaId ? `Mesa ${ticket.mesaId}` : 'Delivery'}</span>
               <span>{cantidadItems} {cantidadItems === 1 ? 'ítem' : 'ítems'}</span>
-              {soloBoletasIndividuales && <span>{participantes.length} cuentas</span>}
+              {participante && <span>{participante.nombre}</span>}
+              <span>{caja.nombre}</span>
             </div>
           </div>
           <div className="caja-cobro-header-total">
             <span>Total a cobrar</span>
-            <strong>{fmtPEN(ticket.total)}</strong>
+            <strong>{fmtPEN(totalCobrar)}</strong>
           </div>
           <button
             type="button"
@@ -840,43 +845,9 @@ function CobroModal({
               </div>
               <div className="caja-cobro-order-total">
                 <span>Consumo</span>
-                <strong>{fmtPEN(ticket.total)}</strong>
+                <strong>{fmtPEN(totalCobrar)}</strong>
               </div>
             </section>
-
-            <div className="caja-cobro-overview-side">
-              <section className="caja-cobro-section caja-cobro-cashbox">
-                <label htmlFor="caja-cobro-select">Caja de cobro</label>
-                <select id="caja-cobro-select" className="select" value={cajaId} onChange={(e) => setCaja(Number(e.target.value))}>
-                  {cajas.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.nombre}
-                    </option>
-                  ))}
-                </select>
-              </section>
-
-              {pagoPorConsumo && (
-                <section className="caja-cobro-section caja-cobro-participants">
-                  <div className="caja-cobro-section-heading">
-                    <strong>Cuentas independientes</strong>
-                    <span>Boletas separadas</span>
-                  </div>
-                  <div className="caja-cobro-participant-list">
-                    {participantes.map((participante) => {
-                      const asignado = pagosCalculados
-                        .filter((pago) => pago.clienteId === participante.clienteId)
-                        .reduce((sum, pago) => sum + (Number.isFinite(pago.montoAplicado) ? cents(pago.montoAplicado) : 0), 0);
-                      return <div key={participante.clienteId} className="caja-cobro-participant">
-                        <strong>{participante.nombre}{participante.esOrganizador ? ' · Organizador' : ''}</strong>
-                        <span>Consumo {fmtPEN(participante.consumoEstimado)}</span>
-                        <small>Asignado {fmtPEN(asignado / 100)}</small>
-                      </div>;
-                    })}
-                  </div>
-                </section>
-              )}
-            </div>
           </div>
 
           <section className="caja-cobro-section caja-cobro-payments">
@@ -929,17 +900,6 @@ function CobroModal({
                     Quitar
                   </button>
                 </div>
-                {pagoPorConsumo && (
-                  <select
-                    className="select"
-                    aria-label="Integrante que realiza el pago"
-                    value={pago.clienteId ?? ''}
-                    onChange={(event) => actualizarPago(pago.key, { clienteId: event.target.value ? Number(event.target.value) : null })}
-                  >
-                    <option value="">Selecciona quién paga</option>
-                    {participantes.map((person) => <option key={person.clienteId} value={person.clienteId}>{person.nombre}</option>)}
-                  </select>
-                )}
                 {efectivo && (
                   <>
                     <span className="caja-cobro-applied">
@@ -987,9 +947,9 @@ function CobroModal({
             <div className="caja-cobro-section-heading">
               <div>
                 <strong>Comprobante</strong>
-                <span>{soloBoletasIndividuales ? 'Cada cuenta genera su propia boleta.' : 'Elige el documento que solicita el cliente.'}</span>
+                <span>{soloBoletaIndividual ? 'Esta cuenta genera su propia boleta.' : 'Elige el documento que solicita el cliente.'}</span>
               </div>
-              {!soloBoletasIndividuales && (
+              {!soloBoletaIndividual && (
                 <select className="select" value={tipoDocumento} onChange={(e) => setTipoDocumento(e.target.value)}>
                   <option value="03">Boleta</option>
                   <option value="01">Factura</option>
@@ -1061,8 +1021,8 @@ function CobroModal({
           )}
           <div className="caja-cobro-footer-actions">
             <p>
-              {soloBoletasIndividuales
-                ? 'Se emitirá una boleta independiente por cada cuenta.'
+              {soloBoletaIndividual
+                ? 'Se emitirá una boleta individual para esta cuenta.'
                 : 'Se emitirá una venta y un comprobante.'} Los medios se registran individualmente y solo el efectivo aumenta el arqueo físico.
             </p>
             <div>
@@ -1070,7 +1030,7 @@ function CobroModal({
               <button
                 type="button"
                 className="btn btn-gold"
-                disabled={busy || cajaCerrada || lineaInvalida || !pagosCubrenTotal || faltanAportes || pagos.length === 0}
+                disabled={busy || cajaCerrada || lineaInvalida || !pagosCubrenTotal || pagos.length === 0}
                 onClick={() => void enviar()}
               >
                 {busy ? 'Procesando cobro…' : 'Confirmar cobro'}
@@ -1097,6 +1057,9 @@ function LineaComboCobro({ combo }: { combo: TicketCombo }) {
   );
 }
 
+/** Valor de UI para el flujo de rendición en el select de conceptos (no es un concepto real de la BD). */
+const CONCEPTO_RENDICION = -1;
+
 function CajaMovimientoForm({
   cajaId,
   conceptos,
@@ -1116,8 +1079,10 @@ function CajaMovimientoForm({
   const [banco, setBanco] = useState('');
   const [enviando, setEnviando] = useState(false);
   const [feedback, setFeedback] = useState<StaffFeedback | null>(null);
+  const [rendicionAbierta, setRendicionAbierta] = useState(false);
   const metodo = metodos.find((item) => item.id === metodoPagoId);
   const requiereBanco = metodo?.nombre.toUpperCase().includes('TRANSF') ?? false;
+  const esRendicion = conceptoId === CONCEPTO_RENDICION;
 
   const registrar = async () => {
     setEnviando(true);
@@ -1156,32 +1121,66 @@ function CajaMovimientoForm({
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 8 }}>
         <select className="select" value={conceptoId} onChange={(event) => setConceptoId(Number(event.target.value))} aria-label="Concepto">
           {conceptos.map((item) => <option key={item.id} value={item.id}>{item.tipoMovimiento} · {item.nombre}</option>)}
+          <option value={CONCEPTO_RENDICION}>Efectivo de repartidor</option>
         </select>
-        <select className="select" value={metodoPagoId} onChange={(event) => setMetodoPagoId(Number(event.target.value))} aria-label="Medio del movimiento">
-          {metodos.map((item) => <option key={item.id} value={item.id}>{item.nombre}</option>)}
-        </select>
-        <NumericInput className="input" min="0.01" step="0.01" placeholder="Monto" value={monto} onChange={(event) => setMonto(event.target.value)} />
-        <input className="input" maxLength={200} placeholder="Descripción" value={descripcion} onChange={(event) => setDescripcion(event.target.value)} />
-        {metodo?.requiereReferencia && (
-          <input className="input" maxLength={30} placeholder="Operación / referencia" value={referencia} onChange={(event) => setReferencia(event.target.value)} />
+        {esRendicion ? (
+          <button type="button" className="btn btn-gold" onClick={() => setRendicionAbierta(true)}>
+            Abrir rendición de repartidor
+          </button>
+        ) : (
+          <>
+            <select className="select" value={metodoPagoId} onChange={(event) => setMetodoPagoId(Number(event.target.value))} aria-label="Medio del movimiento">
+              {metodos.map((item) => <option key={item.id} value={item.id}>{item.nombre}</option>)}
+            </select>
+            <NumericInput className="input" min="0.01" step="0.01" placeholder="Monto" value={monto} onChange={(event) => setMonto(event.target.value)} />
+            <input className="input" maxLength={200} placeholder="Descripción" value={descripcion} onChange={(event) => setDescripcion(event.target.value)} />
+            {metodo?.requiereReferencia && (
+              <input className="input" maxLength={30} placeholder="Operación / referencia" value={referencia} onChange={(event) => setReferencia(event.target.value)} />
+            )}
+            {requiereBanco && (
+              <input className="input" maxLength={60} placeholder="Banco" value={banco} onChange={(event) => setBanco(event.target.value)} />
+            )}
+            <button
+              type="button"
+              className="btn btn-gold"
+              disabled={enviando || !Number.isFinite(Number(monto)) || Number(monto) <= 0 || descripcion.trim().length < 3 || (metodo?.requiereReferencia && !referencia.trim()) || (requiereBanco && !banco.trim())}
+              onClick={() => void registrar()}
+            >
+              {enviando ? 'Registrando…' : 'Registrar'}
+            </button>
+          </>
         )}
-        {requiereBanco && (
-          <input className="input" maxLength={60} placeholder="Banco" value={banco} onChange={(event) => setBanco(event.target.value)} />
-        )}
-        <button
-          type="button"
-          className="btn btn-gold"
-          disabled={enviando || !Number.isFinite(Number(monto)) || Number(monto) <= 0 || descripcion.trim().length < 3 || (metodo?.requiereReferencia && !referencia.trim()) || (requiereBanco && !banco.trim())}
-          onClick={() => void registrar()}
-        >
-          {enviando ? 'Registrando…' : 'Registrar'}
-        </button>
       </div>
       <p style={{ color: 'var(--text-muted)', fontSize: 12, marginBottom: 0 }}>
-        Ingresos, egresos, devoluciones y ajustes quedan asociados al turno activo. Los medios digitales no alteran el efectivo esperado.
+        {esRendicion
+          ? 'Registra el efectivo entregado por el repartidor. Abre la rendición real: concilia los pedidos entregados y genera los movimientos de caja correspondientes.'
+          : 'Ingresos, egresos, devoluciones y ajustes quedan asociados al turno activo. Los medios digitales no alteran el efectivo esperado.'}
       </p>
       {feedback && (
         <StaffFeedbackModal feedback={feedback} onClose={() => setFeedback(null)} />
+      )}
+      {rendicionAbierta && (
+        <div className="rendicion-modal-veil" onClick={() => setRendicionAbierta(false)}>
+          <section
+            className="rendicion-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="rendicion-modal-title"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <header className="rendicion-modal__head">
+              <div>
+                <span className="rendicion-modal__eyebrow">Caja · Efectivo de repartidor</span>
+                <h2 id="rendicion-modal-title">Rendición de repartidor</h2>
+                <p>Concilia los pedidos entregados y confirma el efectivo recibido.</p>
+              </div>
+              <button type="button" className="y-btn ghost" onClick={() => setRendicionAbierta(false)}>Cerrar</button>
+            </header>
+            <div className="rendicion-modal__body">
+              <RendicionRegistro />
+            </div>
+          </section>
+        </div>
       )}
     </section>
   );

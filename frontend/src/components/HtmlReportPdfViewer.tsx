@@ -1,6 +1,7 @@
 import { useEffect, useState, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
+const isAndroid = /Android/.test(navigator.userAgent);
 
 interface HtmlReportPdfState {
   url: string | null;
@@ -233,11 +234,15 @@ export function HtmlReportPdfViewer({
         </header>
         <div style={{ flex: 1, minHeight: 0, overflow: 'auto', background: '#525659' }}>
           {pdfUrl ? (
-            <iframe
-              title={frameTitle ?? `Visor PDF: ${title}`}
-              src={pdfUrl}
-              style={{ display: 'block', width: '100%', height: '100%', minHeight: 360, border: 0, background: '#525659' }}
-            />
+            isAndroid ? (
+              <a href={pdfUrl} target="_blank" rel="noopener" style={{ display: 'block', width: '100%', height: '100%', minHeight: 360, background: '#525659', color: '#fff', textAlign: 'center', lineHeight: '360px' }}>Abrir PDF en Android</a>
+            ) : (
+              <iframe
+                title={frameTitle ?? `Visor PDF: ${title}`}
+                src={pdfUrl}
+                style={{ display: 'block', width: '100%', height: '100%', minHeight: 360, border: 0, background: '#525659' }}
+              />
+            )
           ) : error ? (
             <p role="alert" style={{ margin: 20, padding: 16, borderRadius: 10, background: '#fff' }}>{error}</p>
           ) : (

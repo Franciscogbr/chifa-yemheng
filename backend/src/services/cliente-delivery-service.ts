@@ -3,7 +3,6 @@ import type { SugerirCostoResult } from '../repositories/delivery-repository.js'
 import { crearDeliveryCliente, getDeliveryActivoCliente, getDeliveriesCliente, getDeliveryComprobante, getDeliveryDetalle, getDeliveryUbicacion } from '../repositories/cliente-delivery-repository.js';
 import { getParametrosNegocio, sugerirCosto } from '../repositories/delivery-repository.js';
 import { DeliveryError } from '../models/delivery.js';
-import { agregarComboDeCliente } from '../repositories/pedidos-repository.js';
 
 const AUTOSERVICIO_USER_ID = 1;
 
@@ -23,15 +22,6 @@ export async function crearDeliveryClienteService(input: {
   // Limite duro de entrega para el cliente (BR-GPS-003); el staff puede forzar desde su propio flujo.
   if (!dentroCobertura) throw new DeliveryError('FUERA_DE_COBERTURA');
   const delivery = await crearDeliveryCliente({ ...input, costoEnvio: costoSugerido }, pc, AUTOSERVICIO_USER_ID);
-  for (const combo of input.combos ?? []) {
-    await agregarComboDeCliente(
-      delivery.pedidoId,
-      input.clienteId,
-      combo.comboId,
-      combo.cantidad,
-      combo.nota ?? '',
-    );
-  }
   return delivery;
 }
 

@@ -1,6 +1,8 @@
 import { supabase } from '../config/supabase.js';
 import { updateAudit } from '../utils/auditoria.js';
 
+export type EstadoRendicionPedido = 'P' | 'R' | 'N';
+
 export interface PendienteRendicionItem {
   idPedidoDelivery: number;
   pedidoId: number;
@@ -9,9 +11,9 @@ export interface PendienteRendicionItem {
   total: number;
   metodoPago: string;
   fechaEntrega: string;
-  estadoRendicion: 'P';
-  avisoEntregado: boolean;
-  fechaAviso: string | null;
+  estadoRendicion: EstadoRendicionPedido;
+  fechaRendicion: string | null;
+  motivoNoRendido: string | null;
 }
 
 export interface RendicionRegistrarInput {
@@ -79,7 +81,8 @@ interface PedidoRendicionRow {
   id_pedido: number;
   direccion_entrega: string;
   f_entrega: string | null;
-  f_aviso_rendicion: string | null;
+  f_no_rendido: string | null;
+  motivo_no_rendido: string | null;
   pedido?: {
     cliente?: {
       persona?: PersonaRendicionRow | PersonaRendicionRow[] | null;
@@ -96,7 +99,8 @@ const PEDIDO_EMBED = `
   id_pedido,
   direccion_entrega,
   f_entrega,
-  f_aviso_rendicion,
+  f_no_rendido,
+  motivo_no_rendido,
   pedido:pedido!inner(
     cliente:cliente!fk_pedido_cliente!inner(
       persona:persona!inner(nombre, ap_paterno)
@@ -182,26 +186,31 @@ function mapHistorial(row: Record<string, unknown>): RendicionHistorial {
   };
 }
 
-async function idsPedidosRendidos(pedidoIds: number[]): Promise<Set<number>> {
-  if (pedidoIds.length === 0) return new Set();
+async function rendicionesPorPedido(pedidoIds: number[]): Promise<Map<number, string>> {
+  if (pedidoIds.length === 0) return new Map();
   const { data, error } = await supabase
     .from('rendicion_delivery_detalle')
-    .select('id_pedido')
+    .select('id_pedido, rendicion:rendicion_delivery!fk_rendicion_detalle_cabecera(feccre)')
     .in('id_pedido', pedidoIds);
   if (error) throw new Error(`RENDIDOS_FAIL: ${error.message}`);
 
   const { data: legacy, error: legacyError } = await supabase
     .from('movimiento_caja')
-    .select('id_pedido')
+    .select('id_pedido, feccre')
     .in('id_pedido', pedidoIds)
     .eq('estado', 'A')
     .ilike('descripcion', 'Rendición delivery repartidor %');
   if (legacyError) throw new Error(`RENDIDOS_LEGACY_FAIL: ${legacyError.message}`);
 
-  return new Set([
-    ...(data ?? []).map((row) => Number(row.id_pedido)),
-    ...(legacy ?? []).map((row) => Number(row.id_pedido)),
-  ]);
+  const mapa = new Map<number, string>();
+  for (const row of (legacy ?? []) as Array<{ id_pedido: number; feccre: string | null }>) {
+    mapa.set(Number(row.id_pedido), row.feccre ?? '');
+  }
+  const detalle = (data ?? []) as unknown as Array<{ id_pedido: number; rendicion: { feccre: string } | { feccre: string }[] | null }>;
+  for (const row of detalle) {
+    mapa.set(Number(row.id_pedido), one(row.rendicion)?.feccre ?? '');
+  }
+  return mapa;
 }
 
 export async function listarRepartidoresRendicion(): Promise<Array<{ id: number; nombre: string }>> {
@@ -231,7 +240,7 @@ export async function listarRepartidoresRendicion(): Promise<Array<{ id: number;
   });
 }
 
-export async function listarPendientesRendicion(repartidorId: number): Promise<PendienteRendicionItem[]> {
+export async function listarRendicionRepartidor(repartidorId: number): Promise<PendienteRendicionItem[]> {
   const { data, error } = await supabase
     .from('pedido_delivery')
     .select(PEDIDO_EMBED)
@@ -243,21 +252,30 @@ export async function listarPendientesRendicion(repartidorId: number): Promise<P
   if (error) throw new Error(`PENDIENTES_RENDICION_FAIL: ${error.message}`);
 
   const filas = (data ?? []) as unknown as PedidoRendicionRow[];
-  const rendidos = await idsPedidosRendidos(filas.map((row) => Number(row.id_pedido)));
-  return filas
-    .filter((row) => !rendidos.has(Number(row.id_pedido)))
-    .map((row) => ({
+  const rendidos = await rendicionesPorPedido(filas.map((row) => Number(row.id_pedido)));
+  return filas.map((row) => {
+    const pedidoId = Number(row.id_pedido);
+    const fechaRendicion = rendidos.get(pedidoId) ?? null;
+    const noRendido = (row.f_no_rendido ?? null) !== null;
+    const estado: EstadoRendicionPedido = fechaRendicion ? 'R' : noRendido ? 'N' : 'P';
+    return {
       idPedidoDelivery: Number(row.id_pedidodelivery),
-      pedidoId: Number(row.id_pedido),
+      pedidoId,
       cliente: nombreCliente(row),
       direccion: row.direccion_entrega,
       total: totalPedido(row),
       metodoPago: [...new Set(pagosEfectivo(row).map((pago) => pago.metodo_pago?.n_metodopago).filter(Boolean))].join(', ') || 'Efectivo',
       fechaEntrega: row.f_entrega ?? '',
-      estadoRendicion: 'P',
-      avisoEntregado: row.f_aviso_rendicion !== null,
-      fechaAviso: row.f_aviso_rendicion,
-    }));
+      estadoRendicion: estado,
+      fechaRendicion,
+      motivoNoRendido: row.motivo_no_rendido ?? null,
+    };
+  });
+}
+
+export async function listarPendientesRendicion(repartidorId: number): Promise<PendienteRendicionItem[]> {
+  const items = await listarRendicionRepartidor(repartidorId);
+  return items.filter((item) => item.estadoRendicion === 'P');
 }
 
 export async function avisarEntregaEfectivo(
@@ -276,6 +294,38 @@ export async function avisarEntregaEfectivo(
   });
   if (error) throw new Error(`AVISO_RENDICION_FAIL: ${error.message}`);
   if (data !== true) throw new Error('AVISO_RENDICION_FAIL: NO_CONFIRMADO');
+}
+
+export async function marcarNoRendido(
+  repartidorId: number,
+  idsDelivery: number[],
+  motivo: string | undefined,
+  usuarioId: number,
+  logeo: string,
+  pc = '',
+): Promise<number> {
+  const ids = [...idsDelivery];
+  if (
+    !Number.isInteger(repartidorId) || repartidorId <= 0
+    || ids.length === 0 || ids.length > 100
+    || new Set(ids).size !== ids.length
+    || (motivo ?? '').length > 500
+  ) {
+    throw new Error('VALIDATION_ERROR');
+  }
+
+  const { data, error } = await supabase.rpc('fn_marcar_no_rendido_delivery', {
+    p_id_empleado: repartidorId,
+    p_ids_delivery: ids,
+    p_motivo: motivo?.trim() || null,
+    p_id_usuario: usuarioId,
+    p_logeo: logeo,
+    p_pc: pc || null,
+  });
+  if (error) throw new Error(`MARCAR_NO_RENDIDO_FAIL: ${error.message}`);
+  const marcados = (data as { marcados?: number } | null)?.marcados;
+  if (typeof marcados !== 'number') throw new Error('MARCAR_NO_RENDIDO_FAIL: RESULTADO_INVALIDO');
+  return marcados;
 }
 
 export async function registrarRendicion(

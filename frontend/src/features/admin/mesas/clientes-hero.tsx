@@ -79,7 +79,6 @@ export function ClientesHero({
       {/* Tarjetas de clientes */}
       <div className={`grid grid-cols-1 md:grid-cols-2 ${esCuentaUnica ? 'lg:grid-cols-2' : 'lg:grid-cols-3'} gap-4`}>
         {clientes.map((cliente) => {
-          const esOrganizador = cliente.esOrganizador;
           const tipoDocIcon = ICON_POR_TIPO_DOC[cliente.tipoDocumento] || 'badge';
           const porcentaje =
             totalComanda > 0
@@ -89,35 +88,25 @@ export function ClientesHero({
           return (
             <article
               key={cliente.clienteId}
-              className={`rounded-xl p-4 border shadow-sm hover:shadow-md transition-all ${
-                esOrganizador
-                  ? 'border-[#A61E22] bg-[#F5F0EF]'
-                  : 'border-[#F5F5F5] bg-white'
-              }`}
+              className="rounded-xl p-4 border shadow-sm hover:shadow-md transition-all border-[#F5F5F5] bg-white"
             >
               <div className="flex items-start justify-between gap-3 mb-2">
                 <div className="flex items-center gap-2">
                   <span
-                    className={`rounded-full p-1.5 ${
-                      esOrganizador ? 'bg-[#A61E22]/15 text-[#A61E22]' : 'bg-[#22C55E]/15 text-[#22C55E]'
-                    }`}
-                    title={esOrganizador ? 'Organizador de la comanda' : 'Participante'}
+                    className="rounded-full p-1.5 bg-[#22C55E]/15 text-[#22C55E]"
+                    title="Participante"
                   >
                     <span className="material-symbols-outlined text-[14px]">
-                      {esOrganizador ? 'person_pin' : 'person'}
+                      person
                     </span>
                   </span>
-                  <span className={`text-xs font-bold uppercase tracking-wider ${
-                    esOrganizador ? 'text-[#A61E22]' : 'text-[#22C55E]'
-                  }`}>
-                    {esOrganizador ? 'ORGANIZADOR' : 'PARTICIPANTE'}
+                  <span className="text-xs font-bold uppercase tracking-wider text-[#22C55E]">
+                    PARTICIPANTE
                   </span>
                 </div>
                 {!esCuentaUnica && (
                   <span
-                    className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                      esOrganizador ? 'bg-[#A61E22]/15 text-[#A61E22]' : 'bg-[#22C55E]/15 text-[#22C55E]'
-                    }`}
+                    className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold bg-[#22C55E]/15 text-[#22C55E]"
                   >
                     <span className="material-symbols-outlined text-[10px]">{tipoDocIcon}</span>
                     {cliente.tipoDocumento}

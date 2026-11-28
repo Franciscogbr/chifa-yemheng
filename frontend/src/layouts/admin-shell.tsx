@@ -53,8 +53,7 @@ const GRUPOS: Grupo[] = [
     titulo: 'Operaciones',
     items: [
       { to: '/admin/pedidos', icono: 'point_of_sale', label: 'Pedidos', roles: ADMIN_ROLES.orders },
-      { to: '/admin/pedidos-delivery', icono: 'delivery_dining', label: 'Pedidos Delivery', roles: ADMIN_ROLES.delivery },
-      { to: '/admin/delivery', icono: 'local_shipping', label: 'Delivery Staff', roles: ADMIN_ROLES.delivery },
+      { to: '/admin/delivery', icono: 'delivery_dining', label: 'Pedidos Delivery', roles: ADMIN_ROLES.delivery },
       { to: '/admin/parametros-delivery', icono: 'pin_drop', label: 'Parámetros Delivery', roles: ADMIN_ROLES.admin },
       { to: '/admin/cocina', icono: 'kitchen', label: 'Cocina', roles: ADMIN_ROLES.kitchen },
       { to: '/admin/mozo', icono: 'room_service', label: 'Mozo', roles: ADMIN_ROLES.waiter },
@@ -149,7 +148,7 @@ export function AdminShell() {
     `flex items-center gap-3 rounded-lg px-4 py-2.5 text-sm transition-colors ${
       isActive
         ? 'border-l-4 border-[#F2C94C] bg-[#A61E22] font-semibold text-white'
-        : 'text-[#F2C94C]/90 hover:bg-[#A61E22] hover:text-white'
+        : 'text-white hover:bg-[#A61E22]'
     }`;
 
   const sidebar = (

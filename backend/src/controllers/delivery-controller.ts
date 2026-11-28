@@ -104,6 +104,10 @@ export async function patchEntregar(req: Request, res: Response): Promise<void> 
   try {
     res.json(await entregarService(Number(req.params['id']), s.logeo, s.pc));
   } catch (e) {
+    if (e instanceof DeliveryError && (e.code === 'INVALID_STATE' || e.code === 'VENTA_NO_EXISTE')) {
+      res.status(409).json({ error: e.code });
+      return;
+    }
     if (e instanceof DeliveryError && e.code === 'NOT_FOUND') {
       res.status(404).json({ error: 'NOT_FOUND' });
       return;

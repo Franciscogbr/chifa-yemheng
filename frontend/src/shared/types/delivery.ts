@@ -57,6 +57,8 @@ export interface DeliveryListaShared {
   total: number;
 }
 
+export type EstadoRendicionPedido = 'P' | 'R' | 'N';
+
 export interface PorRendirShared {
   idPedidoDelivery: number;
   pedidoId: number;
@@ -65,7 +67,7 @@ export interface PorRendirShared {
   total: number;
   metodoPago: string;
   fechaEntrega: string;
-  estadoRendicion: 'P';
-  avisoEntregado: boolean;
-  fechaAviso: string | null;
+  estadoRendicion: EstadoRendicionPedido;
+  fechaRendicion: string | null;
+  motivoNoRendido: string | null;
 }

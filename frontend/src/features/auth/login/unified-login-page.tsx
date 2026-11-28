@@ -384,7 +384,7 @@ export function UnifiedLoginPage() {
                 Yemheng <span className="font-[Newsreader] text-xs font-normal tracking-normal text-[#d97707] italic">益恒</span>
               </span>
               <span className="text-[10px] font-semibold tracking-[0.2em] text-[#e4beb9]/70 uppercase">
-                Chifa Tradicional · Lima
+                Chifa Tradicional
               </span>
             </div>
           </div>

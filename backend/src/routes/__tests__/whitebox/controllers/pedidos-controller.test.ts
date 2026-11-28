@@ -146,6 +146,18 @@ describe('Caja blanca - pedidos-controller', () => {
       await patchPreparacion(mockReq, mockRes);
       expect(mockRes.body).toEqual({ ok: true });
     });
+
+    it('devuelve 422 cuando un plato no tiene receta activa', async () => {
+      mockReq.body = { estado: 'L' };
+      mockReq.params = { idDetalle: '1' };
+      mockReq.user = makeMockUser();
+      vi.spyOn(pedidosService, 'cambiarPreparacionService').mockRejectedValue(
+        new PedidoError('RECETA_NO_CONFIGURADA'),
+      );
+      await patchPreparacion(mockReq, mockRes);
+      expect(mockRes.status).toHaveBeenCalledWith(422);
+      expect(mockRes.body).toEqual({ error: 'RECETA_NO_CONFIGURADA' });
+    });
   });
 
   describe('patchAnular', () => {

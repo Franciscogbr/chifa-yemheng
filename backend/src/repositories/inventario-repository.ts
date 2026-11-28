@@ -113,7 +113,11 @@ export async function crearMovimiento(input: MovimientoCreate, usuarioId: number
     p_pc: pc,
   });
   if (error) {
-    if (error.message.includes('PRODUCTO_INVALIDO') || error.message.includes('STOCK_INSUFICIENTE')) {
+    if (
+      error.message.includes('PRODUCTO_INVALIDO')
+      || error.message.includes('STOCK_INSUFICIENTE')
+      || error.message.includes('STOCK_RESERVADO')
+    ) {
       throw new Error(error.message);
     }
     throw new Error(`DB_CREATE_FAIL: ${error.message}`);

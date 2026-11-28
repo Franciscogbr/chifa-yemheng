@@ -300,7 +300,7 @@ describe('Delivery · repartidor', () => {
   it('GET /repartidor/por-rendir → 200', async () => {
     const res = await request(app)
       .get('/api/v1/repartidor/por-rendir')
-      .set('Authorization', `Bearer ${T_DELIVERY_SIN_VER}`)
+      .set('Authorization', `Bearer ${T_DELIVERY}`)
     expect(res.status).toBe(200)
   })
 

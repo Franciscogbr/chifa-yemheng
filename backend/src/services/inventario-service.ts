@@ -20,6 +20,7 @@ export async function crearMovimientoService(input: MovimientoCreate, usuarioId:
     const msg = err instanceof Error ? err.message : String(err);
     if (msg.includes('PRODUCTO_INVALIDO')) throw new InventarioError('PRODUCTO_INVALIDO');
     if (msg.includes('STOCK_INSUFICIENTE')) throw new InventarioError('STOCK_INSUFICIENTE');
+    if (msg.includes('STOCK_RESERVADO')) throw new InventarioError('STOCK_RESERVADO');
     throw err;
   }
 }

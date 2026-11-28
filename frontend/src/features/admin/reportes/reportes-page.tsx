@@ -5,6 +5,9 @@ import { leerPermisos, leerToken } from '../../auth/login/auth-service';
 import { exportarReportesExcel, exportarReportesPdf, type ReporteExportable } from './reportes-export';
 import { TablaReporte } from '@/shared/ui/TablaReporte';
 import { CajaActa } from '../../staff/caja/CajaActa';
+import { ComprobanteFactura } from '../../staff/caja/ComprobanteFactura';
+import { ComprobanteTicket } from '../../staff/caja/ComprobanteTicket';
+import { RendicionHistorial } from '../../caja/rendicion/RendicionHistorial';
 
 import { API_URL } from '../../../lib/api-url';
 
@@ -35,7 +38,8 @@ type ReportTab =
   | 'reservas-estado'
   | 'tipo-cliente'
   | 'comparacion'
-  | 'caja-resumen';
+  | 'caja-resumen'
+  | 'rendiciones';
 
 const CATEGORIAS: Record<
   string,
@@ -51,7 +55,7 @@ const CATEGORIAS: Record<
   },
   caja: {
     label: 'Caja y pagos',
-    tabs: ['arqueo', 'pagos', 'pagos-operacion', 'movimientos', 'caja-resumen'],
+    tabs: ['arqueo', 'pagos', 'pagos-operacion', 'movimientos', 'caja-resumen', 'rendiciones'],
   },
   delivery: {
     label: 'Clientes y delivery',
@@ -93,6 +97,7 @@ const TAB_LABEL: Record<ReportTab, string> = {
   'tipo-cliente': 'Tipo de cliente',
   comparacion: 'Comparación de periodos',
   'caja-resumen': 'Resumen de caja',
+  rendiciones: 'Rendiciones de delivery',
 };
 
 const CLASES_CATEGORIA: Record<string, { bg: string; text: string; border: string }> = {
@@ -175,7 +180,11 @@ export function AdminReportesPage() {
   const puedeVerActa = leerPermisos().some((permiso) =>
     ['CAJ_VALIDAR_CIERRE', 'VEN_COBRAR', 'CAJ_APERTURAR', 'CAJA_APERTURA', 'CAJ_CERRAR'].includes(permiso),
   );
+  const puedeVerComprobante = leerPermisos().some((permiso) =>
+    ['CAJ_VALIDAR_CIERRE', 'VEN_COBRAR', 'CAJ_APERTURAR', 'CAJA_APERTURA'].includes(permiso),
+  );
   const [actaAbierta, setActaAbierta] = useState<number | null>(null);
+  const [comprobanteAbierto, setComprobanteAbierto] = useState<{ idVenta: number; tipoDocumento: string } | null>(null);
   const [categoria, setCategoria] = useState<string>('ventas');
   const [tab, setTab] = useState<ReportTab>('ventas');
   const [desde, setDesde] = useState('');
@@ -773,6 +782,7 @@ export function AdminReportesPage() {
       </header>
 
 
+      {tabValido !== 'rendiciones' && (
       <section style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12, marginBottom: 16 }}>
         {[
           { label: 'Ventas del periodo', value: fmt(ventasFiltradas.reduce((total, row) => total + row.total, 0)) },
@@ -785,6 +795,7 @@ export function AdminReportesPage() {
           </article>
         ))}
       </section>
+      )}
 
       <div className="mb-3">
         <p style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--text-muted)', marginBottom: 6 }}>Categoría</p>
@@ -822,6 +833,7 @@ export function AdminReportesPage() {
       </div>
       </div>
 
+      {tabValido !== 'rendiciones' && (
       <section className="y-panel" style={{ padding: 16, marginBottom: 16 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
           <div>
@@ -1107,10 +1119,13 @@ export function AdminReportesPage() {
           </button>
         </div>
       </section>
+      )}
 
       {error && <div className="mb-4 rounded-lg bg-red-100 p-3 text-sm text-red-700">{error}</div>}
 
-      {cargando ? (
+      {tabValido === 'rendiciones' ? (
+        <RendicionHistorial />
+      ) : cargando ? (
         <Loading text="Cargando reportes…" />
       ) : tab === 'ventas' ? (
         <TablaReporte
@@ -1142,8 +1157,17 @@ export function AdminReportesPage() {
         />
       ) : tab === 'comprobantes' ? (
         <TablaReporte
-          columnas={['Fecha', 'Comprobante', 'Caja / turno', 'Responsable', 'Total']}
-          filas={comprobantesFiltrados.map((c) => [new Date(c.fecha).toLocaleString('es-PE'), `${tipoDocumento(c.tipoDocumento)} ${c.serie}-${c.numero}`, `${c.caja} / ${c.turno}`, c.usuario, fmt(c.total)])}
+          columnas={['Fecha', 'Comprobante', 'Caja / turno', 'Responsable', 'Total', ...(puedeVerComprobante ? ['Acciones'] : [])]}
+          filas={comprobantesFiltrados.map((c) => [
+            new Date(c.fecha).toLocaleString('es-PE'),
+            `${tipoDocumento(c.tipoDocumento)} ${c.serie}-${c.numero}`,
+            `${c.caja} / ${c.turno}`,
+            c.usuario,
+            fmt(c.total),
+            ...(puedeVerComprobante
+              ? [<button key={c.ventaId} type="button" className="y-btn line sm" onClick={() => setComprobanteAbierto({ idVenta: c.ventaId, tipoDocumento: c.tipoDocumento })}>Ver comprobante</button>]
+              : []),
+          ])}
           mensajeVacio="No hay comprobantes que coincidan con los filtros."
           alinearDerecha={[4]}
         />
@@ -1213,6 +1237,14 @@ export function AdminReportesPage() {
             <CajaActa aperturaId={actaAbierta} onClose={() => setActaAbierta(null)} />
           </section>
         </div>
+      )}
+
+      {comprobanteAbierto && (
+        comprobanteAbierto.tipoDocumento === '01' ? (
+          <ComprobanteFactura ventaId={comprobanteAbierto.idVenta} onClose={() => setComprobanteAbierto(null)} />
+        ) : (
+          <ComprobanteTicket ventaId={comprobanteAbierto.idVenta} onClose={() => setComprobanteAbierto(null)} />
+        )
       )}
 
     </div>

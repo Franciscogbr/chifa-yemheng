@@ -6,6 +6,7 @@ import {
   listarPendientesRendicionService,
   listarRepartidoresRendicionService,
   listarRendicionesService,
+  marcarNoRendidoService,
   observarRendicionService,
   registrarRendicionService,
   validarRendicionService,
@@ -21,6 +22,12 @@ const rendicionRegistrarSchema = z.object({
 
 const rendicionObservarSchema = z.object({
   motivo: z.string().min(1).max(500),
+});
+
+const rendicionNoRendidoSchema = z.object({
+  repartidorId: z.number().int().positive(),
+  pedidoDeliveryIds: z.array(z.number().int().positive()).min(1).max(100),
+  motivo: z.string().max(500).optional(),
 });
 
 const rendicionFiltrosSchema = z.object({
@@ -73,6 +80,29 @@ export async function postRendicion(req: Request, res: Response): Promise<void> 
     const message = error instanceof Error ? error.message : 'REGISTRAR_RENDICION_FAIL';
     const conflicto = ['PEDIDO_YA_RENDIDO', 'PEDIDO_NO_VALIDO', 'CAJA_NO_ABIERTA'].some((code) => message.includes(code));
     const validacion = ['VALIDATION_ERROR', 'PEDIDO_DUPLICADO', 'OBSERVACION_REQUERIDA'].some((code) => message.includes(code));
+    if (!conflicto && !validacion) throw error;
+    res.status(conflicto ? 409 : 400).json({ error: message, details: message });
+  }
+}
+
+export async function postMarcarNoRendido(req: Request, res: Response): Promise<void> {
+  const parsed = rendicionNoRendidoSchema.safeParse(req.body);
+  if (!parsed.success) { res.status(400).json({ error: 'VALIDATION_ERROR', details: parsed.error.flatten() }); return; }
+  const s = sesion(req);
+  try {
+    const marcados = await marcarNoRendidoService(
+      parsed.data.repartidorId,
+      parsed.data.pedidoDeliveryIds,
+      parsed.data.motivo,
+      s.id,
+      s.logeo,
+      s.pc,
+    );
+    res.json({ marcados });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'MARCAR_NO_RENDIDO_FAIL';
+    const conflicto = ['PEDIDO_NO_VALIDO', 'PEDIDO_YA_RENDIDO', 'PEDIDO_DUPLICADO'].some((code) => message.includes(code));
+    const validacion = message.includes('VALIDATION_ERROR');
     if (!conflicto && !validacion) throw error;
     res.status(conflicto ? 409 : 400).json({ error: message, details: message });
   }

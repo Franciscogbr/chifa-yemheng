@@ -27,6 +27,7 @@ interface MiCuentaResponse {
     estadoCuenta: 'ABIERTA' | 'PAGADA';
     saldoPendiente: number;
     montoPagado: number;
+    cuentaSolicitada?: boolean;
     platos: {
       id: number;
       producto: string;
@@ -77,6 +78,7 @@ interface MiCuentaEstado {
   saldoPendiente: number;
   montoPagado: number;
   idVenta: number | null;
+  cuentaSolicitada?: boolean;
 }
 
 const ESTUDIOS: Record<string, string> = {
@@ -267,8 +269,7 @@ export function ClienteMiConsumoPage() {
                 ventaId: null,
                 montoPagado: 0,
                 estado: 'ACTIVA',
-                cuentaSolicitada: visitaDeEstaMesa?.cuentaSolicitada === true ||
-                  comandaActual.mesaEstado?.trim().toUpperCase().replace(/_/g, ' ') === 'POR COBRAR',
+                cuentaSolicitada: visitaDeEstaMesa?.cuentaSolicitada === true,
                 mesaQr: leerQrMesa(cliente.id, mesaIdConsulta) ?? undefined,
               });
               setVisitaSesion(leerVisitaSesion(cliente.id));
@@ -347,6 +348,7 @@ export function ClienteMiConsumoPage() {
         saldoPendiente: cuenta.saldoPendiente,
         montoPagado: cuenta.montoPagado,
         idVenta: ventaId,
+        cuentaSolicitada: cuenta.cuentaSolicitada === true,
       });
       if (cuenta.estadoCuenta === 'PAGADA' && cliente?.id != null) {
         guardarVisitaPagada({
@@ -359,8 +361,8 @@ export function ClienteMiConsumoPage() {
         });
         setVisitaSesion(leerVisitaSesion(cliente.id));
       } else if (cliente?.id != null && !visitaPagada) {
-        const cuentaSolicitada = visitaDeEstaMesa?.cuentaSolicitada === true ||
-          comandaActual?.mesaEstado?.trim().toUpperCase().replace(/_/g, ' ') === 'POR COBRAR';
+        const cuentaSolicitada = cuenta.cuentaSolicitada === true ||
+          visitaDeEstaMesa?.cuentaSolicitada === true;
         guardarVisitaSesion({
           clienteId: cliente.id,
           mesaId: mesaIdConsulta,
@@ -433,7 +435,7 @@ export function ClienteMiConsumoPage() {
     if (solicitudEnviandose.current) return;
     const visitaActual = cliente?.id == null ? null : leerVisitaSesion(cliente.id);
     const mesaParaCuenta = comanda?.mesaId ?? mesaIdVisita;
-    if (mesaPorCobrar || visitaActual?.cuentaSolicitada) {
+    if (miCuentaEnCaja || visitaActual?.cuentaSolicitada) {
       solicitudEnviandose.current = true;
       setPidiendo(true);
       try {
@@ -522,7 +524,7 @@ export function ClienteMiConsumoPage() {
         if (body.error === 'PLATOS_PENDIENTES') {
           setModalCuenta({
             titulo: 'No se puede pedir la cuenta todavía',
-            mensaje: 'Hay platos de tu pedido que siguen pendientes en cocina. La cuenta se habilitará cuando todos los platos activos de todas tus tandas aparezcan como “Listo”.',
+            mensaje: 'Hay platos de tu cuenta que siguen pendientes en cocina. Podrás pedirla cuando tus platos activos estén listos.',
           });
         } else if (body.error === 'YA_POR_COBRAR') {
           registrarSolicitudCuenta(Number(mesaParaCuenta));
@@ -575,11 +577,11 @@ export function ClienteMiConsumoPage() {
     Number(ventaIdComprobante) > 0;
   const pagoConfirmadoSinBoleta = cuentaYaPagada && !boletaLista;
   const sinConsumo = miEstadoCuenta?.estadoCuenta === 'SIN_CONSUMO';
-  const mesaPorCobrar = comanda?.mesaEstado?.trim().toUpperCase().replace(/_/g, ' ') === 'POR COBRAR' ||
+  const miCuentaEnCaja = miEstadoCuenta?.cuentaSolicitada === true ||
     visitaSesion?.cuentaSolicitada === true;
   const etiquetaBotonCuenta = pidiendo
-    ? mesaPorCobrar ? 'Consultando estado…' : 'Enviando solicitud…'
-    : mesaPorCobrar ? 'Esperando boleta' : 'Pedir la cuenta';
+    ? miCuentaEnCaja ? 'Consultando estado…' : 'Enviando solicitud…'
+    : miCuentaEnCaja ? 'Esperando boleta' : 'Pedir la cuenta';
   const totalCuentaCliente = cuentaYaPagada
     ? miEstadoCuenta?.montoPagado ?? visitaSesion?.montoPagado ?? 0
     : miEstadoCuenta?.saldoPendiente ?? 0;
@@ -588,7 +590,7 @@ export function ClienteMiConsumoPage() {
     !cuentaYaPagada &&
     !sinConsumo &&
     !err &&
-    (mesaPorCobrar || (comanda && miEstadoCuenta && totalCuentaCliente > 0)),
+    (miCuentaEnCaja || (comanda && miEstadoCuenta && totalCuentaCliente > 0)),
   );
 
   function finalizarVisita() {
@@ -701,9 +703,9 @@ export function ClienteMiConsumoPage() {
           </h1>
           <p className="y-flow-hero__description">
             {boletaLista
-              ? 'El pago está confirmado. Esta visita ya terminó.'
+              ? 'Tu cuenta individual está pagada. La mesa se libera cuando todas las cuentas estén pagadas y los platos listos.'
               : pagoConfirmadoSinBoleta
-                ? 'Estamos preparando tu comprobante. No necesitas volver a solicitar el pago.'
+                ? 'Tu cuenta individual fue pagada. Caja está preparando el comprobante.'
                 : 'Resumen de tu mesa y sus pagos.'}
           </p>
         </div>
@@ -736,8 +738,8 @@ export function ClienteMiConsumoPage() {
                 {ETIQUETAS_ESTADO_COMANDA[comanda.estadoComandaDerivado] ?? comanda.estadoComandaDerivado}
               </span>
             </div>
-            {mesaPorCobrar && (
-              <div className="y-banner" style={{ marginTop: 12 }}>La solicitud de cuenta está registrada para esta mesa.</div>
+            {miCuentaEnCaja && (
+              <div className="y-banner" style={{ marginTop: 12 }}>Tu cuenta individual está en Caja.</div>
             )}
             <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 0.8fr) minmax(0, 1.2fr)', gap: 10 }}>
               <div style={{ padding: 14, borderRadius: 14, background: 'var(--surface-lowest)', border: '1px solid var(--border)' }}>
@@ -809,9 +811,9 @@ export function ClienteMiConsumoPage() {
                 style={{ width: '100%', marginTop: 16 }}
                 onClick={() => void pedirLaCuenta()}
                 disabled={pidiendo}
-                aria-busy={pidiendo || mesaPorCobrar}
+                aria-busy={pidiendo || miCuentaEnCaja}
               >
-                {(pidiendo || mesaPorCobrar) && (
+                {(pidiendo || miCuentaEnCaja) && (
                   <LoaderCircle size={16} className="animate-spin" aria-hidden="true" />
                 )}
                 {etiquetaBotonCuenta}
@@ -846,9 +848,9 @@ export function ClienteMiConsumoPage() {
                 className="y-btn y-btn-hero"
                 onClick={() => void pedirLaCuenta()}
                 disabled={pidiendo}
-                aria-busy={pidiendo || mesaPorCobrar}
+                aria-busy={pidiendo || miCuentaEnCaja}
               >
-                {(pidiendo || mesaPorCobrar) && (
+                {(pidiendo || miCuentaEnCaja) && (
                   <LoaderCircle size={16} className="animate-spin" aria-hidden="true" />
                 )}
                 {etiquetaBotonCuenta}
@@ -909,7 +911,7 @@ export function ClienteMiConsumoPage() {
             navigate(`/cliente/mesa/${encodeURIComponent(codigoQr)}`);
           }}
         />
-        {comanda && (
+        {comanda && !miCuentaEnCaja && !cuentaYaPagada && (
           <Link className="y-cliente-mesa-prev" to="/cliente/mi-mesa">
             <ArrowLeft size={19} aria-hidden="true" />
             <span>Regresar al pedido</span>

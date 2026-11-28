@@ -61,8 +61,12 @@ function errorPedido(res: Response, err: unknown): void {
               || err.code === 'COMBO_FINALIZADO'
               || err.code === 'COMBO_SIN_COMPONENTES'
               || err.code === 'COMBO_COMPONENTE_NO_DISPONIBLE'
+              || err.code === 'STOCK_INSUFICIENTE'
+              || err.code === 'INSUMO_INVALIDO'
+              || err.code === 'RESERVA_STOCK_CERRADA'
             ? 409
             : err.code === 'PRODUCTO_NO_DISPONIBLE' ||
+                err.code === 'RECETA_NO_CONFIGURADA' ||
                 err.code === 'TIPO_INVALIDO' ||
                 err.code === 'MESA_POR_COBRAR'
               ? 422

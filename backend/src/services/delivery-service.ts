@@ -76,6 +76,28 @@ export async function despacharService(id: number, usumod: string, pc?: string) 
   return r;
 }
 export async function entregarService(id: number, usumod: string, pc?: string) {
+  const { data: delivery, error: deliveryError } = await supabase
+    .from('pedido_delivery')
+    .select('id_pedido, situacion')
+    .eq('id_pedidodelivery', id)
+    .eq('estado', 'A')
+    .maybeSingle();
+
+  if (deliveryError) throw new Error(`DB_GET_FAIL: ${deliveryError.message}`);
+  if (!delivery) throw new DeliveryError('NOT_FOUND');
+  if (delivery.situacion !== 'R') throw new DeliveryError('INVALID_STATE');
+
+  const { data: venta, error: ventaError } = await supabase
+    .from('venta')
+    .select('id_venta')
+    .eq('id_pedido', delivery.id_pedido)
+    .eq('estado', 'A')
+    .eq('anulada', 'N')
+    .maybeSingle();
+
+  if (ventaError) throw new Error(`DB_VENTA_EXISTENTE_FAIL: ${ventaError.message}`);
+  if (!venta) throw new DeliveryError('VENTA_NO_EXISTE');
+
   const r = await entregarDelivery(id, usumod, pc);
   if (!r) throw new DeliveryError('NOT_FOUND');
   return r;

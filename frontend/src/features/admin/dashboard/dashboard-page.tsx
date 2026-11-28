@@ -253,26 +253,46 @@ export function DashboardPage() {
           </div>
         </div>
         <div className="flex flex-col rounded-xl bg-white p-6 shadow-sm lg:col-span-5">
-          <span className="text-[11px] font-bold tracking-widest text-[#DC2626] uppercase">
-            Almacén &amp; Wok
+          <span className="text-[11px] font-bold tracking-widest text-[#059669] uppercase">
+            Mesas
           </span>
-          <h2 className="mb-4 text-xl font-medium">Stock bajo</h2>
+          <h2 className="mb-4 text-xl font-medium">Mesas disponibles</h2>
           <div className="flex flex-col gap-2">
-            {datos.stockBajo.map((s) => (
+            <div className="flex items-center justify-between rounded-lg bg-[#F5F5F5] p-2.5">
+              <span className="text-sm font-semibold">Disponibles</span>
+              <span className="text-right text-xs font-bold text-[#059669]">
+                {datos.mesas.total - datos.mesas.ocupadas}
+              </span>
+            </div>
+            <div className="flex items-center justify-between rounded-lg bg-[#F5F5F5] p-2.5">
+              <span className="text-sm font-semibold">Ocupadas</span>
+              <span className="text-right text-xs font-bold text-[#DC2626]">
+                {datos.mesas.ocupadas}
+              </span>
+            </div>
+            <div className="flex items-center justify-between rounded-lg bg-[#F5F5F5] p-2.5">
+              <span className="text-sm font-semibold">Total</span>
+              <span className="text-right text-xs font-bold text-[#333333]">
+                {datos.mesas.total}
+              </span>
+            </div>
+            <div className="mt-2 h-1.5 bg-[#E5E7EB] rounded-full overflow-hidden">
               <div
-                key={s.producto}
-                className="flex items-center justify-between rounded-lg bg-[#F5F5F5] p-2.5"
-              >
-                <span className="text-sm font-semibold">{s.producto}</span>
-                <span className="text-right text-xs">
-                  <strong className="text-[#DC2626]">{s.actual}</strong>
-                  <span className="text-[#333333]/60"> · {s.minimo}</span>
-                </span>
-              </div>
-            ))}
-            {datos.stockBajo.length === 0 && (
-              <p className="text-sm text-[#333333]/60">Sin alertas de stock.</p>
-            )}
+                className="h-full bg-[#059669]"
+                style={{
+                  width:
+                    datos.mesas.total > 0
+                      ? Math.round((datos.mesas.ocupadas / datos.mesas.total) * 100)
+                      : 0,
+                }}
+              />
+            </div>
+            <p className="text-[10px] text-[#333333]/60 text-center">
+              Ocupación:{" "}
+              {datos.mesas.total > 0
+                ? Math.round((datos.mesas.ocupadas / datos.mesas.total) * 100)
+                : 0}%
+            </p>
           </div>
         </div>
       </div>

@@ -78,6 +78,9 @@ export async function iniciarRutaStaff(id: number, usumod: string, pc = ''): Pro
     .from('pedido_delivery')
     .update({ situacion: 'R', f_salida: new Date().toISOString(), ...updateAudit(usumod, pc) })
     .eq('id_pedidodelivery', id)
+    .eq('estado', 'A')
+    .eq('situacion', 'P')
+    .not('id_empleado', 'is', null)
     .select(SELECT)
     .maybeSingle();
 
@@ -91,6 +94,8 @@ export async function confirmarEntregaStaff(id: number, usumod: string, pc = '')
     .from('pedido_delivery')
     .update({ situacion: 'E', f_entrega: new Date().toISOString(), ...updateAudit(usumod, pc) })
     .eq('id_pedidodelivery', id)
+    .eq('estado', 'A')
+    .eq('situacion', 'R')
     .select(SELECT)
     .maybeSingle();
 
@@ -100,17 +105,25 @@ export async function confirmarEntregaStaff(id: number, usumod: string, pc = '')
 }
 
 export async function anularDelivery(id: number, motivo: string, usumod: string, pc = ''): Promise<Delivery | null> {
-  const { data, error } = await supabase
+  const { data: anulado, error } = await supabase.rpc('fn_anular_delivery_atomic', {
+    p_delivery: id,
+    p_motivo: motivo,
+    p_actor: usumod,
+    p_pc: pc || null,
+  });
+
+  if (error) throw new Error(`DB_ANULAR_FAIL: ${error.message}`);
+  if (anulado !== true) return null;
+
+  const { data: delivery, error: getError } = await supabase
     .from('pedido_delivery')
-    .update({ situacion: 'C', descripcion: motivo, ...updateAudit(usumod, pc) })
-    .eq('id_pedidodelivery', id)
-    .eq('situacion', 'P')
     .select(SELECT)
+    .eq('id_pedidodelivery', id)
     .maybeSingle();
 
-  if (error) throw new Error(`DB_UPDATE_FAIL: ${error.message}`);
-  if (!data) return null;
-  return mapRow(data as unknown as DeliveryRow);
+  if (getError) throw new Error(`DB_GET_FAIL: ${getError.message}`);
+  if (!delivery) return null;
+  return mapRow(delivery as unknown as DeliveryRow);
 }
 
 export async function getUbicacionSeguimiento(id: number) {

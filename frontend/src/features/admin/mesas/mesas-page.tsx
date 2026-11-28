@@ -882,13 +882,9 @@ export function MesasPage() {
                           </p>
                         </div>
                         <span
-                          className={`shrink-0 rounded-full px-2.5 py-1 text-[10px] font-bold ${
-                            cliente.esOrganizador
-                              ? 'bg-[#A61E22]/10 text-[#A61E22]'
-                              : 'bg-[#F5F5F5] text-[#333333]/70'
-                          }`}
+                          className="shrink-0 rounded-full px-2.5 py-1 text-[10px] font-bold bg-[#F5F5F5] text-[#333333]/70"
                         >
-                          {cliente.esOrganizador ? 'Organizador' : 'Participante'}
+                          Participante
                         </span>
                       </div>
 

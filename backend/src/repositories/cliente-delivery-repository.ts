@@ -165,6 +165,10 @@ export async function crearDeliveryCliente(
   pc: string,
   usuarioId: number,
 ): Promise<ClienteDeliveryCreado> {
+  const combosPayload = (input.combos ?? []).length > 0
+    ? (input.combos ?? []).map(({ comboId, cantidad, nota }) => ({ comboId, cantidad, nota: nota ?? '' }))
+    : null;
+
   const { data, error } = await supabase.rpc('fn_crear_delivery_cliente', {
     p_cliente: input.clienteId,
     p_usuario: usuarioId,
@@ -177,6 +181,7 @@ export async function crearDeliveryCliente(
     p_lng_cliente: input.lngCliente ?? null,
     p_items: input.items.map(({ productoId, cantidad, nota }) => ({ productoId, cantidad, nota })),
     p_pc: pc,
+    p_combos: combosPayload,
   });
 
   if (error) {
@@ -187,7 +192,11 @@ export async function crearDeliveryCliente(
       throw new DeliveryError('DELIVERY_ACTIVE_EXISTS');
     }
     if (error.message.includes('Producto no disponible.')) throw new DeliveryError('PRODUCTO_NO_DISPONIBLE');
-    if (error.message.includes('DELIVERY_VALIDATION_ERROR') || error.message.includes('DELIVERY_ITEMS_INVALID')) {
+    if (
+      error.message.includes('DELIVERY_VALIDATION_ERROR')
+      || error.message.includes('DELIVERY_ITEMS_INVALID')
+      || error.message.includes('DELIVERY_COMBOS_INVALID')
+    ) {
       throw new DeliveryError('VALIDATION_ERROR');
     }
     throw new Error(`DELIVERY_CREATE_FAIL: ${error.message}`);

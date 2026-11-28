@@ -18,8 +18,12 @@ const mocks = vi.hoisted(() => ({
   pedidosAbiertosPorMesa: vi.fn(),
   obtenerEstadoMesa: vi.fn(),
   clienteParticipa: vi.fn(),
-  pedirCuentaComanda: vi.fn(),
+  pedirCuentaParticipante: vi.fn(),
   hayCajaAbiertaService: vi.fn(),
+  registrarParticipanteMesa: vi.fn(),
+  listarParticipantesPedido: vi.fn(),
+  actualizarModoPagoMesa: vi.fn(),
+  distribuirConsumoPedido: vi.fn(),
 }));
 
 vi.mock('../repositories/pedidos-repository.js', () => ({
@@ -37,16 +41,16 @@ vi.mock('../repositories/pedidos-repository.js', () => ({
   recalcularPedido: mocks.recalcularPedido,
   obtenerEstadoMesa: mocks.obtenerEstadoMesa,
   clienteParticipa: mocks.clienteParticipa,
-  pedirCuentaComanda: mocks.pedirCuentaComanda,
+  pedirCuentaParticipante: mocks.pedirCuentaParticipante,
   saldoParticipante: vi.fn(),
-  registrarParticipanteMesa: vi.fn(),
-  listarParticipantesPedido: vi.fn(),
+  registrarParticipanteMesa: mocks.registrarParticipanteMesa,
+  listarParticipantesPedido: mocks.listarParticipantesPedido,
   configurarModoPagoMesa: vi.fn(),
-  actualizarModoPagoMesa: vi.fn(),
+  actualizarModoPagoMesa: mocks.actualizarModoPagoMesa,
 }));
 
 vi.mock('../utils/pedido-consumo.js', () => ({
-  distribuirConsumoPedido: vi.fn(),
+  distribuirConsumoPedido: mocks.distribuirConsumoPedido,
 }));
 
 vi.mock('./caja-service.js', () => ({
@@ -61,6 +65,7 @@ import {
   abrirPedidoComboTandaService,
   abrirPedidoTandaService,
   comprobanteMesaClienteService,
+  comandaActivaClienteService,
   detalleClienteService,
   elegirAtencionClienteService,
   getClienteComprobanteService,
@@ -354,6 +359,30 @@ describe('pedirCuentaClienteService', () => {
       expect(mocks.obtenerEstadoMesa).toHaveBeenCalledWith(pedidoAbierto.mesaId);
     });
 
+    it('returns only the authenticated participant’s own dishes and total', async () => {
+      mocks.obtenerPedido.mockResolvedValue({
+        ...pedidoAbierto,
+        total: 40,
+        detalles: [
+          { id: 1, clienteId: 20, pedidoComboId: null, subTotal: 12, estadoRegistro: 'A', estadoPreparacion: 'L' },
+          { id: 2, clienteId: 21, pedidoComboId: null, subTotal: 28, estadoRegistro: 'A', estadoPreparacion: 'P' },
+        ],
+        combos: [
+          { id: 5, clienteId: 20, subTotal: 6 },
+          { id: 6, clienteId: 21, subTotal: 9 },
+        ],
+      });
+      mocks.clienteParticipa.mockResolvedValue(true);
+      mocks.obtenerEstadoMesa.mockResolvedValue({ id: 2, descripcion: 'OCUPADA' });
+
+      await expect(detalleClienteService(pedidoAbierto.id, 21)).resolves.toMatchObject({
+        total: 37,
+        detalles: [{ id: 2 }],
+        combos: [{ id: 6 }],
+        estadoComandaDerivado: 'ABIERTO',
+      });
+    });
+
     it('marks the order served only when every active dish is ready', async () => {
       mocks.obtenerPedido.mockResolvedValue({
         ...pedidoAbierto,
@@ -380,35 +409,47 @@ describe('pedirCuentaClienteService', () => {
     });
   });
 
-  it('blocks the bill request while any active dish in any batch is pending', async () => {
+  it('keeps individual accounts enabled after the first customer requests their bill', async () => {
+    mocks.pedidosAbiertosPorMesa.mockResolvedValue([pedidoAbierto]);
+    mocks.obtenerPedido.mockResolvedValue({
+      ...pedidoAbierto,
+      modoPagoMesa: 'POR_CONSUMO',
+    });
+    mocks.obtenerEstadoMesa.mockResolvedValue({ id: 2, descripcion: 'OCUPADA' });
+    mocks.clienteParticipa.mockResolvedValue(true);
+    mocks.registrarParticipanteMesa.mockResolvedValue({ esOrganizador: true });
+    mocks.listarParticipantesPedido.mockResolvedValue([
+      { clienteId: 20, nombre: 'Cliente 20', esOrganizador: true },
+    ]);
+    mocks.distribuirConsumoPedido.mockReturnValue([]);
+
+    await expect(comandaActivaClienteService(3, 20)).resolves.toMatchObject({
+      modoPagoMesa: 'POR_CONSUMO',
+    });
+
+    expect(mocks.actualizarModoPagoMesa).not.toHaveBeenCalled();
+  });
+
+  it('requests only this participant’s bill even while another participant has a pending dish', async () => {
     mocks.pedidosAbiertosPorMesa.mockResolvedValue([pedidoAbierto]);
     mocks.obtenerPedido.mockResolvedValue({
       ...pedidoAbierto,
       detalles: [
-        { id: 1, estadoRegistro: 'A', estadoPreparacion: 'L' },
-        { id: 2, estadoRegistro: 'A', estadoPreparacion: 'P' },
+        { id: 1, clienteId: 20, estadoRegistro: 'A', estadoPreparacion: 'L' },
+        { id: 2, clienteId: 21, estadoRegistro: 'A', estadoPreparacion: 'P' },
       ],
     });
-    mocks.obtenerEstadoMesa.mockResolvedValue({ id: 1, descripcion: 'OCUPADA' });
+    mocks.clienteParticipa.mockResolvedValue(true);
+    mocks.hayCajaAbiertaService.mockResolvedValue(true);
 
-    await expect(pedirCuentaClienteService(3, 20))
-      .rejects.toMatchObject({ code: 'PLATOS_PENDIENTES' });
-
-    expect(mocks.pedirCuentaComanda).not.toHaveBeenCalled();
-  });
-
-  it('blocks the bill request when there are no active dishes', async () => {
-    mocks.pedidosAbiertosPorMesa.mockResolvedValue([pedidoAbierto]);
-    mocks.obtenerPedido.mockResolvedValue({
-      ...pedidoAbierto,
-      detalles: [{ id: 1, estadoRegistro: 'I', estadoPreparacion: 'L' }],
+    await expect(pedirCuentaClienteService(3, 21)).resolves.toEqual({
+      ok: true,
+      pedidoId: pedidoAbierto.id,
+      estado: 'POR COBRAR',
     });
-    mocks.obtenerEstadoMesa.mockResolvedValue({ id: 1, descripcion: 'OCUPADA' });
 
-    await expect(pedirCuentaClienteService(3, 20))
-      .rejects.toMatchObject({ code: 'PLATOS_PENDIENTES' });
-
-    expect(mocks.pedirCuentaComanda).not.toHaveBeenCalled();
+    expect(mocks.pedirCuentaParticipante).toHaveBeenCalledWith(pedidoAbierto.id, 21);
+    expect(mocks.obtenerEstadoMesa).not.toHaveBeenCalled();
   });
 
   it('blocks the bill request when no cash register is open', async () => {
@@ -417,13 +458,12 @@ describe('pedirCuentaClienteService', () => {
       ...pedidoAbierto,
       detalles: [{ id: 1, estadoRegistro: 'A', estadoPreparacion: 'L' }],
     });
-    mocks.obtenerEstadoMesa.mockResolvedValue({ id: 1, descripcion: 'OCUPADA' });
     mocks.hayCajaAbiertaService.mockResolvedValue(false);
 
     await expect(pedirCuentaClienteService(3, 20))
       .rejects.toMatchObject({ code: 'NO_CAJA_ABIERTA' });
 
-    expect(mocks.pedirCuentaComanda).not.toHaveBeenCalled();
+    expect(mocks.pedirCuentaParticipante).not.toHaveBeenCalled();
   });
 
   it('allows the bill request when all active dishes are ready', async () => {
@@ -435,7 +475,6 @@ describe('pedirCuentaClienteService', () => {
         { id: 2, estadoRegistro: 'I', estadoPreparacion: 'P' },
       ],
     });
-    mocks.obtenerEstadoMesa.mockResolvedValue({ id: 1, descripcion: 'OCUPADA' });
     mocks.hayCajaAbiertaService.mockResolvedValue(true);
 
     await expect(pedirCuentaClienteService(3, 20)).resolves.toEqual({
@@ -444,6 +483,6 @@ describe('pedirCuentaClienteService', () => {
       estado: 'POR COBRAR',
     });
 
-    expect(mocks.pedirCuentaComanda).toHaveBeenCalledWith(pedidoAbierto.id, 20);
+    expect(mocks.pedirCuentaParticipante).toHaveBeenCalledWith(pedidoAbierto.id, 20);
   });
 });

@@ -16,7 +16,7 @@ import {
   recalcularPedido as repoRecalcular,
   obtenerEstadoMesa as repoEstadoMesa,
   clienteParticipa,
-  pedirCuentaComanda,
+  pedirCuentaParticipante,
   saldoParticipante, type CuentaParticipanteSaldo,
   registrarParticipanteMesa,
   listarParticipantesPedido,
@@ -371,9 +371,19 @@ export async function detalleClienteService(
   const mesaEstado = pedido.mesaId == null
     ? null
     : (await repoEstadoMesa(pedido.mesaId)).descripcion;
+  const esConsumoPropio = (clienteDelConsumo: number | null | undefined) =>
+    clienteDelConsumo === clienteId ||
+    (clienteDelConsumo == null && pedido.clienteId === clienteId);
+  const detalles = (pedido.detalles ?? []).filter((detalle) => esConsumoPropio(detalle.clienteId));
+  const combos = (pedido.combos ?? []).filter((combo) => esConsumoPropio(combo.clienteId));
+  const totalPropio = detalles
+    .filter((detalle) => detalle.pedidoComboId == null)
+    .reduce((total, detalle) => total + detalle.subTotal, 0) +
+    combos.reduce((total, combo) => total + combo.subTotal, 0);
+  const pedidoPropio = { ...pedido, detalles, combos, total: totalPropio };
   return {
-    ...pedido,
-    estadoComandaDerivado: derivarEstadoComanda(pedido),
+    ...pedidoPropio,
+    estadoComandaDerivado: derivarEstadoComanda(pedidoPropio),
     mesaEstado,
   };
 }
@@ -399,8 +409,11 @@ export async function comandaActivaClienteService(
   const membresia = await registrarParticipanteMesa(pedido.id, clienteId);
   const participantes = await listarParticipantesPedido(pedido.id);
   const participantesConImportes = distribuirConsumoPedido(pedido, participantes);
-  // Modo de pago automático: 1 persona = CUENTA_UNICA, 2+ personas = POR_CONSUMO
-  const modoCalculado = participantes.length > 1 ? 'POR_CONSUMO' : 'CUENTA_UNICA';
+  // Once participant accounts are enabled, keep them enabled for this order.
+  const modoCalculado =
+    pedido.modoPagoMesa === 'POR_CONSUMO' || participantes.length > 1
+      ? 'POR_CONSUMO'
+      : 'CUENTA_UNICA';
   if (pedido.modoPagoMesa !== modoCalculado) {
     await actualizarModoPagoMesa(pedido.id, modoCalculado);
   }
@@ -429,8 +442,10 @@ export async function configurarModoPagoClienteService(
     throw new PedidoError('NOT_FOUND');
   }
   const participantes = await listarParticipantesPedido(pedido.id);
-  // Modo de pago automático: 1 persona = CUENTA_UNICA, 2+ personas = POR_CONSUMO
-  const modoCalculado = participantes.length > 1 ? 'POR_CONSUMO' : 'CUENTA_UNICA';
+  const modoCalculado =
+    pedido.modoPagoMesa === 'POR_CONSUMO' || participantes.length > 1
+      ? 'POR_CONSUMO'
+      : 'CUENTA_UNICA';
   const nuevoModo = await configurarModoPagoMesa(pedidoId, clienteId, modoCalculado);
   return { pedidoId, modoPagoMesa: nuevoModo };
 }
@@ -500,29 +515,15 @@ export async function pedirCuentaClienteService(mesaId: number, clienteId: numbe
     throw new PedidoError('NOT_FOUND');
   }
   await validarParticipacion(pedido, clienteId);
-  const mesa = await repoEstadoMesa(mesaId);
-  if (mesa.descripcion === 'POR COBRAR') {
-    throw new PedidoError('YA_POR_COBRAR');
-  }
-  const platosActivos = (pedido.detalles ?? []).filter(
-    (detalle) => detalle.estadoRegistro === 'A' && detalle.estadoPreparacion !== 'A',
-  );
-  if (
-    platosActivos.length === 0 ||
-    platosActivos.some((detalle) => detalle.estadoPreparacion !== 'L')
-  ) {
-    throw new PedidoError('PLATOS_PENDIENTES');
-  }
   if (!(await hayCajaAbiertaService())) {
     throw new PedidoError('NO_CAJA_ABIERTA');
   }
-  // BR-ACC-051/BR-RES-026: la cuenta es de toda la mesa; solo Caja cobra.
-  await pedirCuentaComanda(pedido.id, clienteId);
+  await pedirCuentaParticipante(pedido.id, clienteId);
   await auditar(
     AUTOSERVICIO_USER_ID,
-    'PEDIR_CUENTA',
+    'PEDIR_CUENTA_PARTICIPANTE',
     pedido.id,
-    `Mesa ${mesaId} (cliente ${clienteId})`,
+    `Mesa ${mesaId}, cuenta individual (cliente ${clienteId})`,
   );
   return { ok: true, pedidoId: pedido.id, estado: 'POR COBRAR' };
 }

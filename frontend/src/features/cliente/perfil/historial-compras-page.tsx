@@ -180,9 +180,7 @@ export function HistorialComprasPage() {
                 <thead>
                   <tr style={{ textAlign: 'left', color: 'var(--text-muted)', borderBottom: '1px solid var(--border)' }}>
                     <th scope="col" style={{ padding: 10 }}>Fecha</th>
-                    <th scope="col" style={{ padding: 10 }}>Comprobante</th>
                     <th scope="col" style={{ padding: 10, textAlign: 'right' }}>Total</th>
-                    <th scope="col" style={{ padding: 10 }}>Estado</th>
                     <th scope="col" style={{ padding: 10, textAlign: 'center' }}>Acciones</th>
                   </tr>
                 </thead>
@@ -190,18 +188,7 @@ export function HistorialComprasPage() {
                   {resultado.data.map((compra) => (
                     <tr key={compra.idVenta} style={{ borderBottom: '1px solid var(--border)' }}>
                       <td style={{ padding: 10, whiteSpace: 'nowrap' }}>{fmtDate(compra.fecha)}</td>
-                      <td style={{ padding: 10 }}>
-                        <b>{compra.tipoDocumento === '01' ? 'Factura' : 'Boleta'}</b>
-                        <span style={{ display: 'block', color: 'var(--text-muted)', marginTop: 2 }}>
-                          {compra.serie}-{compra.numero}
-                        </span>
-                      </td>
                       <td style={{ padding: 10, textAlign: 'right', whiteSpace: 'nowrap', fontWeight: 700 }}>{fmtPEN(compra.total)}</td>
-                      <td style={{ padding: 10 }}>
-                        <span className={`y-chip ${compra.anulada ? 'bad' : 'ok'}`}>
-                          {compra.anulada ? 'Anulada' : 'Emitida'}
-                        </span>
-                      </td>
                       <td style={{ padding: 10, textAlign: 'center' }}>
                         <div style={{ display: 'inline-flex', gap: 8, justifyContent: 'center', flexWrap: 'wrap' }}>
                           <Link

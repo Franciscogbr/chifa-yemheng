@@ -28,16 +28,47 @@ export async function getSeguimiento(req: Request, res: Response): Promise<void>
   res.json(await listarSeguimientoService(parsed.data));
 }
 
+function handleDeliveryError(res: Response, error: unknown): boolean {
+  if (!(error instanceof DeliveryError)) return false;
+  if (error.code === 'NOT_FOUND' || error.code === 'CLIENTE_NOT_FOUND') {
+    res.status(404).json({ error: error.code });
+    return true;
+  }
+  if (error.code === 'VALIDATION_ERROR') {
+    res.status(400).json({ error: error.code });
+    return true;
+  }
+  if (
+    error.code === 'INVALID_STATE'
+    || error.code === 'MONTO_INVALIDO'
+    || error.code === 'VENTA_YA_EXISTE'
+    || error.code === 'VENTA_NO_EXISTE'
+    || error.code === 'CAJA_NO_ABIERTA'
+    || error.code === 'PEDIDO_INVALIDO'
+    || error.code === 'REPARTIDOR_NO_DISPONIBLE'
+  ) {
+    res.status(409).json({ error: error.code });
+    return true;
+  }
+  return false;
+}
+
 export async function patchIniciarRutaStaff(req: Request, res: Response): Promise<void> {
   const s = sesion(req);
   try { res.json(await iniciarRutaStaffService(Number(req.params.id), s.logeo, s.pc)); }
-  catch { res.status(404).json({ error: 'NOT_FOUND' }); }
+  catch (error) {
+    if (handleDeliveryError(res, error)) return;
+    throw error;
+  }
 }
 
 export async function patchConfirmarEntregaStaff(req: Request, res: Response): Promise<void> {
   const s = sesion(req);
   try { res.json(await confirmarEntregaStaffService(Number(req.params.id), s.logeo, s.pc)); }
-  catch { res.status(404).json({ error: 'NOT_FOUND' }); }
+  catch (error) {
+    if (handleDeliveryError(res, error)) return;
+    throw error;
+  }
 }
 
 export async function patchAnular(req: Request, res: Response): Promise<void> {
@@ -45,7 +76,10 @@ export async function patchAnular(req: Request, res: Response): Promise<void> {
   if (!parsed.success) { res.status(400).json({ error: 'VALIDATION_ERROR', details: parsed.error.flatten() }); return; }
   const s = sesion(req);
   try { res.json(await anularDeliveryService(Number(req.params.id), parsed.data.motivo, s.logeo, s.pc)); }
-  catch { res.status(404).json({ error: 'NOT_FOUND' }); }
+  catch (error) {
+    if (handleDeliveryError(res, error)) return;
+    throw error;
+  }
 }
 
 export async function patchRegistrarVentaStaff(req: Request, res: Response): Promise<void> {
@@ -66,24 +100,7 @@ export async function patchRegistrarVentaStaff(req: Request, res: Response): Pro
     );
     res.json(resultado);
   } catch (error) {
-    if (error instanceof DeliveryError) {
-      if (error.code === 'NOT_FOUND') {
-        res.status(404).json({ error: 'NOT_FOUND' });
-        return;
-      }
-      if (error.code === 'INVALID_STATE') {
-        res.status(409).json({ error: 'INVALID_STATE' });
-        return;
-      }
-      if (error.code === 'MONTO_INVALIDO') {
-        res.status(409).json({ error: 'MONTO_INVALIDO' });
-        return;
-      }
-      if (error.code === 'VENTA_YA_EXISTE') {
-        res.status(409).json({ error: 'VENTA_YA_EXISTE' });
-        return;
-      }
-    }
+    if (handleDeliveryError(res, error)) return;
     throw error;
   }
 }

@@ -12,6 +12,7 @@ import {
   registrarRendicion,
   validarRendicion,
   observarRendicion,
+  marcarNoRendido,
   getRendicionPdf,
 } from '../repositories/rendicion-repository.js';
 
@@ -54,6 +55,17 @@ export async function observarRendicionService(
   pc?: string,
 ): Promise<void> {
   return observarRendicion(id, motivo, logeo, pc);
+}
+
+export async function marcarNoRendidoService(
+  repartidorId: number,
+  idsDelivery: number[],
+  motivo: string | undefined,
+  usuarioId: number,
+  logeo: string,
+  pc?: string,
+): Promise<number> {
+  return marcarNoRendido(repartidorId, idsDelivery, motivo, usuarioId, logeo, pc);
 }
 
 export async function getRendicionPdfService(id: number) {

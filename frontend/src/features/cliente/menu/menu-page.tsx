@@ -28,6 +28,7 @@ interface ComboApi {
   imagenUrl: string | null;
   fechaInicio: string | null;
   fechaFin: string | null;
+  unidadesDisponibles?: number | null;
   componentes: Array<{ idProducto: number; producto: string; cantidad: number; nota: string | null }>;
 }
 
@@ -35,12 +36,14 @@ function CardQuantityControl({
   name,
   quantity,
   disabled,
+  maxQuantity,
   onDecrease,
   onIncrease,
 }: {
   name: string;
   quantity: number;
   disabled: boolean;
+  maxQuantity?: number;
   onDecrease: () => void;
   onIncrease: () => void;
 }) {
@@ -50,7 +53,12 @@ function CardQuantityControl({
         <Minus size={16} aria-hidden="true" />
       </button>
       <span aria-live="polite">{quantity}</span>
-      <button type="button" aria-label={`Agregar uno de ${name}`} disabled={disabled} onClick={onIncrease}>
+      <button
+        type="button"
+        aria-label={`Agregar uno de ${name}`}
+        disabled={disabled || (maxQuantity !== undefined && quantity >= maxQuantity)}
+        onClick={onIncrease}
+      >
         <Plus size={16} aria-hidden="true" />
       </button>
     </div>
@@ -64,6 +72,7 @@ export function ClienteMenuPage() {
   const navigate = useNavigate();
   const [productos, setProductos] = useState<ProductoApi[]>([]);
   const [combos, setCombos] = useState<ComboApi[]>([]);
+  const [comboError, setComboError] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [cat, setCat] = useState<string>('');
@@ -106,17 +115,30 @@ export function ClienteMenuPage() {
 
   useEffect(() => {
     let cancelado = false;
-    fetch(`${API_URL}/combos/activos`)
-      .then((res) => res.ok ? res.json() : Promise.reject(new Error('COMBOS_LIST_FAIL')))
-      .then((data: ComboApi[]) => {
-        if (cancelado) return;
-        setCombos(data);
-        data.forEach((combo) => actualizarImagenCombo(combo.id, combo.imagenUrl));
-      })
-      .catch(() => {
-        if (!cancelado) setCombos([]);
-      });
-    return () => { cancelado = true; };
+    let controlador: AbortController | null = null;
+    const cargarCombos = () => {
+      controlador?.abort();
+      const actual = new AbortController();
+      controlador = actual;
+      fetch(`${API_URL}/combos/activos`, { signal: actual.signal })
+        .then((res) => res.ok ? res.json() : Promise.reject(new Error('COMBOS_LIST_FAIL')))
+        .then((data: ComboApi[]) => {
+          if (cancelado) return;
+          setCombos(data);
+          setComboError(false);
+          data.forEach((combo) => actualizarImagenCombo(combo.id, combo.imagenUrl));
+        })
+        .catch(() => {
+          if (!cancelado && !actual.signal.aborted) setComboError(true);
+        });
+    };
+    cargarCombos();
+    const timer = window.setInterval(cargarCombos, 15_000);
+    return () => {
+      cancelado = true;
+      window.clearInterval(timer);
+      controlador?.abort();
+    };
   }, [actualizarImagenCombo]);
 
   useEffect(() => () => {
@@ -199,6 +221,11 @@ export function ClienteMenuPage() {
       <p className="y-menu-feedback" role="status" aria-live="polite">
         {ultimoAgregado ? `${ultimoAgregado} agregado a tu pedido.` : ''}
       </p>
+      {comboError && (
+        <p className="y-menu-feedback" role="alert">
+          No se pudo actualizar la disponibilidad de los combos. No se pueden agregar temporalmente.
+        </p>
+      )}
       {loginPromptVisible && (
         <div key={loginPromptKey} className="y-login-toast" role="status" aria-live="polite">
           Inicia sesión para pedir tu plato
@@ -211,6 +238,8 @@ export function ClienteMenuPage() {
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 16 }}>
             {combosVigentes.map((combo) => {
               const cantidad = cantidadesCombo.get(combo.id) ?? 0;
+              const unidadesDisponibles = combo.unidadesDisponibles;
+              const sinStock = unidadesDisponibles === 0;
               return (
                 <article key={combo.id} className="y-dish y-panel">
                   {combo.imagenUrl ? (
@@ -224,6 +253,11 @@ export function ClienteMenuPage() {
                     <p style={{ fontSize: 12, color: 'var(--muted)', margin: 0 }}>
                       {combo.componentes.map((item) => `${item.cantidad}× ${item.producto}`).join(' · ')}
                     </p>
+                    {sinStock && (
+                      <p role="status" style={{ fontSize: 12, color: 'var(--muted)', margin: '4px 0 0' }}>
+                        No disponible: faltan insumos o una receta
+                      </p>
+                    )}
                     <div className="row">
                       <span className="y-price">S/ {Number(combo.precio).toFixed(2)}</span>
                       {cantidad > 0 ? (
@@ -231,6 +265,7 @@ export function ClienteMenuPage() {
                           name={combo.nombre}
                           quantity={cantidad}
                           disabled={localSinMesa}
+                          maxQuantity={comboError ? cantidad : unidadesDisponibles ?? undefined}
                           onDecrease={() => setComboQty(combo.id, cantidad - 1)}
                           onIncrease={() => setComboQty(combo.id, cantidad + 1)}
                         />
@@ -238,7 +273,7 @@ export function ClienteMenuPage() {
                         <button
                           className="y-plus"
                           type="button"
-                          disabled={localSinMesa}
+                          disabled={localSinMesa || sinStock || comboError}
                           aria-label={`Agregar ${combo.nombre} a tu pedido`}
                           onClick={() => {
                             if (!cliente) {

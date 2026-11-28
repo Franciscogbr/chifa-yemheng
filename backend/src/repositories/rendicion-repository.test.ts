@@ -41,7 +41,8 @@ describe('rendición de delivery', () => {
           id_pedido: 72,
           direccion_entrega: 'Av. Central 123',
           f_entrega: '2026-11-26T10:00:00Z',
-          f_aviso_rendicion: null,
+          f_no_rendido: null,
+          motivo_no_rendido: null,
           costo_envio: 3.5,
           pedido: {
             cliente: { persona: { nombre: 'Ana', ap_paterno: 'Rojas' } },
@@ -65,7 +66,7 @@ describe('rendición de delivery', () => {
       pedidoId: 72,
       total: 18.5,
       metodoPago: 'Efectivo',
-      avisoEntregado: false,
+      estadoRendicion: 'P',
     });
   });
 
