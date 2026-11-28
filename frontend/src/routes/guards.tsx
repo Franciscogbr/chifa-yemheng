@@ -11,8 +11,20 @@ import { useCart } from '../contexts/CartContext';
 function validateToken(token: string | null): { exp?: number; tipo?: string; debeCambiarClave?: boolean } | null {
   if (!token) return null;
   try {
-    const payload = JSON.parse(atob(token.split('.')[1] ?? '')) as { exp?: number; tipo?: string; debeCambiarClave?: boolean };
-    if (payload.exp && payload.exp * 1000 < Date.now()) {
+    const encodedPayload = token.split('.')[1];
+    if (!encodedPayload) return null;
+
+    const base64 = encodedPayload.replace(/-/g, '+').replace(/_/g, '/');
+    const paddedBase64 = base64.padEnd(Math.ceil(base64.length / 4) * 4, '=');
+    const binaryPayload = atob(paddedBase64);
+    const payloadBytes = Uint8Array.from(binaryPayload, (character) => character.charCodeAt(0));
+    const payload = JSON.parse(new TextDecoder().decode(payloadBytes)) as {
+      exp?: number;
+      tipo?: string;
+      debeCambiarClave?: boolean;
+    };
+
+    if (typeof payload.exp !== 'number' || !Number.isFinite(payload.exp) || payload.exp * 1000 <= Date.now()) {
       return null; // expirado
     }
     return payload;
@@ -89,24 +101,23 @@ export function AuthGuard({ children }: { children: ReactNode }) {
 /** RoleGuard: exige tipo de usuario permitido con token VÁLIDO. */
 export function RoleGuard({ roles, children }: { roles: string[]; children: ReactNode }) {
   const { token, usuario } = useAuth();
-  const navigate = useNavigate();
-  const payload = useMemo(() => validateToken(token), [token]);
-  const allowedRoles = roles.map((role) => role.toUpperCase()).join('|');
-  const [authorized, setAuthorized] = useState(false);
+  const payload = validateToken(token);
+  if (!payload) return <Navigate to="/auth/login" replace />;
+  if (payload.debeCambiarClave) return <Navigate to="/auth/cambiar-clave" replace />;
 
-  useEffect(() => {
-    if (!payload) {
-      navigate('/auth/login', { replace: true });
-    } else {
-      const tipo = (usuario?.tipo ?? payload.tipo ?? '').toUpperCase();
-      const allowed = allowedRoles.split('|').includes(tipo);
-      setAuthorized(allowed);
-      if (!allowed) navigate('/403', { replace: true });
-    }
-  }, [payload, usuario?.tipo, allowedRoles, navigate]);
+  const tipo = normalizarTipoStaff(usuario?.tipo ?? payload.tipo);
+  const allowed = roles.some((role) => normalizarTipoStaff(role) === tipo);
+  if (!allowed) return <Navigate to="/403" replace />;
 
-  if (!authorized) return <GuardSkeleton />;
   return <>{children}</>;
+}
+
+function normalizarTipoStaff(tipo: string | undefined): string {
+  const normalized = (tipo ?? '').trim().toUpperCase();
+  if (normalized === 'ADMIN') return 'ADMINISTRADOR';
+  if (normalized === 'ADMIN_SUPERVISOR') return 'SUPERVISOR';
+  if (normalized === 'REPARTIDOR') return 'DELIVERY';
+  return normalized;
 }
 
 /** RepartidorGuard: exige el rol DELIVERY con token VÁLIDO. */
@@ -145,23 +156,17 @@ const AREA_PERMISOS: Record<string, string[]> = {
 /** AreaGuard: si el usuario no tiene ninguno de los permisos del área, redirige. */
 export function AreaGuard({ area, children }: { area: keyof typeof AREA_PERMISOS | string; children: ReactNode }) {
   const { token } = useAuth();
-  const navigate = useNavigate();
-  const payload = useMemo(() => validateToken(token), [token]);
-  const [authorized, setAuthorized] = useState(false);
+  const payload = validateToken(token);
+  if (!payload) return <Navigate to="/auth/login" replace />;
+  if (payload.debeCambiarClave) return <Navigate to="/auth/cambiar-clave" replace />;
 
-  useEffect(() => {
-    if (!payload) {
-      navigate('/auth/login', { replace: true });
-    } else {
-      const permisos = leerPermisos();
-      const requeridos = AREA_PERMISOS[area] ?? [];
-      const allowed = requeridos.length > 0 && requeridos.some((p) => permisos.includes(p));
-      setAuthorized(allowed);
-      if (!allowed) navigate('/403', { replace: true });
-    }
-  }, [payload, area, navigate]);
+  const tipo = normalizarTipoStaff(payload.tipo);
+  const requeridos = AREA_PERMISOS[area] ?? [];
+  const permisos = leerPermisos();
+  const allowed = ['ADMINISTRADOR', 'SUPERVISOR'].includes(tipo)
+    || (requeridos.length > 0 && requeridos.some((permiso) => permisos.includes(permiso)));
+  if (!allowed) return <Navigate to="/403" replace />;
 
-  if (!authorized) return <GuardSkeleton />;
   return <>{children}</>;
 }
 

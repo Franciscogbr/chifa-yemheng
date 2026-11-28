@@ -1,18 +1,16 @@
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../features/auth/login/auth-context';
 
-type TipoUsuario = 'CLIENTE' | 'DELIVERY' | 'CAJERO' | 'MOZO' | 'ADMIN' | 'ADMIN_SUPERVISOR' | string;
-
 export function ForbiddenPage() {
   const { usuario } = useAuth();
   const navigate = useNavigate();
-  const tipo = (usuario?.tipo || '').toUpperCase() as TipoUsuario;
+  const tipo = (usuario?.tipo || '').toUpperCase();
 
   const esCliente = tipo === 'CLIENTE';
-  const esDelivery = tipo === 'DELIVERY';
+  const esDelivery = tipo === 'DELIVERY' || tipo === 'REPARTIDOR';
   const esCajero = tipo === 'CAJERO';
   const esMozo = tipo === 'MOZO';
-  const esAdmin = tipo === 'ADMIN' || tipo === 'ADMIN_SUPERVISOR';
+  const esAdmin = ['ADMIN', 'ADMINISTRADOR', 'ADMIN_SUPERVISOR', 'SUPERVISOR'].includes(tipo);
 
   const obtenerRutaPrincipal = (): string => {
     if (esAdmin) return '/admin';

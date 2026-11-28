@@ -99,7 +99,7 @@ export async function loginService(input: LoginInput): Promise<LoginResponse> {
     authVersion: estadoSesion.authVersion,
     debeCambiarClave,
   };
-  const token = jwt.sign(payload, env.JWT_SECRET, { expiresIn: '8h' });
+  const token = jwt.sign(payload, env.JWT_SECRET, { expiresIn: '12h' });
 
   return {
     token,

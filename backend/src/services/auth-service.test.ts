@@ -54,6 +54,7 @@ describe('auth-service roles delivery', () => {
     expect(response.roles).toEqual(['DELIVERY']);
     expect(response.rutaInicial).toBe('/repartidor/mis-entregas');
     expect(token).toMatchObject({ tipo: 'DELIVERY', roles: ['DELIVERY'] });
+    expect((token.exp ?? 0) - (token.iat ?? 0)).toBe(12 * 60 * 60);
   });
 
   it('normalizes legacy role names when choosing the principal type', () => {
