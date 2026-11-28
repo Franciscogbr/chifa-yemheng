@@ -4,13 +4,14 @@ import '../../../components/receipt-80mm.css';
 import { Loading } from '../../../components/ui';
 import { fmtPEN } from '../../../lib/format';
 import type { ComprobanteData } from '../../../shared/types/comprobante';
-import { verComprobante } from '../staff-service';
+import { verComprobante, verComprobanteReporte } from '../staff-service';
 
 interface ComprobanteTicketProps {
   ventaId?: number;
   data?: ComprobanteData;
   onClose: () => void;
   autoDownload?: boolean;
+  desdeReportes?: boolean;
 }
 
 function registro(valor: unknown): Record<string, unknown> | null {
@@ -35,6 +36,7 @@ export function ComprobanteTicket({
   data: datosIniciales,
   onClose,
   autoDownload = false,
+  desdeReportes = false,
 }: ComprobanteTicketProps) {
   const reportRef = useRef<HTMLElement>(null);
   const [data, setData] = useState<ComprobanteData | null>(datosIniciales ?? null);
@@ -60,7 +62,7 @@ export function ComprobanteTicket({
     let vigente = true;
     setLoading(true);
     setError(null);
-    verComprobante(ventaId)
+    (desdeReportes ? verComprobanteReporte(ventaId) : verComprobante(ventaId))
       .then((comprobante) => {
         if (vigente) setData(comprobante);
       })
@@ -74,7 +76,7 @@ export function ComprobanteTicket({
     return () => {
       vigente = false;
     };
-  }, [datosIniciales, ventaId]);
+  }, [datosIniciales, ventaId, desdeReportes]);
 
   useEffect(() => {
     if (descargaDataRef.current !== data) {

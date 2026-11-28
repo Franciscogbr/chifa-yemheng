@@ -20,6 +20,9 @@ export const ERRORES: Record<string, string> = {
   'HTTP 403': 'No tienes permiso para realizar esta acción.',
   'HTTP 404': 'No se encontró lo que buscas.',
   'HTTP 500': 'Error del servidor. Inténtalo más tarde.',
+  CREDENCIALES_INVALIDAS: 'Tu sesión expiró o no es válida. Inicia sesión de nuevo.',
+  SESION_REVOCADA: 'Tu sesión fue cerrada. Inicia sesión de nuevo.',
+  PASSWORD_CHANGE_REQUIRED: 'Debes cambiar tu contraseña antes de continuar.',
 
   // Errores de pedido y comanda
   PEDIDO_FACTURADO: 'El pedido ya está facturado y no se puede modificar.',

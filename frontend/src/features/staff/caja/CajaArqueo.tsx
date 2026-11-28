@@ -13,12 +13,11 @@ interface Props {
   cajaId: number;
   aperturaId: number;
   cajaNombre: string;
-  saldoTeorico: number;
   onHecho: (msg: string) => void;
   onBlocked: (codigo: string) => void;
 }
 
-export function CajaArqueo({ cajaId, aperturaId, cajaNombre, saldoTeorico, onHecho, onBlocked }: Props) {
+export function CajaArqueo({ cajaId, aperturaId, cajaNombre, onHecho, onBlocked }: Props) {
   const [resumen, setResumen] = useState<MovimientoResumen | null>(null);
   const [cargando, setCargando] = useState(true);
   const [observacion, setObservacion] = useState('');
@@ -42,8 +41,6 @@ export function CajaArqueo({ cajaId, aperturaId, cajaNombre, saldoTeorico, onHec
 
   const contadoDelSistema = resumen?.total ?? 0;
   const totalTransacciones = resumen?.movimientos.reduce((sum, m) => sum + m.cantidad, 0) ?? 0;
-  const dif = Math.round((contadoDelSistema - saldoTeorico) * 100) / 100;
-  const cuadrada = dif === 0;
 
   const enviar = useCallback(async () => {
     setError(null);
@@ -164,20 +161,6 @@ export function CajaArqueo({ cajaId, aperturaId, cajaNombre, saldoTeorico, onHec
               </tr>
             </tbody>
           </table>
-
-          <div
-            style={{
-              marginTop: 12,
-              fontSize: 13,
-              color: cuadrada ? 'var(--color-success)' : '#dc2626',
-            }}
-          >
-            <b>Saldo teórico: {fmt(saldoTeorico)}</b> ·
-            <b>Diferencia (sistema − teórico): {fmt(dif)}</b> {' '}
-            <span style={{ marginLeft: 6 }}>
-              {cuadrada ? '✔ Cuadrado' : '✖ Hay diferencia'}
-            </span>
-          </div>
 
           <label
             style={{

@@ -2,6 +2,7 @@ import { Router } from 'express';
 import {
   getArqueoCaja,
   getAnalisisComercial,
+  getComprobanteReporte,
   getComprobantes,
   getReporteDelivery,
   getReporteReservas,
@@ -23,6 +24,7 @@ reportesRouter.get('/productos-mas-vendidos', requirePermisos('REP_VER'), asyncH
 reportesRouter.get('/arqueo-caja', requirePermisos('REP_VER'), asyncHandler(getArqueoCaja));
 reportesRouter.get('/pagos-por-medio', requirePermisos('REP_VER'), asyncHandler(getPagosPorMedio));
 reportesRouter.get('/comprobantes', requirePermisos('REP_VER'), asyncHandler(getComprobantes));
+reportesRouter.get('/comprobantes/:id', requirePermisos('REP_VER'), asyncHandler(getComprobanteReporte));
 reportesRouter.get('/movimientos-caja', requirePermisos('REP_VER'), asyncHandler(getMovimientosCaja));
 reportesRouter.get('/ventas-por-categoria', requirePermisos('REP_VER'), asyncHandler(getVentasPorCategoria));
 reportesRouter.get('/reservas', requirePermisos('REP_VER'), asyncHandler(getReporteReservas));

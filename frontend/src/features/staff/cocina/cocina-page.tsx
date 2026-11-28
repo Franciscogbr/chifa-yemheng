@@ -9,7 +9,6 @@ import {
   type Ticket,
   type TicketLinea,
 } from '../staff-service';
-import { EstadoBadge } from '../../../shared/ui/EstadoBadge';
 import { supabase } from '../../../shared/services/supabase';
 import { StaffFeedbackModal, type StaffFeedback } from '../staff-feedback-modal';
 
@@ -197,15 +196,6 @@ export function StaffCocinaPage() {
     );
     return () => window.clearTimeout(timer);
   }, [proximoTraslado]);
-
-  const conteo = useMemo(() => {
-    const detalles = tickets?.flatMap((ticket) => ticket.detalles) ?? [];
-    const p = detalles.filter((detalle) => detalle.estadoPreparacion === 'P').length;
-    const l = detalles.filter(
-      (detalle) => detalle.estadoPreparacion === 'L' && !esHistorialListo(detalle, ahora, retrasoHistorialMs),
-    ).length;
-    return { p, l };
-  }, [tickets, ahora, retrasoHistorialMs]);
 
   const productosPorEstado = useMemo(() => (tickets ?? [])
     .flatMap((ticket) => ticket.detalles
@@ -538,22 +528,6 @@ export function StaffCocinaPage() {
   );
 }
 
-function EstadoChip({ estado, texto }: { estado: string; texto: string }) {
-  return (
-    <span className="ys-status" style={{ color: TONE[estado], background: `${TONE[estado]}22` }}>
-      <i />
-      {texto}
-    </span>
-  );
-}
-
-const ESTADO_STYLE: Record<string, { bg: string; color: string; label: string }> = {
-  P: { bg: '#fef3c7', color: '#92400e', label: 'Pendiente' },
-  L: { bg: '#dcfce7', color: '#166534', label: 'Listo' },
-  H: { bg: '#e2e8f0', color: '#475569', label: 'Listo' },
-  A: { bg: '#fee2e2', color: '#991b1b', label: 'Anulado' },
-};
-
 function DetalleLinea({
   ticket,
   d,
@@ -566,7 +540,6 @@ function DetalleLinea({
   onMove: (t: number, d: number, e: EstadoPreparacion) => Promise<void>;
 }) {
   const estado = d.estadoPreparacion;
-  const estilo = ESTADO_STYLE[estado] ?? ESTADO_STYLE.P;
   return (
     <div style={{
       display: 'flex',

@@ -11,8 +11,14 @@ function headers(): HeadersInit {
 
 async function lanzar<T>(res: Response): Promise<T> {
   if (!res.ok) {
-    const body = (await res.json().catch(() => ({}))) as { error?: string };
-    throw new Error(body.error ?? 'NETWORK_ERROR');
+    const body = (await res.json().catch(() => ({}))) as { error?: string; details?: unknown };
+    const error = new Error(body.error ?? 'NETWORK_ERROR') as Error & {
+      status: number;
+      details?: unknown;
+    };
+    error.status = res.status;
+    error.details = body.details;
+    throw error;
   }
   return (await res.json()) as T;
 }

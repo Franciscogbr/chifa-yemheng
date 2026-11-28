@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../services/api-client';
-import type { PedidoItemShared } from '../types/delivery';
+import type { PedidoComboShared, PedidoItemShared } from '../types/delivery';
 
 export type DeliverySituacion = 'P' | 'R' | 'E' | 'C';
 
@@ -27,6 +27,7 @@ export interface DeliveryUbicacion {
   id_repartidor: number | null;
   repartidor: string | null;
   items?: PedidoItemShared[];
+  combos?: PedidoComboShared[];
   totalPedido?: number;
   montoPagado?: number;
   montoPorCobrar?: number;

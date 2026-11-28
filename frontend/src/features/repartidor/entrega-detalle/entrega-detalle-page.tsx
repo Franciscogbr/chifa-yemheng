@@ -3,7 +3,7 @@ import { NumericInput } from '../../../components/numeric-input';
 import { Loading } from '../../../components/ui';
 import { PageHero } from '@/components/PageHero';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, Bike, CheckCircle2, ExternalLink, MapPin, Phone, ReceiptText } from 'lucide-react';
+import { AlertCircle, ArrowLeft, Bike, CheckCircle2, ExternalLink, MapPin, Phone, ReceiptText } from 'lucide-react';
 import { fmtPEN } from '@/lib/format';
 import { MapLeaflet } from '@/shared/ui/MapLeaflet';
 import { useGpsTracking, type GpsPosition } from '@/shared/hooks/useGpsTracking';
@@ -62,6 +62,7 @@ export function EntregaDetallePage() {
     referencia: '',
   });
   const [guardandoVenta, setGuardandoVenta] = useState(false);
+  const [modalCajaCerrada, setModalCajaCerrada] = useState(false);
 
   /* Modal de confirmación de venta realizada */
   const [ventaConfirmada, setVentaConfirmada] = useState(false);
@@ -205,7 +206,12 @@ export function EntregaDetallePage() {
     } catch (e: unknown) {
       console.error('Error registrando venta:', e);
       const msg = e instanceof Error ? e.message : 'No se pudo registrar el cobro.';
-      if ((e as { error?: string })?.error === 'VENTA_YA_EXISTE') {
+      const codigoError = typeof e === 'object' && e !== null && 'error' in e
+        ? e.error
+        : undefined;
+      if (codigoError === 'CAJA_NO_ABIERTA') {
+        setModalCajaCerrada(true);
+      } else if (codigoError === 'VENTA_YA_EXISTE') {
         const entregado = await cargar();
         // Si ya existe una venta y el delivery quedó marcado como entregado, mostrar confirmación
         if (entregado?.estado === 'E' && (entregado.montoPagado ?? 0) > 0) {
@@ -268,6 +274,22 @@ export function EntregaDetallePage() {
 
   const direccionCompleta = `${entrega.direccion}${entrega.distrito ? `, ${entrega.distrito}` : ''}`;
   const terminal = entrega.estado === 'E' || entrega.estado === 'C';
+  const lineasPedido = [
+    ...(entrega.items ?? []).map((item) => ({
+      id: `producto-${item.idProducto}`,
+      nombre: item.nombre,
+      cantidad: item.cantidad,
+      subTotal: item.subTotal,
+      nota: item.nota,
+    })),
+    ...(entrega.combos ?? []).map((combo) => ({
+      id: `combo-${combo.idPedidoCombo}`,
+      nombre: combo.nombre,
+      cantidad: combo.cantidad,
+      subTotal: combo.subTotal,
+      nota: null,
+    })),
+  ];
 
   return (
     <div className="mx-auto max-w-7xl space-y-5">
@@ -323,17 +345,17 @@ export function EntregaDetallePage() {
               )}
             </div>
 
-            {entrega.items && entrega.items.length > 0 && (
+            {lineasPedido.length > 0 && (
               <div className="col-span-full rounded-xl border p-4">
                 <div className="flex items-center justify-between mb-2">
                   <h2 className="mb-0 flex items-center gap-2 text-base font-semibold">
-                    <ReceiptText size={16} /> Platos del pedido
+                    <ReceiptText size={16} /> Productos del pedido
                   </h2>
-                  <span className="text-xs font-medium text-gray-500">{entrega.items.length} ítem(es)</span>
+                  <span className="text-xs font-medium text-gray-500">{lineasPedido.length} ítem(es)</span>
                 </div>
                 <div className="space-y-2 max-h-48 overflow-y-auto pr-2">
-                  {entrega.items.map((item, idx) => (
-                    <div key={`${item.idProducto}-${idx}`} className="flex justify-between items-start text-sm border-b pb-2 last:border-b-0">
+                  {lineasPedido.map((item) => (
+                    <div key={item.id} className="flex justify-between items-start text-sm border-b pb-2 last:border-b-0">
                       <div className="flex-1">
                         <p className="m-0 text-gray-700">{item.cantidad}× {item.nombre}</p>
                         {item.nota && (
@@ -346,9 +368,9 @@ export function EntregaDetallePage() {
                     </div>
                   ))}
                   <div className="mt-2 pt-2 border-t flex justify-between text-sm font-bold">
-                    <span className="text-gray-600">Subtotal platos</span>
+                    <span className="text-gray-600">Subtotal productos</span>
                     <span className="text-gray-900">
-                      S/ {entrega.items.reduce((s, i) => s + i.subTotal, 0).toFixed(2)}
+                      S/ {lineasPedido.reduce((s, item) => s + item.subTotal, 0).toFixed(2)}
                     </span>
                   </div>
                 </div>
@@ -574,6 +596,36 @@ export function EntregaDetallePage() {
                   className="w-full px-4 py-2 rounded-lg text-sm font-semibold text-white bg-[#7F1518] hover:bg-[#A61E22]"
                 >
                   Cerrar y volver a mis entregas
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+        {modalCajaCerrada && (
+          <div
+            className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 p-4"
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="caja-cerrada-titulo"
+            aria-describedby="caja-cerrada-descripcion"
+          >
+            <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
+              <div className="flex flex-col items-center text-center">
+                <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-amber-100">
+                  <AlertCircle size={30} className="text-amber-600" />
+                </div>
+                <h2 id="caja-cerrada-titulo" className="mb-2 text-xl font-bold text-[#7F1518]">
+                  No hay una caja abierta
+                </h2>
+                <p id="caja-cerrada-descripcion" className="mb-6 text-sm text-gray-600">
+                  El cobro no se registró. Pide al personal que abra un turno de caja y luego vuelve a intentarlo.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setModalCajaCerrada(false)}
+                  className="w-full rounded-lg bg-[#7F1518] px-4 py-2 text-sm font-semibold text-white hover:bg-[#A61E22]"
+                >
+                  Entendido
                 </button>
               </div>
             </div>

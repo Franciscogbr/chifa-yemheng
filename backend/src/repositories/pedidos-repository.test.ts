@@ -200,6 +200,9 @@ describe('listarPedidos de mesa', () => {
 
       expect(result.map((pedido) => pedido.id)).toEqual([10]);
       expect(consultaDelivery.in).toHaveBeenCalledWith('estado_solicitud', ['P', 'R']);
+      expect(consultaPedidos.select).toHaveBeenCalledWith(
+        expect.stringContaining('producto:producto!fk_detpedido_producto(n_producto)'),
+      );
     });
   });
 });

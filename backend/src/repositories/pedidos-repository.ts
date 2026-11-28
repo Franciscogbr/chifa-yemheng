@@ -87,7 +87,7 @@ const SELECT_PEDIDO =
   'id_pedido, numero_pedido, id_cliente, id_mesa, id_tipopedido, canal_origen, modo_pago_mesa, id_estadopedido, id_usuario, id_empleado, f_pedido, f_cierre, n_comensales, subtotal, descuento, servicio, igv, total, facturado, anulado, motivo_anulacion, observacion, estado, tipo_pedido(n_tipopedido), estado_pedido(descripcion), mesa(numero)';
 
 const SELECT_DETALLE =
-  'id_detallepedido, id_pedido, id_producto, cantidad, precio_unitario, descuento, sub_total, nota_cocina, estado_preparacion, es_cortesia, f_solicitud, f_atencion, f_entrega_mozo, id_usuario_entrega, id_cliente, estado, id_pedido_combo, id_combo, nombre_combo_snapshot, combo_numero_unidad, producto(n_producto)';
+  'id_detallepedido, id_pedido, id_producto, cantidad, precio_unitario, descuento, sub_total, nota_cocina, estado_preparacion, es_cortesia, f_solicitud, f_atencion, f_entrega_mozo, id_usuario_entrega, id_cliente, estado, id_pedido_combo, id_combo, nombre_combo_snapshot, combo_numero_unidad, producto:producto!fk_detpedido_producto(n_producto)';
 
 const SELECT_PEDIDO_COCINA = `${SELECT_PEDIDO}, detalle_pedido(${SELECT_DETALLE})`;
 

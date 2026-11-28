@@ -85,8 +85,13 @@ export async function postClienteDelivery(req: Request, res: Response): Promise<
         res.status(401).json({ error: 'CLIENTE_NOT_FOUND' });
         return;
       }
-      if (e.code === 'VALIDATION_ERROR') {
-        res.status(400).json({ error: 'VALIDATION_ERROR' });
+      if (
+        e.code === 'VALIDATION_ERROR'
+        || e.code === 'DELIVERY_VALIDATION_ERROR'
+        || e.code === 'DELIVERY_ITEMS_INVALID'
+        || e.code === 'DELIVERY_COMBOS_INVALID'
+      ) {
+        res.status(400).json({ error: e.code });
         return;
       }
     }

@@ -69,12 +69,12 @@ export function PorRendirPage() {
         description="Consulta el estado de tus entregas en efectivo. Caja es quien registra la rendición y marca cada pedido como rendido o no rendido."
         actions={(
           <div className="flex flex-wrap items-center gap-3">
-            <label className="flex items-center gap-2 text-sm">
-              <span className="text-gray-600">Estado</span>
+            <label className="flex items-center gap-2 text-sm text-[var(--hero-ink)]">
+              <span>Estado</span>
               <select
                 value={filtro}
                 onChange={(e) => setFiltro(e.target.value as FiltroEstado)}
-                className="rounded-lg border border-gray-300 px-3 py-2 text-sm"
+                className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900"
               >
                 <option value="T">Todos</option>
                 <option value="P">Por rendir</option>

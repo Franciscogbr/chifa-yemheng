@@ -198,11 +198,25 @@ export function DeliveryTracking({
     );
   }
 
+  const lineasPedido = [
+    ...(ubicacion.items ?? []).map((item) => ({
+      id: `producto-${item.idProducto}`,
+      nombre: item.nombre,
+      cantidad: item.cantidad,
+      subTotal: item.subTotal,
+      nota: item.nota,
+    })),
+    ...(ubicacion.combos ?? []).map((combo) => ({
+      id: `combo-${combo.idPedidoCombo}`,
+      nombre: combo.nombre,
+      cantidad: combo.cantidad,
+      subTotal: combo.subTotal,
+      nota: null,
+    })),
+  ];
   const envio = ubicacion.costo_envio ?? 0;
-  const subtotal = ubicacion.items && ubicacion.items.length > 0
-    ? ubicacion.items.reduce((sum, item) => sum + item.subTotal, 0)
-    : Math.max(0, (ubicacion.totalPedido ?? 0) - envio);
-  const total = ubicacion.totalPedido ?? subtotal + envio;
+  const subtotal = lineasPedido.reduce((sum, item) => sum + item.subTotal, 0);
+  const total = (ubicacion.totalPedido ?? subtotal) + envio;
   const yaPagado = ubicacion.montoPagado ?? 0;
   const montoPorCobrar = Math.max(0, total - yaPagado);
   const pasoActual = ubicacion.estado_solicitud === 'P'
@@ -310,16 +324,17 @@ export function DeliveryTracking({
                 )}
               </section>
 
-              <section className="y-delivery-detail-card__section mt-3" aria-label="Platos del pedido">
+              <section className="y-delivery-detail-card__section mt-3" aria-label="Productos del pedido">
                 <div className="y-delivery-detail-card__section-title">
-                  <div><ReceiptText size={17} aria-hidden="true" /><h4>Platos del pedido</h4></div>
-                  <span>{ubicacion.items?.length ?? 0} ítem(es)</span>
+                  <div><ReceiptText size={17} aria-hidden="true" /><h4>Productos del pedido</h4></div>
+                  <span>{lineasPedido.length} ítem(es)</span>
                 </div>
-                {ubicacion.items && ubicacion.items.length > 0 ? (
+                {lineasPedido.length > 0 ? (
                   <div className="y-delivery-detail-card__items">
-                    {ubicacion.items.map((item) => (
-                      <div key={item.idProducto} className="y-delivery-detail-card__item">
+                    {lineasPedido.map((item) => (
+                      <div key={item.id} className="y-delivery-detail-card__item">
                         <p><b>{item.cantidad}×</b> {item.nombre}</p>
+                        {item.nota && <small>Nota: {item.nota}</small>}
                         <strong>S/ {item.subTotal.toFixed(2)}</strong>
                       </div>
                     ))}
@@ -469,16 +484,17 @@ export function DeliveryTracking({
                 </div>
               </div>
 
-              <section className="y-delivery-detail-card__section w-full text-left" aria-label="Platos del pedido">
+              <section className="y-delivery-detail-card__section w-full text-left" aria-label="Productos del pedido">
                 <div className="y-delivery-detail-card__section-title">
-                  <div><ReceiptText size={17} aria-hidden="true" /><h4>Platos del pedido</h4></div>
-                  <span>{ubicacion.items?.length ?? 0} ítem(es)</span>
+                  <div><ReceiptText size={17} aria-hidden="true" /><h4>Productos del pedido</h4></div>
+                  <span>{lineasPedido.length} ítem(es)</span>
                 </div>
-                {ubicacion.items && ubicacion.items.length > 0 ? (
+                {lineasPedido.length > 0 ? (
                   <div className="y-delivery-detail-card__items">
-                    {ubicacion.items.map((item) => (
-                      <div key={item.idProducto} className="y-delivery-detail-card__item">
+                    {lineasPedido.map((item) => (
+                      <div key={item.id} className="y-delivery-detail-card__item">
                         <p><b>{item.cantidad}×</b> {item.nombre}</p>
+                        {item.nota && <small>Nota: {item.nota}</small>}
                         <strong>S/ {item.subTotal.toFixed(2)}</strong>
                       </div>
                     ))}
@@ -647,15 +663,15 @@ export function DeliveryTracking({
                 )}
               </section>
 
-              {ubicacion.items && ubicacion.items.length > 0 ? (
-                <section className="y-delivery-detail-card__section" aria-label="Platos del pedido">
+              {lineasPedido.length > 0 ? (
+                <section className="y-delivery-detail-card__section" aria-label="Productos del pedido">
                   <div className="y-delivery-detail-card__section-title">
-                    <div><ReceiptText size={17} aria-hidden="true" /><h4>Platos del pedido</h4></div>
-                    <span>{ubicacion.items.length} ítem(es)</span>
+                    <div><ReceiptText size={17} aria-hidden="true" /><h4>Productos del pedido</h4></div>
+                    <span>{lineasPedido.length} ítem(es)</span>
                   </div>
                   <div className="y-delivery-detail-card__items">
-                    {ubicacion.items.map((item) => (
-                      <div key={item.idProducto} className="y-delivery-detail-card__item">
+                    {lineasPedido.map((item) => (
+                      <div key={item.id} className="y-delivery-detail-card__item">
                         <div>
                           <p><b>{item.cantidad}×</b> {item.nombre}</p>
                           {item.nota && <small>Nota: {item.nota}</small>}
@@ -666,7 +682,7 @@ export function DeliveryTracking({
                   </div>
                 </section>
               ) : (
-                <section className="y-delivery-detail-card__section y-delivery-detail-card__empty" aria-label="Platos del pedido">
+                <section className="y-delivery-detail-card__section y-delivery-detail-card__empty" aria-label="Productos del pedido">
                   <span>El detalle de platos estará disponible cuando el pedido sea registrado por caja.</span>
                 </section>
               )}

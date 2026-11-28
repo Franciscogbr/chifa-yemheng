@@ -75,11 +75,15 @@ export function AdminReservasPage() {
       setDatos(res.data);
       setTotal(res.total);
       errorCargaMostrado.current = false;
-    } catch {
+    } catch (error: unknown) {
       if (!errorCargaMostrado.current) {
+        const codigo = error instanceof Error ? error.message : 'UNKNOWN_ERROR';
+        const status = error instanceof Error && 'status' in error && typeof error.status === 'number'
+          ? error.status
+          : null;
         setMensajeModal({
           titulo: 'No se pudieron cargar las reservas',
-          mensaje: 'Verifica tu conexión y vuelve a intentarlo.',
+          mensaje: `Código: ${codigo}${status === null ? '' : ` · HTTP ${status}`}. Verifica tu sesión y vuelve a intentarlo.`,
           tipo: 'error',
         });
         errorCargaMostrado.current = true;

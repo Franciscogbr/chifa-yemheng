@@ -10,6 +10,15 @@ export interface PedidoItemShared {
   nota?: string | null;
 }
 
+export interface PedidoComboShared {
+  idPedidoCombo: number;
+  idCombo: number;
+  nombre: string;
+  cantidad: number;
+  precioUnitario: number;
+  subTotal: number;
+}
+
 export const ESTADO_LABELS: Record<EstadoDelivery, string> = {
   P: 'Pendiente', R: 'En ruta', E: 'Entregado', C: 'Cancelado'
 };
@@ -48,6 +57,7 @@ export interface DeliveryShared {
   montoPorCobrar?: number;
   metodoPago?: string | null;
   items?: PedidoItemShared[];
+  combos?: PedidoComboShared[];
 }
 
 export interface DeliveryListaShared {

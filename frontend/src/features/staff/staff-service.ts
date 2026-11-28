@@ -630,3 +630,8 @@ export function verComprobante(ventaId: number): Promise<ComprobanteData> {
   return fetch(`${BASE}/caja/comprobante/${ventaId}`, { headers: headers() })
     .then(lanzar<ComprobanteData>);
 }
+
+export function verComprobanteReporte(ventaId: number): Promise<ComprobanteData> {
+  return fetch(`${BASE}/reportes/comprobantes/${ventaId}`, { headers: headers() })
+    .then(lanzar<ComprobanteData>);
+}

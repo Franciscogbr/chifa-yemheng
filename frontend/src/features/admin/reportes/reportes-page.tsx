@@ -181,10 +181,14 @@ export function AdminReportesPage() {
     ['CAJ_VALIDAR_CIERRE', 'VEN_COBRAR', 'CAJ_APERTURAR', 'CAJA_APERTURA', 'CAJ_CERRAR'].includes(permiso),
   );
   const puedeVerComprobante = leerPermisos().some((permiso) =>
-    ['CAJ_VALIDAR_CIERRE', 'VEN_COBRAR', 'CAJ_APERTURAR', 'CAJA_APERTURA'].includes(permiso),
+    ['REP_VER', 'CAJ_VALIDAR_CIERRE', 'VEN_COBRAR', 'CAJ_APERTURAR', 'CAJA_APERTURA'].includes(permiso),
   );
   const [actaAbierta, setActaAbierta] = useState<number | null>(null);
-  const [comprobanteAbierto, setComprobanteAbierto] = useState<{ idVenta: number; tipoDocumento: string } | null>(null);
+  const [comprobanteAbierto, setComprobanteAbierto] = useState<{
+    idVenta: number;
+    tipoDocumento: string;
+    descargar: boolean;
+  } | null>(null);
   const [categoria, setCategoria] = useState<string>('ventas');
   const [tab, setTab] = useState<ReportTab>('ventas');
   const [desde, setDesde] = useState('');
@@ -1157,7 +1161,7 @@ export function AdminReportesPage() {
         />
       ) : tab === 'comprobantes' ? (
         <TablaReporte
-          columnas={['Fecha', 'Comprobante', 'Caja / turno', 'Responsable', 'Total', ...(puedeVerComprobante ? ['Acciones'] : [])]}
+          columnas={['Fecha', 'Comprobante', 'Caja / turno', 'Responsable', 'Total', ...(puedeVerComprobante ? ['Ver', 'Descargar'] : [])]}
           filas={comprobantesFiltrados.map((c) => [
             new Date(c.fecha).toLocaleString('es-PE'),
             `${tipoDocumento(c.tipoDocumento)} ${c.serie}-${c.numero}`,
@@ -1165,7 +1169,14 @@ export function AdminReportesPage() {
             c.usuario,
             fmt(c.total),
             ...(puedeVerComprobante
-              ? [<button key={c.ventaId} type="button" className="y-btn line sm" onClick={() => setComprobanteAbierto({ idVenta: c.ventaId, tipoDocumento: c.tipoDocumento })}>Ver comprobante</button>]
+              ? [
+                  <button key={`ver-${c.ventaId}`} type="button" className="y-btn line sm" onClick={() => setComprobanteAbierto({ idVenta: c.ventaId, tipoDocumento: c.tipoDocumento, descargar: false })}>
+                    Ver
+                  </button>,
+                  <button key={`descargar-${c.ventaId}`} type="button" className="y-btn line sm" onClick={() => setComprobanteAbierto({ idVenta: c.ventaId, tipoDocumento: c.tipoDocumento, descargar: true })}>
+                    Descargar
+                  </button>,
+                ]
               : []),
           ])}
           mensajeVacio="No hay comprobantes que coincidan con los filtros."
@@ -1241,9 +1252,19 @@ export function AdminReportesPage() {
 
       {comprobanteAbierto && (
         comprobanteAbierto.tipoDocumento === '01' ? (
-          <ComprobanteFactura ventaId={comprobanteAbierto.idVenta} onClose={() => setComprobanteAbierto(null)} />
+          <ComprobanteFactura
+            ventaId={comprobanteAbierto.idVenta}
+            onClose={() => setComprobanteAbierto(null)}
+            autoDownload={comprobanteAbierto.descargar}
+            desdeReportes
+          />
         ) : (
-          <ComprobanteTicket ventaId={comprobanteAbierto.idVenta} onClose={() => setComprobanteAbierto(null)} />
+          <ComprobanteTicket
+            ventaId={comprobanteAbierto.idVenta}
+            onClose={() => setComprobanteAbierto(null)}
+            autoDownload={comprobanteAbierto.descargar}
+            desdeReportes
+          />
         )
       )}
 

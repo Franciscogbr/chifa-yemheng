@@ -42,17 +42,6 @@ const vacio = (): FormState => ({
   componentes: [],
 });
 
-function fechaEnLima(fecha: string | Date): string {
-  const parts = new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'America/Lima',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).formatToParts(new Date(fecha));
-  const values = Object.fromEntries(parts.map((part) => [part.type, part.value]));
-  return `${values['year']}-${values['month']}-${values['day']}`;
-}
-
 function fechaParaInput(fecha: string | null): string {
   if (!fecha) return '';
   const parts = new Intl.DateTimeFormat('en-CA', {
@@ -84,9 +73,6 @@ function validarFechasCombo(
   }
   if (estado === 'A') {
     if (!fechaInicio) return 'Ingresa una fecha de inicio para activar el combo.';
-    if (fechaEnLima(inicio ?? new Date()) < fechaEnLima(new Date())) {
-      return 'La fecha de inicio debe ser hoy o una fecha futura para activar el combo.';
-    }
     if (fin && fin < new Date()) {
       return 'No se puede activar un combo cuya fecha de fin ya pasó.';
     }
@@ -99,8 +85,6 @@ function mensajeErrorCombo(error: unknown): string {
   switch (code) {
     case 'COMBO_FECHA_INICIO_REQUERIDA':
       return 'Ingresa una fecha de inicio para activar el combo.';
-    case 'COMBO_FECHA_INICIO_PASADA':
-      return 'La fecha de inicio debe ser hoy o una fecha futura para activar el combo.';
     case 'COMBO_FECHA_FIN_ANTERIOR_INICIO':
       return 'La fecha de fin no puede ser anterior a la fecha de inicio.';
     case 'COMBO_FECHA_FIN_PASADA':

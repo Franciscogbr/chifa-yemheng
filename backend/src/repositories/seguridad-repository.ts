@@ -194,7 +194,7 @@ export async function actualizarUsuario(id: number, input: UsuarioUpdate, actor:
 
   const { data: current, error: currentError } = await supabase
     .from('usuario')
-    .select('id_usuario, tipo_usuario(n_tipousuario), estado, id_empleado')
+    .select('id_usuario, tipo_usuario(n_tipousuario), estado, id_empleado, auth_version')
     .eq('id_usuario', id)
     .maybeSingle();
   if (currentError) throw new Error(`DB_USER_CHECK_FAIL: ${currentError.message}`);
@@ -211,6 +211,9 @@ export async function actualizarUsuario(id: number, input: UsuarioUpdate, actor:
     ...updateAudit(actor.logeo, pc),
     motivo_ultimo_cambio: input.motivo,
   };
+  if (input.tipo !== undefined || input.estado !== undefined) {
+    patch['auth_version'] = Number((current as unknown as { auth_version?: number }).auth_version ?? 0) + 1;
+  }
   if (input.tipo !== undefined) {
     const { data: tipo, error: typeError } = await supabase
       .from('tipo_usuario')

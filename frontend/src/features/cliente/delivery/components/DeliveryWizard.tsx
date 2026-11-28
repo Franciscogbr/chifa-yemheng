@@ -21,6 +21,13 @@ interface WizardState {
   lngCliente?: number;
 }
 
+interface DeliveryErrorModal {
+  code: string;
+  description: string;
+  status?: number;
+  details?: unknown;
+}
+
 const STEPS: Step[] = ['direccion', 'confirmar'];
 const STEP_LABELS = { direccion: 'Dirección', confirmar: 'Confirmar' };
 const WIZARD_SESSION_KEY = 'chifa.cliente.delivery-wizard';
@@ -62,6 +69,7 @@ export function DeliveryWizard({
   const { items: cartItems, comboItems, clear } = useCart();
   const [state, setState] = useState<WizardState>(leerEstadoGuardado);
   const [loading, setLoading] = useState(false);
+  const [errorModal, setErrorModal] = useState<DeliveryErrorModal | null>(null);
   const items = cartItems.map(({ producto, cantidad, nota }) => ({
     productoId: producto.id_producto,
     cantidad,
@@ -92,12 +100,19 @@ export function DeliveryWizard({
   };
 
   const handleSubmit = async () => {
+    setErrorModal(null);
     if (items.length === 0 && comboItems.length === 0) {
-      toast({ title: 'Error', description: 'Agrega al menos un producto o combo', variant: 'destructive' });
+      setErrorModal({
+        code: 'EMPTY_ORDER',
+        description: 'Agrega al menos un producto o combo antes de continuar.',
+      });
       return;
     }
     if (!state.direccion || !state.distritoId) {
-      toast({ title: 'Error', description: 'Dirección y distrito son obligatorios', variant: 'destructive' });
+      setErrorModal({
+        code: 'DELIVERY_ADDRESS_REQUIRED',
+        description: 'Completa la dirección y selecciona un distrito.',
+      });
       return;
     }
 
@@ -126,11 +141,12 @@ export function DeliveryWizard({
       if (onCreated) onCreated(result.idPedidoDelivery);
       else navigate(`/cliente/pedido/${result.idPedidoDelivery}`, { replace: true });
     } catch (error: unknown) {
-      const code = error instanceof Error
-        ? 'error' in error && typeof error.error === 'string'
-          ? error.error
-          : error.message
-        : '';
+      const failure = error instanceof Error
+        ? error as Error & { error?: unknown; status?: unknown; details?: unknown }
+        : null;
+      const code = typeof failure?.error === 'string'
+        ? failure.error
+        : failure?.message ?? 'UNKNOWN_ERROR';
       const messages: Record<string, string> = {
         FUERA_DE_COBERTURA: 'La dirección está fuera de la cobertura del restaurante.',
         DELIVERY_ACTIVE_EXISTS: 'Ya tienes un delivery activo. Puedes revisar su estado y el historial en esta página.',
@@ -139,9 +155,17 @@ export function DeliveryWizard({
         CLIENTE_NOT_FOUND: 'No encontramos tu cuenta. Inicia sesión nuevamente.',
         DELIVERY_CREATE_FAIL: 'No se pudo registrar el pedido. Inténtalo nuevamente en unos minutos.',
         VALIDATION_ERROR: 'Revisa la dirección, el teléfono y los productos del pedido.',
+        DELIVERY_VALIDATION_ERROR: 'Revisa la dirección, el teléfono y la ubicación ingresados.',
+        DELIVERY_ITEMS_INVALID: 'El pedido no contiene productos válidos. Verifica los platos o combos seleccionados.',
+        DELIVERY_COMBOS_INVALID: 'Uno o más combos tienen datos inválidos.',
       };
       if (code === 'DELIVERY_ACTIVE_EXISTS') onActiveExists?.();
-      toast({ title: 'No se pudo crear el pedido', description: messages[code] ?? 'Ocurrió un error inesperado. Inténtalo nuevamente.', variant: 'destructive' });
+      setErrorModal({
+        code,
+        description: messages[code] ?? 'Ocurrió un error inesperado. Inténtalo nuevamente.',
+        ...(typeof failure?.status === 'number' ? { status: failure.status } : {}),
+        ...(failure?.details === undefined ? {} : { details: failure.details }),
+      });
     } finally {
       setLoading(false);
     }
@@ -208,6 +232,60 @@ export function DeliveryWizard({
         className="y-delivery-stepper"
       />
       <div className="y-delivery-wizard__content">{renderStep()}</div>
+      {errorModal && (
+        <div
+          className="fixed inset-0 z-[90] flex items-center justify-center bg-black/60 p-4"
+          role="presentation"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setErrorModal(null);
+          }}
+        >
+          <section
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="delivery-error-title"
+            aria-describedby="delivery-error-description"
+            className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl"
+          >
+            <h2 id="delivery-error-title" className="text-xl font-bold text-[#7F1518]">
+              No se pudo procesar el pedido
+            </h2>
+            <p id="delivery-error-description" className="mt-2 text-sm text-gray-700">
+              {errorModal.description}
+            </p>
+            <dl className="mt-4 grid grid-cols-[auto_1fr] gap-x-3 gap-y-2 rounded-lg bg-gray-50 p-3 text-sm">
+              <dt className="font-semibold text-gray-600">Código</dt>
+              <dd className="break-all font-mono text-gray-900">{errorModal.code}</dd>
+              {errorModal.status !== undefined && (
+                <>
+                  <dt className="font-semibold text-gray-600">HTTP</dt>
+                  <dd className="text-gray-900">{errorModal.status}</dd>
+                </>
+              )}
+            </dl>
+            {errorModal.details !== undefined && (
+              <details className="mt-3">
+                <summary className="cursor-pointer text-sm font-semibold text-gray-700">
+                  Detalles de validación
+                </summary>
+                <pre className="mt-2 max-h-48 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-gray-50 p-3 text-xs text-gray-700">
+                  {JSON.stringify(errorModal.details, null, 2)}
+                </pre>
+              </details>
+            )}
+            <div className="mt-6 flex justify-end">
+              <button
+                type="button"
+                autoFocus
+                onClick={() => setErrorModal(null)}
+                className="rounded-xl bg-[#A61E22] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#7F1518]"
+              >
+                Cerrar
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
     </div>
   );
 }

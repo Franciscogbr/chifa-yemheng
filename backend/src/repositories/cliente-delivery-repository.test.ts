@@ -126,6 +126,26 @@ describe('crearDeliveryCliente', () => {
     }, '', 1)).rejects.toMatchObject({ code: 'AUTOSERVICIO_USER_NOT_READY' });
   });
 
+  it.each([
+    'DELIVERY_VALIDATION_ERROR',
+    'DELIVERY_ITEMS_INVALID',
+    'DELIVERY_COMBOS_INVALID',
+  ])('preserves the specific validation code %s', async (code) => {
+    mocks.rpc.mockResolvedValueOnce({
+      data: null,
+      error: { message: code },
+    });
+
+    await expect(crearDeliveryCliente({
+      clienteId: 8,
+      items: [{ productoId: 3, cantidad: 1 }],
+      direccion: 'Av. Central 123',
+      distritoId: 5,
+      telefono: '987654321',
+      costoEnvio: 7.5,
+    }, '', 1)).rejects.toMatchObject({ code });
+  });
+
   it('returns a conflict when the customer already has an active delivery', async () => {
     mocks.rpc.mockResolvedValueOnce({
       data: null,
@@ -198,7 +218,7 @@ describe('getDeliveryUbicacion', () => {
     mocks.from.mockReset();
   });
 
-  it('uses the final sale total to calculate the remaining delivery balance', async () => {
+  it('returns combo lines and the order total even before a sale exists', async () => {
     const deliveryQuery = {
       select: vi.fn(),
       eq: vi.fn(),
@@ -235,54 +255,99 @@ describe('getDeliveryUbicacion', () => {
     const itemsQuery = {
       select: vi.fn(),
       eq: vi.fn(),
+      neq: vi.fn(),
+      is: vi.fn(),
+      then: (resolve: (value: unknown) => unknown, reject?: (reason: unknown) => unknown) =>
+        Promise.resolve({
+          data: [{
+            id_producto: 3,
+            cantidad: 2,
+            precio_unitario: 10,
+            descuento: 0,
+            sub_total: 20,
+            nota_cocina: null,
+            producto: { n_producto: 'Arroz chaufa' },
+          }],
+          error: null,
+        }).then(resolve, reject),
     };
     itemsQuery.select.mockReturnValue(itemsQuery);
-    itemsQuery.eq
-      .mockReturnValueOnce(itemsQuery)
-      .mockResolvedValueOnce({
-        data: [{
-          id_producto: 3,
-          cantidad: 2,
-          precio_unitario: 10,
-          descuento: 0,
-          nota_cocina: null,
-          estado_preparacion: 'P',
-          producto: { n_producto: 'Arroz chaufa' },
-        }],
-        error: null,
-      });
+    itemsQuery.eq.mockReturnValue(itemsQuery);
+    itemsQuery.neq.mockReturnValue(itemsQuery);
+    itemsQuery.is.mockReturnValue(itemsQuery);
 
     const ventaQuery = {
       select: vi.fn(),
       eq: vi.fn(),
-      maybeSingle: vi.fn().mockResolvedValue({
-        data: { id_venta: 21, total: 45, total_pagado: 45 },
-        error: null,
-      }),
+      maybeSingle: vi.fn().mockResolvedValue({ data: null, error: null }),
     };
     ventaQuery.select.mockReturnValue(ventaQuery);
     ventaQuery.eq.mockReturnValue(ventaQuery);
+
+    const pedidoQuery = {
+      select: vi.fn(),
+      eq: vi.fn(),
+      maybeSingle: vi.fn().mockResolvedValue({ data: { total: 20 }, error: null }),
+    };
+    pedidoQuery.select.mockReturnValue(pedidoQuery);
+    pedidoQuery.eq.mockReturnValue(pedidoQuery);
 
     const pagoQuery = {
       select: vi.fn(),
       eq: vi.fn(),
     };
     pagoQuery.select.mockReturnValue(pagoQuery);
-    pagoQuery.eq
-      .mockReturnValueOnce(pagoQuery)
-      .mockResolvedValueOnce({ data: [{ id_metodopago: 1, monto: 45 }], error: null });
+    pagoQuery.eq.mockResolvedValue({ data: [], error: null });
 
     const metodoPagoQuery = {
       select: vi.fn(),
       eq: vi.fn(),
-      maybeSingle: vi.fn().mockResolvedValue({ data: { n_metodopago: 'EFECTIVO' }, error: null }),
+      maybeSingle: vi.fn(),
     };
     metodoPagoQuery.select.mockReturnValue(metodoPagoQuery);
     metodoPagoQuery.eq.mockReturnValue(metodoPagoQuery);
 
+    const comboQuery = {
+      select: vi.fn(),
+      eq: vi.fn(),
+      order: vi.fn(),
+      then: (resolve: (value: unknown) => unknown, reject?: (reason: unknown) => unknown) =>
+        Promise.resolve({
+          data: [{
+            id_pedido_combo: 91,
+            id_combo: 2,
+            nombre_combo: 'Combo Navideño',
+            cantidad: 1,
+            precio_unitario: 35,
+            subtotal: 35,
+          }],
+          error: null,
+        }).then(resolve, reject),
+    };
+    comboQuery.select.mockReturnValue(comboQuery);
+    comboQuery.eq.mockReturnValue(comboQuery);
+    comboQuery.order.mockReturnValue(comboQuery);
+
+    const readinessQuery = {
+      select: vi.fn(),
+      eq: vi.fn(),
+      neq: vi.fn(),
+      then: (resolve: (value: unknown) => unknown, reject?: (reason: unknown) => unknown) =>
+        Promise.resolve({ data: [{ estado_preparacion: 'P' }], error: null }).then(resolve, reject),
+    };
+    readinessQuery.select.mockReturnValue(readinessQuery);
+    readinessQuery.eq.mockReturnValue(readinessQuery);
+    readinessQuery.neq.mockReturnValue(readinessQuery);
+
+    let detallePedidoCalls = 0;
     mocks.from.mockImplementation((table: string) => {
       if (table === 'pedido_delivery') return deliveryQuery;
-      if (table === 'detalle_pedido') return itemsQuery;
+      if (table === 'detalle_pedido') {
+        detallePedidoCalls += 1;
+        return detallePedidoCalls === 1 ? itemsQuery : readinessQuery;
+      }
+      if (table === 'pedido_combo') return comboQuery;
+      if (table === 'pedido') return pedidoQuery;
       if (table === 'venta') return ventaQuery;
       if (table === 'pago_venta') return pagoQuery;
       if (table === 'metodo_pago') return metodoPagoQuery;
@@ -292,14 +357,21 @@ describe('getDeliveryUbicacion', () => {
     const result = await getDeliveryUbicacion(13, 8);
 
     expect(itemsQuery.select).toHaveBeenCalledWith(
-      'id_producto, cantidad, precio_unitario, descuento, nota_cocina, estado_preparacion, producto:producto(n_producto)',
+      'id_producto, cantidad, precio_unitario, descuento, sub_total, nota_cocina, producto:producto!fk_detpedido_producto(n_producto)',
     );
     expect(result?.items).toMatchObject([{ idProducto: 3, nombre: 'Arroz chaufa', cantidad: 2 }]);
+    expect(result?.combos).toMatchObject([{
+      idPedidoCombo: 91,
+      nombre: 'Combo Navideño',
+      cantidad: 1,
+      precioUnitario: 35,
+      subTotal: 35,
+    }]);
     expect(result).toMatchObject({
-      totalPedido: 45,
-      montoPagado: 45,
-      montoPorCobrar: 0,
-      metodoPago: 'EFECTIVO',
+      totalPedido: 20,
+      montoPagado: 0,
+      montoPorCobrar: 25,
+      metodoPago: null,
     });
   });
 });

@@ -12,6 +12,15 @@ export interface PedidoItem {
   nota?: string | null;
 }
 
+export interface PedidoCombo {
+  idPedidoCombo: number;
+  idCombo: number;
+  nombre: string;
+  cantidad: number;
+  precioUnitario: number;
+  subTotal: number;
+}
+
 export interface Delivery {
   id: number;
   pedidoId: number;
@@ -41,6 +50,7 @@ export interface Delivery {
   montoPorCobrar?: number;
   metodoPago?: string | null;
   items?: PedidoItem[];
+  combos?: PedidoCombo[];
 }
 
 export interface DeliveryLista {
@@ -54,6 +64,9 @@ export type DeliveryErrorCode =
   | 'NOT_FOUND'
   | 'PEDIDO_INVALIDO'
   | 'VALIDATION_ERROR'
+  | 'DELIVERY_VALIDATION_ERROR'
+  | 'DELIVERY_ITEMS_INVALID'
+  | 'DELIVERY_COMBOS_INVALID'
   | 'FUERA_DE_COBERTURA'
   | 'CLIENTE_NOT_FOUND'
   | 'REPARTIDOR_NO_DISPONIBLE'

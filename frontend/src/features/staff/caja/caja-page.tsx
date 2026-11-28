@@ -281,11 +281,13 @@ export function StaffCajaPage() {
 
             {cajaSel && (
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 12, marginTop: 14 }}>
+                {cajaSel.turnoId !== null && cajaSel.montoSistema !== null && (
                 <article className="card" style={{ padding: 16, border: '1px solid var(--border)' }}>
                   <span className="y-section-eyebrow">Saldo teórico</span>
-                  <strong style={{ display: 'block', marginTop: 6, fontSize: 24 }}>{fmtPEN(cajaSel.montoSistema ?? cajaSel.montoBase)}</strong>
+                  <strong style={{ display: 'block', marginTop: 6, fontSize: 24 }}>{fmtPEN(cajaSel.montoSistema)}</strong>
                   <span style={{ color: 'var(--text-muted)', fontSize: 12 }}>Importe que el sistema espera en esta caja</span>
                 </article>
+                )}
                 <article className="card" style={{ padding: 16, border: '1px solid var(--border)' }}>
                   <span className="y-section-eyebrow">Pendientes de cobro</span>
                   <strong style={{ display: 'block', marginTop: 6, fontSize: 24 }}>{pendientes.length}</strong>
@@ -480,7 +482,6 @@ export function StaffCajaPage() {
               cajaId={cajaSel.id}
               aperturaId={cajaSel.turnoId}
               cajaNombre={cajaSel.nombre}
-              saldoTeorico={cajaSel.montoSistema ?? cajaSel.montoBase}
               onBlocked={(codigo) => {
                 setArqueoAbierto(false);
                 setFeedback({

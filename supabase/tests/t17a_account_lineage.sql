@@ -42,6 +42,8 @@ DECLARE
   v_venta_guard bigint;
   v_venta_total numeric;
   v_mesa_por_cobrar integer;
+  v_monto_sistema_antes numeric;
+  v_monto_sistema_despues numeric;
 BEGIN
   ------------------------------------------------------------------
   -- FIXTURES
@@ -167,11 +169,27 @@ BEGIN
   ------------------------------------------------------------------
   -- T17A-3: cobro cliente1 -> cuenta queda ligada a LA venta exacta
   ------------------------------------------------------------------
+  SELECT monto_sistema INTO v_monto_sistema_antes
+  FROM public.apertura_caja
+  WHERE id_aperturacaja = v_apertura;
+
   v_pagos := jsonb_build_array(jsonb_build_object(
     'metodoPagoId', v_metodo_efectivo, 'monto', v_saldo1, 'montoRecibido', v_saldo1 + 5));
   SELECT id_cuenta, id_venta, serie, numero, total, vuelto, mesa_liquidada
     INTO v_id_cuenta1, v_id_venta1, v_serie1, v_numero1, v_total_cobro1, v_vuelto1, v_liquidada
   FROM public.fn_cobrar_participante_atomic(v_pedido, v_cliente1, v_usuario, v_apertura, '03', v_pagos);
+
+  SELECT monto_sistema INTO v_monto_sistema_despues
+  FROM public.apertura_caja
+  WHERE id_aperturacaja = v_apertura;
+  IF v_monto_sistema_antes IS NULL
+     OR v_monto_sistema_despues IS NULL
+     OR round(v_monto_sistema_despues - v_monto_sistema_antes, 2)
+        IS DISTINCT FROM round(v_total_cobro1, 2) THEN
+    RAISE EXCEPTION 'FALLO_T17A_3d: saldo sistema aumento %, esperaba %',
+      v_monto_sistema_despues - v_monto_sistema_antes, v_total_cobro1;
+  END IF;
+
   IF v_liquidada THEN
     RAISE EXCEPTION 'FALLO_T17A_3: mesa liquidada con cliente2 pendiente';
   END IF;

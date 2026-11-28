@@ -63,6 +63,7 @@ import { ClienteMiConsumoPage } from '../features/cliente/consumo/mi-consumo-pag
 import { ClienteResetClavePage } from '../features/cliente/reset/reset-clave-page';
 import MesaQrPage from '../features/cliente/mesa/mesa-qr-page';
 import { NotFoundPage } from '../shared/ui/NotFoundPage';
+import { ForbiddenPage } from '../shared/ui/ForbiddenPage';
 
 function AdminHomeRoute() {
   const { usuario } = useAuth();
@@ -221,7 +222,7 @@ export const router = createBrowserRouter([
       },
       {
         path: 'supervision-caja',
-        element: <RoleGuard roles={ADMIN_ROLES.adminSupervisor}><AreaGuard area="CAJA"><SupervisionCajaPage /></AreaGuard></RoleGuard>,
+        element: <RoleGuard roles={ADMIN_ROLES.adminSupervisor}><SupervisionCajaPage /></RoleGuard>,
       },
       {
         path: 'delivery',
@@ -292,5 +293,6 @@ export const router = createBrowserRouter([
     ],
   },
 
+  { path: '/403', element: <ForbiddenPage /> },
   { path: '*', element: <NotFoundPage /> },
 ])

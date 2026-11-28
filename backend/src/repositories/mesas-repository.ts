@@ -497,7 +497,7 @@ export async function ocupacionMesas(): Promise<OcupacionMesa[]> {
   }
   const { data: pla, error: plaError } = await supabase
     .from('detalle_pedido')
-    .select('id_pedido, cantidad, producto(n_producto)')
+    .select('id_pedido, cantidad, producto:producto!fk_detpedido_producto(n_producto)')
     .in('id_pedido', pedidoIds)
     .order('cantidad', { ascending: false });
   if (plaError) {

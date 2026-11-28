@@ -8,7 +8,7 @@ export const deliveryRouter = Router();
 
 deliveryRouter.use(authGuard);
 deliveryRouter.get('/', requirePermisos('DELIVERY_VER'), asyncHandler(getDelivery));
-deliveryRouter.post('/', requirePermisos('DELIVERY_VER'), asyncHandler(postDelivery));
+deliveryRouter.post('/', requirePermisos('PED_REGISTRAR', 'DELIVERY_ASIGNAR'), asyncHandler(postDelivery));
 deliveryRouter.get('/repartidores-disponibles', requirePermisos('DELIVERY_ASIGNAR'), asyncHandler(getRepartidoresDisponibles));
 deliveryRouter.patch('/:id/asignar', requirePermisos('DELIVERY_ASIGNAR'), asyncHandler(patchAsignar));
 deliveryRouter.patch(

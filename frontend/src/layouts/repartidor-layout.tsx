@@ -100,15 +100,15 @@ export default function RepartidorLayout() {
             </button>
           </div>
         </div>
-        {push.error && (
+        {push.error &&
+          push.error !== 'FIREBASE_WEB_CONFIG_MISSING' &&
+          push.error !== 'FIREBASE_VAPID_KEY_MISSING' && (
           <div className="border-t border-white/15 bg-[#5E1114] px-4 py-2 text-center text-xs text-white sm:text-sm" role="alert">
-            {push.error === 'FIREBASE_WEB_CONFIG_MISSING' || push.error === 'FIREBASE_VAPID_KEY_MISSING'
-              ? 'Faltan las variables públicas de Firebase Web/VAPID en el frontend.'
-              : push.error === 'PUSH_PERMISSION_NOT_GRANTED'
-                ? 'Permite las notificaciones en el navegador para activarlas.'
-                : push.error === 'PUSH_NOT_SUPPORTED'
-                  ? 'Este navegador no admite notificaciones push.'
-                  : 'No se pudieron configurar las notificaciones. Revisa la conexión e inténtalo otra vez.'}
+            {push.error === 'PUSH_PERMISSION_NOT_GRANTED'
+              ? 'Permite las notificaciones en el navegador para activarlas.'
+              : push.error === 'PUSH_NOT_SUPPORTED'
+                ? 'Este navegador no admite notificaciones push.'
+                : 'No se pudieron configurar las notificaciones. Revisa la conexión e inténtalo otra vez.'}
           </div>
         )}
       </header>

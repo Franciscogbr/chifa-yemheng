@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useMemo, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import {
   clienteGoogleLogin,
@@ -56,6 +56,16 @@ export function ClienteAuthProvider({ children }: { children: ReactNode }) {
       window.dispatchEvent(new Event('cliente:limpiar-sesion'));
     }
   }, []);
+
+  // Valida la sesión guardada contra el backend al arrancar la app.
+  // El validateToken de los guards solo revisa expiración, no la firma;
+  // así evitamos que un token obsoleto/firmado con otro secreto llegue
+  // a los endpoints y dispare CREDENCIALES_INVALIDAS en cada llamada.
+  useEffect(() => {
+    if (token) {
+      void refrescarSesion();
+    }
+  }, [token, refrescarSesion]);
 
   const value = useMemo(
     () => ({ token, cliente, establecerSesion, loginCliente, logoutCliente, refrescarSesion }),

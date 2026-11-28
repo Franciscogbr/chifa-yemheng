@@ -1422,7 +1422,7 @@ export async function getComprobante(ventaId: number): Promise<ComprobanteData> 
   if (detalles.length === 0 && venta.id_pedido) {
     const detallePedidoQuery = supabase
       .from('detalle_pedido')
-      .select('id_detallepedido, id_producto, cantidad, precio_unitario, descuento, sub_total, id_pedido_combo, producto:producto(n_producto)')
+      .select('id_detallepedido, id_producto, cantidad, precio_unitario, descuento, sub_total, id_pedido_combo, producto:producto!fk_detpedido_producto(n_producto)')
       .eq('id_pedido', venta.id_pedido)
       .eq('estado', 'A')
       .neq('estado_preparacion', 'A')
@@ -2240,4 +2240,29 @@ export async function historialCajero(): Promise<HistorialCajeroRow[]> {
     });
   }
   return out.sort((a, b) => b.arqueos - a.arqueos);
+}
+
+/** IDOR: verifica que una apertura de caja haya sido abierta por el usuario indicado. */
+export async function aperturaPerteneceAUsuario(aperturaId: number, usuarioId: number): Promise<boolean> {
+  const { data, error } = await supabase
+    .from('apertura_caja')
+    .select('id_aperturacaja')
+    .eq('id_aperturacaja', aperturaId)
+    .eq('id_usuario', usuarioId)
+    .maybeSingle();
+  if (error) throw new Error(`DB_APERTURA_FAIL: ${error.message}`);
+  return Boolean(data);
+}
+
+/** IDOR: obtiene la apertura de caja asociada a una venta (para validar pertenencia). */
+export async function aperturaDeVenta(ventaId: number): Promise<number | null> {
+  const { data, error } = await supabase
+    .from('venta')
+    .select('id_aperturacaja')
+    .eq('id_venta', ventaId)
+    .maybeSingle();
+  if (error) throw new Error(`DB_VENTA_APERTURA_FAIL: ${error.message}`);
+  if (!data) return null;
+  const aperturaId = Number(data['id_aperturacaja']);
+  return Number.isInteger(aperturaId) && aperturaId > 0 ? aperturaId : null;
 }

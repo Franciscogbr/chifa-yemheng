@@ -1,4 +1,4 @@
-﻿import { Router } from 'express';
+import { Router } from 'express';
 import {
   getCajaMaestros,
   getCajaActa,
@@ -25,6 +25,7 @@ import {
 import { authGuard } from '../middlewares/auth-guard.js';
 import { requirePermisos } from '../middlewares/permission-guard.js';
 import { requireRoles } from '../middlewares/role-guard.js';
+import { aperturaDeParam, aperturaDeVentaParam, requireTurnoPropio } from '../middlewares/turno-guard.js';
 
 export const cajaRouter = Router();
 
@@ -41,7 +42,6 @@ cajaRouter.get(
 );
 cajaRouter.get(
   '/cierres/pendientes',
-  requirePermisos('CAJ_VALIDAR_CIERRE'),
   requireRoles('ADMINISTRADOR', 'SUPERVISOR'),
   getCierresPendientes,
 );
@@ -53,13 +53,11 @@ cajaRouter.post(
 cajaRouter.post('/turno/cierre', requirePermisos('CAJ_CERRAR'), postCajaCierre);
 cajaRouter.post(
   '/turno/cierre/confirmar',
-  requirePermisos('CAJ_VALIDAR_CIERRE'),
   requireRoles('ADMINISTRADOR', 'SUPERVISOR'),
   postCajaConfirmarCierre,
 );
 cajaRouter.post(
   '/turno/cierre/rechazar',
-  requirePermisos('CAJ_VALIDAR_CIERRE'),
   requireRoles('ADMINISTRADOR', 'SUPERVISOR'),
   postCajaRechazarCierre,
 );
@@ -98,6 +96,7 @@ cajaRouter.patch(
 cajaRouter.get(
   '/turno/:id/acta',
   requirePermisos('CAJ_VALIDAR_CIERRE', 'VEN_COBRAR', 'CAJ_APERTURAR', 'CAJA_APERTURA', 'CAJ_CERRAR'),
+  requireTurnoPropio(aperturaDeParam),
   getCajaActa,
 );
 cajaRouter.get(
@@ -113,20 +112,24 @@ cajaRouter.get(
 cajaRouter.get(
   '/comprobante/:id',
   requirePermisos('CAJ_VALIDAR_CIERRE', 'VEN_COBRAR', 'CAJ_APERTURAR', 'CAJA_APERTURA'),
+  requireTurnoPropio(aperturaDeVentaParam),
   getCajaComprobante,
 );
 cajaRouter.get(
   '/turno/:aperturaId/movimientos',
   requirePermisos('CAJ_VALIDAR_CIERRE', 'VEN_COBRAR', 'CAJ_APERTURAR', 'CAJA_APERTURA'),
+  requireTurnoPropio(aperturaDeParam),
   getCajaMovimientosTurno,
 );
 cajaRouter.get(
   '/turno/:aperturaId/comprobantes',
   requirePermisos('CAJ_VALIDAR_CIERRE', 'VEN_COBRAR', 'CAJ_APERTURAR', 'CAJA_APERTURA'),
+  requireTurnoPropio(aperturaDeParam),
   getCajaComprobantesTurno,
 );
 cajaRouter.get(
   '/turno/:aperturaId/movimientos-resumen',
   requirePermisos('CAJ_VALIDAR_CIERRE', 'VEN_COBRAR', 'CAJ_APERTURAR', 'CAJA_APERTURA'),
+  requireTurnoPropio(aperturaDeParam),
   getCajaMovimientosResumen,
 );

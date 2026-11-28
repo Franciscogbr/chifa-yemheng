@@ -93,7 +93,6 @@ export function RoleGuard({ roles, children }: { roles: string[]; children: Reac
   const payload = useMemo(() => validateToken(token), [token]);
   const allowedRoles = roles.map((role) => role.toUpperCase()).join('|');
   const [authorized, setAuthorized] = useState(false);
-  const [accessDenied, setAccessDenied] = useState(false);
 
   useEffect(() => {
     if (!payload) {
@@ -102,17 +101,10 @@ export function RoleGuard({ roles, children }: { roles: string[]; children: Reac
       const tipo = (usuario?.tipo ?? payload.tipo ?? '').toUpperCase();
       const allowed = allowedRoles.split('|').includes(tipo);
       setAuthorized(allowed);
-      setAccessDenied(!allowed);
+      if (!allowed) navigate('/403', { replace: true });
     }
   }, [payload, usuario?.tipo, allowedRoles, navigate]);
 
-  if (accessDenied) {
-    return (
-      <div className="y-panel" role="alert" style={{ margin: 24, padding: 24 }}>
-        No tienes autorización para acceder a esta sección.
-      </div>
-    );
-  }
   if (!authorized) return <GuardSkeleton />;
   return <>{children}</>;
 }
@@ -156,7 +148,6 @@ export function AreaGuard({ area, children }: { area: keyof typeof AREA_PERMISOS
   const navigate = useNavigate();
   const payload = useMemo(() => validateToken(token), [token]);
   const [authorized, setAuthorized] = useState(false);
-  const [accessDenied, setAccessDenied] = useState(false);
 
   useEffect(() => {
     if (!payload) {
@@ -166,17 +157,10 @@ export function AreaGuard({ area, children }: { area: keyof typeof AREA_PERMISOS
       const requeridos = AREA_PERMISOS[area] ?? [];
       const allowed = requeridos.length > 0 && requeridos.some((p) => permisos.includes(p));
       setAuthorized(allowed);
-      setAccessDenied(!allowed);
+      if (!allowed) navigate('/403', { replace: true });
     }
   }, [payload, area, navigate]);
 
-  if (accessDenied) {
-    return (
-      <div className="y-panel" role="alert" style={{ margin: 24, padding: 24 }}>
-        Tu cuenta no tiene permisos para acceder a esta área.
-      </div>
-    );
-  }
   if (!authorized) return <GuardSkeleton />;
   return <>{children}</>;
 }

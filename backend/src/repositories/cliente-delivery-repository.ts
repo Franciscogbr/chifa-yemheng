@@ -1,5 +1,6 @@
 import { supabase } from '../config/supabase.js';
-import { DeliveryError, type Delivery, type PedidoItem } from '../models/delivery.js';
+import { DeliveryError, type Delivery } from '../models/delivery.js';
+import { listarLineasDelivery } from './delivery-order-lines.js';
 
 interface PedidoDeliveryRow {
   id_pedidodelivery: number;
@@ -75,65 +76,56 @@ function mapRow(row: PedidoDeliveryRow): Delivery {
   };
 }
 
-/** Mapea los ítems del pedido (detalle_pedido -> producto). */
-function mapPedidoItems(rows: Array<{
-  id_producto: number;
-  cantidad: number;
-  precio_unitario: number;
-  descuento: number;
-  nota_cocina: string | null;
-  producto: { n_producto: string } | { n_producto: string }[] | null;
-}>): PedidoItem[] {
-  return (rows ?? []).map((r) => {
-    const producto = Array.isArray(r.producto) ? r.producto[0] : r.producto;
-    return {
-      idProducto: r.id_producto,
-      nombre: producto?.n_producto ?? `Producto #${r.id_producto}`,
-      cantidad: Number(r.cantidad),
-      precioUnitario: Number(r.precio_unitario),
-      descuento: Number(r.descuento ?? 0),
-      subTotal: Number(r.cantidad) * Number(r.precio_unitario) - Number(r.descuento ?? 0),
-      nota: r.nota_cocina ?? null,
-    };
-  });
-}
-
 /** Obtiene totales y método de pago del pedido a través de venta/pago_venta/metodo_pago. */
 async function getPedidoPago(idPedido: number): Promise<{
-  totalPedido: number | undefined;
-  montoPagado: number | undefined;
+  totalPedido: number;
+  montoPagado: number;
   metodoPago: string | null;
 }> {
-  const { data: venta } = await supabase
-    .from('venta')
-    .select('id_venta, total, total_pagado')
-    .eq('id_pedido', idPedido)
-    .eq('estado', 'A')
-    .maybeSingle();
+  const [pedidoResult, ventaResult] = await Promise.all([
+    supabase
+      .from('pedido')
+      .select('total')
+      .eq('id_pedido', idPedido)
+      .maybeSingle(),
+    supabase
+      .from('venta')
+      .select('id_venta, total_pagado')
+      .eq('id_pedido', idPedido)
+      .eq('estado', 'A')
+      .maybeSingle(),
+  ]);
 
+  if (pedidoResult.error) throw new Error(`DB_PEDIDO_FAIL: ${pedidoResult.error.message}`);
+  if (!pedidoResult.data) throw new Error('DB_PEDIDO_FAIL: PEDIDO_NOT_FOUND');
+  if (ventaResult.error) throw new Error(`DB_VENTA_FAIL: ${ventaResult.error.message}`);
+
+  const totalPedido = Number(pedidoResult.data.total ?? 0);
+  const venta = ventaResult.data;
   if (!venta) {
-    return { totalPedido: undefined, montoPagado: undefined, metodoPago: null };
+    return { totalPedido, montoPagado: 0, metodoPago: null };
   }
 
-  const totalPedido = Number((venta as any).total ?? 0);
-  const montoPagado = Number((venta as any).total_pagado ?? 0);
+  const montoPagado = Number(venta.total_pagado ?? 0);
 
-  const { data: pagos } = await supabase
+  const { data: pagos, error: pagosError } = await supabase
     .from('pago_venta')
     .select('id_metodopago, monto')
-    .eq('id_venta', (venta as any).id_venta)
+    .eq('id_venta', venta.id_venta)
     .eq('estado', 'A');
+  if (pagosError) throw new Error(`DB_PAGO_FAIL: ${pagosError.message}`);
 
   let metodoPago: string | null = null;
   if (pagos && pagos.length > 0) {
     const idMetodoPago = Number((pagos[0] as any).id_metodopago);
-    const { data: mp } = await supabase
+    const { data: mp, error: metodoPagoError } = await supabase
       .from('metodo_pago')
       .select('n_metodopago')
       .eq('id_metodopago', idMetodoPago)
       .eq('estado', 'A')
       .maybeSingle();
-    metodoPago = (mp as any)?.n_metodopago ?? null;
+    if (metodoPagoError) throw new Error(`DB_METODO_PAGO_FAIL: ${metodoPagoError.message}`);
+    metodoPago = mp?.n_metodopago ?? null;
   }
 
   return { totalPedido, montoPagado, metodoPago };
@@ -192,13 +184,9 @@ export async function crearDeliveryCliente(
       throw new DeliveryError('DELIVERY_ACTIVE_EXISTS');
     }
     if (error.message.includes('Producto no disponible.')) throw new DeliveryError('PRODUCTO_NO_DISPONIBLE');
-    if (
-      error.message.includes('DELIVERY_VALIDATION_ERROR')
-      || error.message.includes('DELIVERY_ITEMS_INVALID')
-      || error.message.includes('DELIVERY_COMBOS_INVALID')
-    ) {
-      throw new DeliveryError('VALIDATION_ERROR');
-    }
+    if (error.message.includes('DELIVERY_VALIDATION_ERROR')) throw new DeliveryError('DELIVERY_VALIDATION_ERROR');
+    if (error.message.includes('DELIVERY_ITEMS_INVALID')) throw new DeliveryError('DELIVERY_ITEMS_INVALID');
+    if (error.message.includes('DELIVERY_COMBOS_INVALID')) throw new DeliveryError('DELIVERY_COMBOS_INVALID');
     throw new Error(`DELIVERY_CREATE_FAIL: ${error.message}`);
   }
 
@@ -247,24 +235,17 @@ export async function getDeliveryDetalle(id: number, clienteId: number): Promise
   const base = mapRow(data as unknown as PedidoDeliveryRow);
 
   // Ítems del pedido (detalle_pedido -> producto)
-  const { data: itemsRows } = await supabase
-    .from('detalle_pedido')
-    .select('id_producto, cantidad, precio_unitario, descuento, nota_cocina, producto:producto(n_producto)')
-    .eq('id_pedido', pedidoId)
-    .eq('estado', 'A');
-  const items = mapPedidoItems(itemsRows ?? []);
+  const lineas = await listarLineasDelivery(pedidoId);
 
   // Totales y método de pago (venta -> pago_venta -> metodo_pago)
   const pago = await getPedidoPago(pedidoId);
   const totalP = pago.totalPedido ?? 0;
   const montoP = pago.montoPagado ?? 0;
-  const montoPorCobrar = pago.totalPedido !== undefined && pago.montoPagado !== undefined
-    ? Math.max(0, totalP - montoP)
-    : undefined;
+  const montoPorCobrar = Math.max(0, totalP + base.costo - montoP);
 
   return {
     ...base,
-    items,
+    ...lineas,
     totalPedido: pago.totalPedido,
     montoPagado: pago.montoPagado,
     montoPorCobrar,
@@ -417,7 +398,7 @@ export async function getDeliveryComprobante(id: number, clienteId: number) {
   // Obtener los ítems del pedido (platos del delivery)
   const { data: detalleRows, error: detalleError } = await supabase
     .from('detalle_pedido')
-    .select('id_producto, cantidad, precio_unitario, descuento, sub_total, producto:producto(n_producto)')
+    .select('id_producto, cantidad, precio_unitario, descuento, sub_total, producto:producto!fk_detpedido_producto(n_producto)')
     .eq('id_pedido', delivery.id_pedido)
     .eq('estado', 'A');
 
@@ -540,28 +521,30 @@ export async function getDeliveryUbicacion(id: number, clienteId: number) {
   };
 
   // Ítems del pedido
-  const { data: itemsRows, error: itemsError } = await supabase
+  const lineas = await listarLineasDelivery(row.id_pedido);
+
+  const { data: detallesListos, error: detallesListosError } = await supabase
     .from('detalle_pedido')
-    .select('id_producto, cantidad, precio_unitario, descuento, nota_cocina, estado_preparacion, producto:producto(n_producto)')
+    .select('estado_preparacion')
     .eq('id_pedido', row.id_pedido)
-    .eq('estado', 'A');
-  if (itemsError) throw new Error(`UBICACION_ITEMS_FAIL: ${itemsError.message}`);
-  const detalleItems = itemsRows ?? [];
-  const items = mapPedidoItems(detalleItems);
-  const platosListos = detalleItems.length > 0
-    && detalleItems.every((item) => item.estado_preparacion === 'L');
+    .eq('estado', 'A')
+    .neq('estado_preparacion', 'A');
+  if (detallesListosError) {
+    throw new Error(`UBICACION_ITEMS_FAIL: ${detallesListosError.message}`);
+  }
+  const detalleRows = (detallesListos ?? []) as { estado_preparacion: string }[];
+  const platosListos = detalleRows.length > 0
+    && detalleRows.every((item) => item.estado_preparacion === 'L');
 
   // Totales y método de pago
   const pago = await getPedidoPago(row.id_pedido);
   const totalP = pago.totalPedido ?? 0;
   const montoP = pago.montoPagado ?? 0;
-  const montoPorCobrar = pago.totalPedido !== undefined && pago.montoPagado !== undefined
-    ? Math.max(0, totalP - montoP)
-    : undefined;
+  const montoPorCobrar = Math.max(0, totalP + Number(row.costo_envio ?? 0) - montoP);
 
   return {
     ...base,
-    items,
+    ...lineas,
     platos_listos: platosListos,
     totalPedido: pago.totalPedido,
     montoPagado: pago.montoPagado,

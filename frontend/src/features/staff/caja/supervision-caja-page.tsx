@@ -3,7 +3,7 @@ import { ErrorBox, Loading } from '../../../components/ui';
 import { PageHero } from '../../../components/PageHero';
 import { fmtPEN } from '../../../lib/format';
 import { useToast } from '../../../shared/ui/use-toast';
-import { leerPermisos } from '../../auth/login/auth-service';
+import { useAuth } from '../../auth/login/auth-context';
 import { StaffFeedbackModal, type StaffFeedback } from '../staff-feedback-modal';
 import { CajaActa } from './CajaActa';
 import { CajaIncidencias } from './CajaIncidencias';
@@ -14,7 +14,8 @@ import {
 } from '../staff-service';
 
 export function SupervisionCajaPage() {
-  const puedeValidar = leerPermisos().includes('CAJ_VALIDAR_CIERRE');
+  const { usuario } = useAuth();
+  const puedeValidar = ['ADMINISTRADOR', 'SUPERVISOR'].includes((usuario?.tipo ?? '').toUpperCase());
   const [cierres, setCierres] = useState<CierrePendiente[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [mensaje, setMensaje] = useState<string | null>(null);

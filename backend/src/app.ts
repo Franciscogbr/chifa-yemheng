@@ -1,5 +1,6 @@
 import cors from 'cors';
 import express from 'express';
+import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
 import morgan from 'morgan';
 import { errorHandler, notFoundHandler } from './middlewares/error-handler.js';
@@ -8,6 +9,7 @@ import { requestLogger, responseLogger } from './middleware/request-logger.js';
 import { sentryRequestHandler, sentryErrorHandler } from './middleware/sentry.js';
 import { env } from './config/env.js';
 import { loggingConfig } from './config/logging.js';
+import { logger } from './loggers/index.js';
 import { factilizaRouter } from './routes/factiliza.js';
 import { authRouter } from './routes/auth.js';
 import { auditoriaRouter } from './routes/auditoria.js';
@@ -42,8 +44,44 @@ export function createApp() {
   const app = express();
   app.set('trust proxy', env.TRUST_PROXY_HOPS);
 
-  app.use(cors({ methods: ['GET', 'HEAD', 'PUT', 'POST', 'DELETE', 'OPTIONS', 'PATCH'] }));
+  app.use(
+    helmet({
+      crossOriginResourcePolicy: { policy: 'cross-origin' },
+      contentSecurityPolicy: false,
+      hsts: { maxAge: 31536000, includeSubDomains: true },
+      referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
+    }),
+  );
+  app.use(
+    cors({
+      origin: env.FRONTEND_ORIGIN
+        ? env.FRONTEND_ORIGIN.split(',').map((origen) => origen.trim()).filter(Boolean)
+        : true,
+      methods: ['GET', 'HEAD', 'PUT', 'POST', 'DELETE', 'OPTIONS', 'PATCH'],
+    }),
+  );
   app.use(express.json());
+  app.use('/api', (_req, res, next) => {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+    res.setHeader('Pragma', 'no-cache');
+    res.setHeader('Expires', '0');
+    next();
+  });
+
+  // Fase 5: recepción de reportes de violaciones CSP (Content-Security-Policy-Report-Only).
+  // No bloquea tráfico; solo registra para ajustar la política antes de aplicarla en modo enforcing.
+  app.post(
+    '/api/v1/csp-report',
+    express.json({
+      type: ['application/csp-report', 'application/json', 'application/reports+json'],
+      limit: '64kb',
+    }),
+    (req, res) => {
+      const cuerpo = (req.body ?? {}) as Record<string, unknown>;
+      logger.warn({ csp: cuerpo['csp-report'] ?? cuerpo, reqId: req.id }, 'CSP violation report');
+      res.status(204).end();
+    },
+  );
 
   // Sentry request handler (captura requests como breadcrumbs para contexto de errores)
   app.use(sentryRequestHandler);

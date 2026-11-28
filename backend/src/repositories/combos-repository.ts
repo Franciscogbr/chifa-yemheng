@@ -20,23 +20,8 @@ interface ComboRow {
   estado: 'A' | 'I';
 }
 
-function fechaEnLima(fecha: string): string {
-  const parts = new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'America/Lima',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).formatToParts(new Date(fecha));
-  const values = Object.fromEntries(parts.map((part) => [part.type, part.value]));
-  return `${values['year']}-${values['month']}-${values['day']}`;
-}
-
 function validarActivacion(fechaInicio: string | null, fechaFin: string | null): void {
   if (!fechaInicio) throw new Error('COMBO_FECHA_INICIO_REQUERIDA');
-  const hoyEnLima = fechaEnLima(new Date().toISOString());
-  if (fechaEnLima(fechaInicio) < hoyEnLima) {
-    throw new Error('COMBO_FECHA_INICIO_PASADA');
-  }
   if (fechaFin && new Date(fechaFin) < new Date(fechaInicio)) {
     throw new Error('COMBO_FECHA_FIN_ANTERIOR_INICIO');
   }

@@ -15,6 +15,28 @@ import { API_URL } from '../../lib/api-url';
 const API_BASE = API_URL;
 const CLIENTE_TOKEN_KEY = 'chifa.cliente.token';
 const STAFF_TOKEN_KEY = 'chifa.token';
+const STAFF_USER_KEY = 'chifa.user';
+const STAFF_PERMISOS_KEY = 'chifa.permisos';
+const CLIENTE_USER_KEY = 'chifa.cliente.user';
+
+/** Cierra la sesión afectada y redirige al login correspondiente (token 401/revocado). */
+function manejarSesionInvalida(esCliente: boolean): void {
+  if (esCliente) {
+    localStorage.removeItem(CLIENTE_TOKEN_KEY);
+    localStorage.removeItem(CLIENTE_USER_KEY);
+    sessionStorage.removeItem('chifa.cliente.modo');
+    sessionStorage.removeItem('chifa.cliente.mesa.qr-validado');
+    window.dispatchEvent(new Event('cliente:limpiar-sesion'));
+  } else {
+    localStorage.removeItem(STAFF_TOKEN_KEY);
+    localStorage.removeItem(STAFF_USER_KEY);
+    localStorage.removeItem(STAFF_PERMISOS_KEY);
+  }
+  const destino = esCliente ? '/cliente/login' : '/auth/login';
+  if (window.location.pathname !== destino) {
+    window.location.assign(`${destino}?returnTo=${encodeURIComponent(window.location.pathname)}`);
+  }
+}
 
 export interface DeliveryComprobante {
   id_venta: number;
@@ -72,8 +94,17 @@ class ApiClient {
 
     if (!response.ok) {
       const error = await response.json().catch(() => ({ error: 'UNKNOWN_ERROR' }));
+      const codigo = String(error.error ?? '');
+      if (
+        response.status === 401 ||
+        codigo === 'SESION_REVOCADA' ||
+        codigo === 'CREDENCIALES_INVALIDAS' ||
+        codigo === 'PASSWORD_CHANGE_REQUIRED'
+      ) {
+        manejarSesionInvalida(endpoint.startsWith('/cliente'));
+      }
       const err = new Error(mensajeError(error.error || `HTTP ${response.status}`));
-      Object.assign(err, error);
+      Object.assign(err, error, { status: response.status });
       throw err;
     }
 
