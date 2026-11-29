@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
+import jsQR from 'jsqr';
 import {
   clienteGoogleLogin,
   clientePasswordLogin,
@@ -34,6 +35,7 @@ declare global {
 import { API_URL } from '../../../lib/api-url';
 
 type EstadoQr = 'sin-mesa' | 'validando' | 'valida' | 'invalida' | 'sin-conexion';
+type EstadoEscaneo = 'buscando' | 'validando' | 'invalido';
 
 function ocultarSiFalla(e: React.SyntheticEvent<HTMLImageElement>) {
   (e.target as HTMLImageElement).style.display = 'none';
@@ -59,6 +61,7 @@ export function ClienteLoginPage() {
   const [verClave, setVerClave] = useState(false);
   const [camAbierta, setCamAbierta] = useState(false);
   const [errorCam, setErrorCam] = useState<string | null>(null);
+  const [estadoEscaneo, setEstadoEscaneo] = useState<EstadoEscaneo>('buscando');
   const [estadoQr, setEstadoQr] = useState<EstadoQr>(mesa ? 'validando' : 'sin-mesa');
   const [ambienteQr, setAmbienteQr] = useState<string>('');
   const [errorGoogle, setErrorGoogle] = useState<string | null>(null);
@@ -72,7 +75,9 @@ export function ClienteLoginPage() {
   const [cargandoCorreo, setCargandoCorreo] = useState(false);
   const googleBtnRef = useRef<HTMLDivElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  const reintentarEscaneoRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     if (params.get('email_confirmed') === '1') {
@@ -89,15 +94,11 @@ export function ClienteLoginPage() {
       navigate('/cliente/comanda');
       return;
     }
-    const modoAtencion = params.get('modo');
-    if (mesaParam && modoAtencion) {
+    if (mesaParam) {
       navigate(`/cliente/mesa/${encodeURIComponent(mesaParam)}`);
       return;
     }
-    const destino = mesaParam
-      ? `/cliente/inicio?mesa=${encodeURIComponent(mesaParam)}`
-      : '/cliente/inicio';
-    navigate(destino);
+    navigate('/cliente/inicio');
   }
 
   async function enviarFormularioCorreo(event: React.FormEvent<HTMLFormElement>) {
@@ -286,11 +287,65 @@ export function ClienteLoginPage() {
     setErrorCam(null);
   }
 
-  // Solo vista previa: abre la cámara para escanear, sin decodificar aún.
   useEffect(() => {
     if (!camAbierta) return;
     let cancelado = false;
+    let ultimoCodigo: string | null = null;
+    let intervalo: number | null = null;
     setErrorCam(null);
+    setEstadoEscaneo('buscando');
+
+    function detenerEscaneo() {
+      if (intervalo !== null) {
+        window.clearInterval(intervalo);
+        intervalo = null;
+      }
+    }
+
+    function iniciarEscaneo() {
+      detenerEscaneo();
+      ultimoCodigo = null;
+      setEstadoEscaneo('buscando');
+      intervalo = window.setInterval(() => {
+        const video = videoRef.current;
+        const canvas = canvasRef.current;
+        if (!video || !canvas || video.readyState !== video.HAVE_ENOUGH_DATA) return;
+        const context = canvas.getContext('2d');
+        if (!context) return;
+        canvas.width = video.videoWidth;
+        canvas.height = video.videoHeight;
+        if (!canvas.width || !canvas.height) return;
+        context.drawImage(video, 0, 0, canvas.width, canvas.height);
+        const imageData = context.getImageData(0, 0, canvas.width, canvas.height);
+        const codigo = jsQR(imageData.data, imageData.width, imageData.height)?.data;
+        if (!codigo || codigo === ultimoCodigo) return;
+
+        ultimoCodigo = codigo;
+        detenerEscaneo();
+        const canonico = codigoQrCanonico(codigo);
+        if (!canonico) {
+          setEstadoEscaneo('invalido');
+          return;
+        }
+        setEstadoEscaneo('validando');
+        fetch(`${API_URL}/mesas/by-qr?codigo=${encodeURIComponent(canonico)}`)
+          .then(async (res) => {
+            if (!res.ok) throw new Error('QR_INVALIDO');
+            const body = await res.json().catch(() => ({})) as { qr?: unknown };
+            if (cancelado) return;
+            const qr = typeof body.qr === 'string' && body.qr ? body.qr : canonico;
+            const nuevosParams = new URLSearchParams(params);
+            nuevosParams.set('mesa', qr);
+            setCamAbierta(false);
+            navigate(`/cliente/login?${nuevosParams.toString()}`, { replace: true });
+          })
+          .catch(() => {
+            if (!cancelado) setEstadoEscaneo('invalido');
+          });
+      }, 400);
+    }
+
+    reintentarEscaneoRef.current = iniciarEscaneo;
 
     async function abrir() {
       try {
@@ -319,6 +374,7 @@ export function ClienteLoginPage() {
           videoRef.current.srcObject = stream;
           await videoRef.current.play().catch(() => undefined);
         }
+        iniciarEscaneo();
       } catch (e) {
         if (cancelado) return;
         const nombre = (e as Error)?.name ?? '';
@@ -342,6 +398,8 @@ export function ClienteLoginPage() {
     window.addEventListener('keydown', alEscape);
     return () => {
       cancelado = true;
+      reintentarEscaneoRef.current = null;
+      detenerEscaneo();
       window.removeEventListener('keydown', alEscape);
       detenerCamara();
     };
@@ -699,7 +757,7 @@ export function ClienteLoginPage() {
         </footer>
       </div>
 
-      {/* Modal cámara solo-visual: abre para escanear, sin decodificar aún */}
+      {/* Escáner QR en vivo */}
       {camAbierta && (
         <div
           role="dialog"
@@ -729,30 +787,45 @@ export function ClienteLoginPage() {
             </div>
 
             {errorCam ? (
-              <div className="space-y-3">
-                <p aria-live="polite" className="rounded-xl bg-black/30 px-3 py-3 text-xs leading-relaxed text-[#ffdcc3]">
-                  {errorCam}
-                </p>
-                <label className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#F2C94C] px-4 py-3 text-xs font-bold tracking-wider text-[#7F1518] uppercase">
-                  <span className="material-symbols-outlined text-base">photo_camera</span>
-                  O toma foto del QR
-                  <input type="file" accept="image/*" capture="environment" className="hidden" />
-                </label>
-              </div>
+              <p aria-live="polite" className="rounded-xl bg-black/30 px-3 py-3 text-xs leading-relaxed text-[#ffdcc3]">
+                {errorCam}
+              </p>
             ) : (
-              <video
-                ref={videoRef}
-                autoPlay
-                playsInline
-                muted
-                className="aspect-[3/4] w-full rounded-xl bg-black object-cover"
-              />
+              <>
+                <video
+                  ref={videoRef}
+                  autoPlay
+                  playsInline
+                  muted
+                  className="aspect-[3/4] w-full rounded-xl bg-black object-cover"
+                />
+                <canvas ref={canvasRef} className="hidden" />
+              </>
             )}
 
-            {!errorCam && (
+            {!errorCam && estadoEscaneo === 'buscando' && (
               <p className="text-center text-[11px] text-[#e4beb9]/70">
-                Vista previa — la lectura automática llega en próxima fase.
+                Apunta al QR de tu mesa — se detecta automáticamente.
               </p>
+            )}
+            {!errorCam && estadoEscaneo === 'validando' && (
+              <p className="text-center text-[11px] font-bold text-[#F2C94C]">QR detectado, validando…</p>
+            )}
+            {!errorCam && estadoEscaneo === 'invalido' && (
+              <div className="space-y-3">
+                <p aria-live="assertive" className="rounded-xl bg-black/30 px-3 py-3 text-xs leading-relaxed text-[#ffdcc3]">
+                  QR inválido o no se pudo validar. Acércalo a la cámara e inténtalo de nuevo.
+                </p>
+                <button
+                  type="button"
+                  autoFocus
+                  onClick={() => reintentarEscaneoRef.current?.()}
+                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#F2C94C] px-4 py-3 text-xs font-bold tracking-wider text-[#7F1518] uppercase"
+                >
+                  <span className="material-symbols-outlined text-base">refresh</span>
+                  Reintentar
+                </button>
+              </div>
             )}
 
             <button

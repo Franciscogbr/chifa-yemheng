@@ -44,8 +44,10 @@ type Tab = 'mapa' | 'mesas' | 'ambientes';
 const VACIO_MESA: MesaForm = { ambienteId: 0, numero: '', capacidad: 4, tipoId: 1, detalle: '', regenerarQr: false };
 const VACIO_AMB: AmbienteForm = { nombre: '', descripcion: '', piso: 1 };
 
-/** Base pública para las URLs de prueba del cliente (LAN o Vercel). */
-const URL_BASE = import.meta.env.VITE_PUBLIC_URL ?? 'http://localhost:5174';
+/** Usa el dominio configurado o el origen donde está desplegada la aplicación. */
+function urlBasePublica(): string {
+  return (import.meta.env.VITE_PUBLIC_URL?.trim() || window.location.origin).replace(/\/+$/, '');
+}
 
 /** Extrae el código tras `/m/` de un Codigo_QR (`yemheng.pe/m/<CÓDIGO>`). */
 function codigoDeQr(qr: string | null | undefined): string | null {
@@ -54,12 +56,12 @@ function codigoDeQr(qr: string | null | undefined): string | null {
 }
 
 /**
- * URL escaneable de prueba para el QR de la mesa
- * (`/cliente/login?mesa=<código>` o URL pelada si no hay código).
+ * URL escaneable del QR de la mesa; el código se conserva durante el login.
  */
 function qrValor(qr: string | null | undefined): string {
   const codigo = codigoDeQr(qr);
-  return codigo ? `${URL_BASE}/cliente/login?mesa=${encodeURIComponent(codigo)}` : `${URL_BASE}/cliente/login`;
+  const base = urlBasePublica();
+  return codigo ? `${base}/cliente/login?mesa=${encodeURIComponent(codigo)}` : `${base}/cliente/login`;
 }
 
 function descargarQRPng(contenedorId: string, nombre: string): boolean {
@@ -1341,13 +1343,13 @@ export function MesasPage() {
             </div>
             <div className="mt-4 flex flex-col items-center gap-3">
               <div className="rounded-xl bg-white p-3 shadow-inner">
-                <QRCodeSVG value={`${(import.meta.env.VITE_PUBLIC_URL as string | undefined) ?? window.location.origin}/cliente/login?mesa=${encodeURIComponent(qrModal.qr ?? '')}`} size={180} />
+                <QRCodeSVG value={qrValor(qrModal.qr)} size={180} />
               </div>
               <p className="text-center text-xs text-[#333333]/60">
                 Código: <span className="font-mono">{qrModal.qr ?? '—'}</span>
               </p>
               <p className="text-center text-[11px] text-[#333333]/50">
-                Imprime este QR y pégalo en la mesa. Al escanearlo se abre el login de clientes.
+                Imprime este QR y pégalo en la mesa. Al escanearlo se abre el login y luego la mesa.
               </p>
             </div>
           </div>

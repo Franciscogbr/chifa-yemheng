@@ -197,16 +197,9 @@ export function QrScannerModal({ open, onClose, onScan }: QrScannerModalProps) {
         </div>
 
         {errorCam ? (
-          <div className="space-y-3">
-            <p aria-live="polite" className="rounded-xl bg-black/30 px-3 py-3 text-xs leading-relaxed text-[#ffdcc3]">
-              {errorCam}
-            </p>
-            <label className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#F2C94C] px-4 py-3 text-xs font-bold tracking-wider text-[#7F1518] uppercase">
-              <span className="material-symbols-outlined text-base">photo_camera</span>
-              O toma foto del QR
-              <input type="file" accept="image/*" capture="environment" className="hidden" />
-            </label>
-          </div>
+          <p aria-live="polite" className="rounded-xl bg-black/30 px-3 py-3 text-xs leading-relaxed text-[#ffdcc3]">
+            {errorCam}
+          </p>
         ) : (
           <>
             <video

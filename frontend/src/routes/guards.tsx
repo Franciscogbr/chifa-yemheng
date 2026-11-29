@@ -174,12 +174,17 @@ export function AreaGuard({ area, children }: { area: keyof typeof AREA_PERMISOS
 export function ClientePublicGuard({ children }: { children: ReactNode }) {
   const { token, cliente } = useClienteAuth();
   const location = useLocation();
+  const searchParams = new URLSearchParams(location.search);
   const payload = validateToken(token);
-  if (new URLSearchParams(location.search).get('email_confirmed') === '1') {
+  if (searchParams.get('email_confirmed') === '1') {
     return <>{children}</>;
   }
   if (payload && cliente) {
-    return <Navigate to="/cliente/inicio" replace />;
+    if (searchParams.get('redirect') === 'comanda') {
+      return <Navigate to="/cliente/comanda" replace />;
+    }
+    const mesa = searchParams.get('mesa')?.trim();
+    return <Navigate to={mesa ? `/cliente/mesa/${encodeURIComponent(mesa)}` : '/cliente/inicio'} replace />;
   }
   return <>{children}</>;
 }
