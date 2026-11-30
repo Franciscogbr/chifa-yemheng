@@ -6,7 +6,7 @@ import {
   type KardexItem,
   type KardexLista,
 } from './kardex-service';
-import { CLASIFICACIONES } from '../productos/productos-types';
+import { listarClasificacionesInsumos } from '../productos/productos-service';
 
 const LIMITE = 50;
 
@@ -39,6 +39,7 @@ export function KardexPage() {
   const [error, setError] = useState<string | null>(null);
   const [data, setData] = useState<KardexLista | null>(null);
   const [movimientoSeleccionado, setMovimientoSeleccionado] = useState<KardexItem | null>(null);
+  const [clasificaciones, setClasificaciones] = useState<string[]>([]);
 
   const cargar = useCallback(async () => {
     setCargando(true);
@@ -56,6 +57,24 @@ export function KardexPage() {
   useEffect(() => {
     void cargar();
   }, [cargar]);
+
+  useEffect(() => {
+    let vigente = true;
+    void listarClasificacionesInsumos()
+      .then((valores) => {
+        if (vigente) {
+          setClasificaciones(valores);
+        }
+      })
+      .catch((e: unknown) => {
+        if (vigente) {
+          setError(e instanceof Error ? e.message : 'No se pudieron cargar las clasificaciones.');
+        }
+      });
+    return () => {
+      vigente = false;
+    };
+  }, []);
 
   const setFiltro = (key: string, value: string | number | undefined) => {
     setFiltros((prev) => ({
@@ -267,9 +286,9 @@ export function KardexPage() {
               className="w-full rounded-lg bg-white px-3 py-2 text-sm border border-[#E8E1DB] focus:border-[#A61E22] outline-none"
             >
               <option value="">Todas las clasificaciones</option>
-              {CLASIFICACIONES.map((c) => (
-                <option key={c.valor} value={c.valor}>
-                  {c.label}
+              {clasificaciones.map((clasificacion) => (
+                <option key={clasificacion} value={clasificacion}>
+                  {clasificacion}
                 </option>
               ))}
             </select>
@@ -294,7 +313,7 @@ export function KardexPage() {
           </div>
         </div>
         <div className="flex items-end gap-2 mt-3">
-          {(filtros.nombre || filtros.tipo || filtros.desde || filtros.hasta) && (
+          {(filtros.nombre || filtros.tipo || filtros.clasificacion || filtros.desde || filtros.hasta) && (
             <button onClick={limpiarFiltros} className="text-xs text-[#A61E22] underline hover:text-[#7F1518] px-2 py-1">
               Limpiar filtros
             </button>
@@ -508,24 +527,5 @@ export function KardexPage() {
 }
 
 function clasificacionColor(c: string | null): string {
-  if (!c) return 'text-[#333333]/60 bg-[#F5F5F5]';
-  const colores: Record<string, string> = {
-    VEGETALES: 'text-[#166534] bg-[#DCFCE7]',
-    CARNES: 'text-[#991B1B] bg-[#FEE2E2]',
-    ABARROTES: 'text-[#92400E] bg-[#FEF3C7]',
-    MARISCOS: 'text-[#0C4A6E] bg-[#E0F2FE]',
-    LACTEOS: 'text-[#6D28D9] bg-[#F3E8FF]',
-    BEBIDAS: 'text-[#047857] bg-[#CCFBF1]',
-    LICORES: 'text-[#7C3AED] bg-[#EDE9FE]',
-    POSTRES: 'text-[#DB2777] bg-[#FCE7F3]',
-    PLATOS: 'text-[#B45309] bg-[#FFEDD5]',
-    SOPAS: 'text-[#0891B2] bg-[#CCFBF1]',
-    CHIFA: 'text-[#B45309] bg-[#FFEDD5]',
-    COMBOS: 'text-[#1D4ED8] bg-[#DBEAFE]',
-    ENTRADAS: 'text-[#DC2626] bg-[#FCA5A5]',
-    ESPECIAS: 'text-[#7C2D12] bg-[#FEF3C7]',
-    ALMACEN: 'text-[#4B5563] bg-[#E5E7EB]',
-    GENERAL: 'text-[#6B7280] bg-[#F3F4F6]',
-  };
-  return colores[c] || 'text-[#333333]/60 bg-[#F5F5F5]';
+  return c ? 'bg-[#F5F5F5] text-[#333333]' : 'bg-[#F5F5F5] text-[#333333]/60';
 }

@@ -47,7 +47,7 @@ export interface Receta {
 export interface RecetaGrupo {
   productoId: number;
   producto: string;
-  estado: 'A' | 'I' | 'M';
+  estado: 'A' | 'I';
   insumos: Receta[];
 }
 
@@ -70,10 +70,9 @@ export interface StockInsumoView {
   categoria: string | null;
   clasificacion: string | null;
   stockActual: number;
-  stockMinimo: number;
+  controlaStock: boolean;
   unidadId: number | null;
   unidadMedida: string | null;
-  estadoBajoStock: boolean;
 }
 
 export interface RecetaCostoDetalleView {
@@ -111,21 +110,19 @@ export function listarInsumosParaSelect(): Promise<OpcionProducto[]> {
     });
 }
 
-export function getStockBajo(): Promise<StockInsumoView[]> {
-  return fetch(`${BASE}/stock/bajo`, { headers: headers() }).then(lanzar<StockInsumoView[]>);
-}
-
 export function getStockInsumos(f: {
   productoId?: number;
   nombre?: string;
   unidadId?: number;
-  ordenarPor?: 'nombre' | 'stock_actual' | 'stock_minimo';
+  incluirSinControl?: boolean;
+  ordenarPor?: 'nombre' | 'stock_actual';
   ordenDireccion?: 'asc' | 'desc';
 }): Promise<StockInsumoView[]> {
   const q = new URLSearchParams();
   if (f.productoId) q.set('productoId', String(f.productoId));
   if (f.nombre) q.set('nombre', f.nombre);
   if (f.unidadId) q.set('unidadId', String(f.unidadId));
+  if (f.incluirSinControl) q.set('incluirSinControl', 'true');
   if (f.ordenarPor) q.set('ordenarPor', f.ordenarPor);
   if (f.ordenDireccion) q.set('ordenDireccion', f.ordenDireccion);
   return fetch(`${BASE}/stock?${q.toString()}`, { headers: headers() }).then(lanzar<StockInsumoView[]>);

@@ -29,8 +29,8 @@ export interface ReservaLista {
 }
 
 export const ESTADO_RESERVA: Record<EstadoReserva, string> = {
-  P: 'Pendiente',
-  C: 'Confirmada',
+  P: 'Pendiente de llegada',
+  C: 'Confirmada · espera llegada',
   A: 'Atendida',
   X: 'Cancelada',
   N: 'Ausente',

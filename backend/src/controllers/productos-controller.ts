@@ -11,6 +11,7 @@ import {
   actualizarService,
   cambiarEstadoService,
   crearService,
+  listarClasificacionesService,
   listarService,
   obtenerService,
 } from '../services/productos-service.js';
@@ -37,6 +38,10 @@ export async function getProductos(req: Request, res: Response): Promise<void> {
     return;
   }
   res.json(await listarService(parsed.data));
+}
+
+export async function getClasificaciones(_req: Request, res: Response): Promise<void> {
+  res.json(await listarClasificacionesService());
 }
 
 export async function getProducto(req: Request, res: Response): Promise<void> {

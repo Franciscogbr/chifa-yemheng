@@ -19,14 +19,23 @@ import {
   listarCajaPendientes,
   registrarCobro,
   registrarCobroParticipante,
+  asignarConsumosCaja,
+  finalizarPedidoCaja,
   registrarMovimientoCaja,
+  listarComprobantesCajaDia,
   type CajaInfo,
   type CajaMaestros,
   type ConceptoCajaInfo,
   type MetodoPagoInfo,
   type Ticket,
   type TicketCombo,
+  type ComprobanteHistorialItem,
 } from '../staff-service';
+
+const RETRASO_HISTORIAL_KEY = 'chifa.caja.retraso-historial-segundos';
+const RETRASO_HISTORIAL_DEFAULT_SEGUNDOS = 10;
+const RETRASO_HISTORIAL_MIN_SEGUNDOS = 1;
+const RETRASO_HISTORIAL_MAX_SEGUNDOS = 600;
 
 function mensajeCaja(codigo: string): string {
   const mensajes: Record<string, string> = {
@@ -47,6 +56,8 @@ function mensajeCaja(codigo: string): string {
     DIRECCION_EMPRESA_INVALIDA: 'La dirección fiscal debe tener como máximo 150 caracteres.',
     MONTO_INVALIDO: 'Ingresa un monto válido.',
     APORTES_PENDIENTES: 'Asigna a cada participante pagos que cubran exactamente su consumo.',
+    ASIGNACION_INCOMPLETA: 'Asigna cada plato o combo antes de guardar el reparto.',
+    PLATOS_PENDIENTES: 'Para dividir una línea en varias personas, espera a que sus platos estén listos.',
     PAGOS_NO_CUBREN_TOTAL: 'La suma de los medios de pago debe cubrir exactamente la cuenta.',
     BANCO_REQUERIDO: 'Selecciona o ingresa el banco de la transferencia.',
     PAGADOR_REQUERIDO: 'Asigna cada pago al integrante que lo realiza.',
@@ -73,11 +84,154 @@ interface CobroPendienteItem {
   combos: TicketCombo[];
 }
 
+interface GrupoPendiente {
+  key: string;
+  mesaId: number | null;
+  items: CobroPendienteItem[];
+  enTransicion: boolean;
+}
+
+interface CobroEnTransicion {
+  idVenta: number;
+  tipoDocumento: string;
+  ticket: Ticket;
+  clienteId: number | null;
+  total: number;
+  venceEn: number;
+}
+
+interface UnidadConsumo {
+  key: string;
+  ticketId: number;
+  tipo: 'd' | 'c';
+  id: number;
+  unidad: number;
+  cantidad: number;
+  etiqueta: string;
+  importe: number;
+  estadoPreparacion: Ticket['detalles'][number]['estadoPreparacion'];
+  cantidadNoEntera?: boolean;
+}
+
+function importeUnidad(total: number, cantidad: number, _unidad: number): number {
+  return Math.round((total * 100) / cantidad) / 100;
+}
+
+function unidadesTicket(ticket: Ticket): UnidadConsumo[] {
+  const clientesPagados = new Set(
+    (ticket.participantes ?? [])
+      .filter((participante) => participante.cuentaPagada)
+      .map((participante) => participante.clienteId),
+  );
+  const platos = ticket.detalles.flatMap((detalle) => {
+    if (
+      detalle.estadoRegistro === 'I'
+      || detalle.estadoPreparacion === 'A'
+      || detalle.pedidoComboId
+      || (detalle.cuentaClienteId != null && clientesPagados.has(detalle.cuentaClienteId))
+    ) return [];
+    if (!Number.isInteger(detalle.cantidad) || (detalle.cantidad > 1 && detalle.estadoPreparacion !== 'L')) {
+      return [{
+        key: `${ticket.id}:d:${detalle.id}:0`,
+        ticketId: ticket.id,
+        tipo: 'd' as const,
+        id: detalle.id,
+        unidad: 0,
+        cantidad: detalle.cantidad,
+        etiqueta: `${detalle.producto} × ${detalle.cantidad}`,
+        importe: detalle.subTotal,
+        estadoPreparacion: detalle.estadoPreparacion,
+        cantidadNoEntera: !Number.isInteger(detalle.cantidad),
+      }];
+    }
+    return Array.from({ length: detalle.cantidad }, (_, unidad) => ({
+      key: `${ticket.id}:d:${detalle.id}:${unidad}`,
+      ticketId: ticket.id,
+      tipo: 'd' as const,
+      id: detalle.id,
+      unidad,
+      cantidad: 1,
+      etiqueta: detalle.producto,
+      importe: importeUnidad(detalle.subTotal, detalle.cantidad, unidad),
+      estadoPreparacion: detalle.estadoPreparacion,
+    }));
+  });
+  const combos = (ticket.combos ?? [])
+    .filter((combo) => combo.cuentaClienteId == null || !clientesPagados.has(combo.cuentaClienteId))
+    .map((combo) => {
+    const componentes = ticket.detalles.filter((detalle) => detalle.pedidoComboId === combo.id && detalle.estadoRegistro !== 'I');
+    return {
+      key: `${ticket.id}:c:${combo.id}`,
+      ticketId: ticket.id,
+      tipo: 'c' as const,
+      id: combo.id,
+      unidad: 0,
+      cantidad: combo.cantidad,
+      etiqueta: `${combo.nombre} × ${combo.cantidad}`,
+      importe: combo.subTotal,
+      estadoPreparacion: componentes.length > 0 && componentes.every((detalle) => detalle.estadoPreparacion === 'L') ? 'L' as const : 'P' as const,
+    };
+    });
+  return [...platos, ...combos];
+}
+
+function fechaHoyLima(): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Lima' }).format(new Date());
+}
+
+function fechaComprobanteLima(fecha: string): string {
+  const parsed = Date.parse(/(?:Z|[+-]\d{2}:?\d{2})$/i.test(fecha) ? fecha : `${fecha}Z`);
+  return Number.isFinite(parsed)
+    ? new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Lima' }).format(parsed)
+    : '';
+}
+
+function asignacionInicialTicket(ticket: Ticket): Record<string, string> {
+  const destinoUnico = ticket.participantes?.length === 1
+    ? String(ticket.participantes[0].clienteId)
+    : '';
+  const valores: Record<string, string> = {};
+  for (const unidad of unidadesTicket(ticket)) {
+    const linea = unidad.tipo === 'd'
+      ? ticket.detalles.find((detalle) => detalle.id === unidad.id)
+      : ticket.combos?.find((combo) => combo.id === unidad.id);
+    valores[unidad.key] = linea?.cuentaId != null && linea.cuentaClienteId != null
+      ? String(linea.cuentaClienteId)
+      : destinoUnico;
+  }
+  return valores;
+}
+
+function asignacionPersistidaTicket(ticket: Ticket): Record<string, string> {
+  const valores: Record<string, string> = {};
+  for (const unidad of unidadesTicket(ticket)) {
+    const linea = unidad.tipo === 'd'
+      ? ticket.detalles.find((detalle) => detalle.id === unidad.id)
+      : ticket.combos?.find((combo) => combo.id === unidad.id);
+    valores[unidad.key] = linea?.cuentaId != null && linea.cuentaClienteId != null
+      ? String(linea.cuentaClienteId)
+      : '';
+  }
+  return valores;
+}
+
 export function StaffCajaPage() {
   const [pendientes, setPendientes] = useState<Ticket[] | null>(null);
   const [maestros, setMaestros] = useState<CajaMaestros | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [seleccion, setSeleccion] = useState<CobroPendienteItem | null>(null);
+  const [grupoAbierto, setGrupoAbierto] = useState<GrupoPendiente | null>(null);
+  const [asignacionValores, setAsignacionValores] = useState<Record<string, string>>({});
+  const [guardandoAsignacion, setGuardandoAsignacion] = useState(false);
+  const [asignacionModificada, setAsignacionModificada] = useState(false);
+  const [retrasoHistorialSegundos, setRetrasoHistorialSegundos] = useState(RETRASO_HISTORIAL_DEFAULT_SEGUNDOS);
+  const [retrasoHistorialDraft, setRetrasoHistorialDraft] = useState(String(RETRASO_HISTORIAL_DEFAULT_SEGUNDOS));
+  const [configuracionAbierta, setConfiguracionAbierta] = useState(false);
+  const [errorConfiguracion, setErrorConfiguracion] = useState<string | null>(null);
+  const [historial, setHistorial] = useState<ComprobanteHistorialItem[]>([]);
+  const [errorHistorial, setErrorHistorial] = useState<string | null>(null);
+  const [cobrosEnTransicion, setCobrosEnTransicion] = useState<CobroEnTransicion[]>([]);
+  const [ahora, setAhora] = useState(Date.now);
   const [mensaje, setMensaje] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<StaffFeedback | null>(null);
   const [cajaTurno, setCajaTurno] = useState<number>(0);
@@ -91,14 +245,43 @@ export function StaffCajaPage() {
   const { toast } = useToast();
   const permisos = leerPermisos();
   const puedeCerrar = permisos.includes('CAJ_CERRAR');
+  const hoyISO = fechaHoyLima();
 
-  const cargar = useCallback(async () => {
+  useEffect(() => {
+    try {
+      const guardado = window.localStorage.getItem(RETRASO_HISTORIAL_KEY);
+      if (guardado === null) return;
+      const segundos = Number(guardado);
+      if (
+        Number.isInteger(segundos)
+        && segundos >= RETRASO_HISTORIAL_MIN_SEGUNDOS
+        && segundos <= RETRASO_HISTORIAL_MAX_SEGUNDOS
+      ) {
+        setRetrasoHistorialSegundos(segundos);
+        setRetrasoHistorialDraft(String(segundos));
+      }
+    } catch {
+      setErrorConfiguracion('No se pudo leer el tiempo guardado en este navegador.');
+    }
+  }, []);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setAhora(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    setCobrosEnTransicion((actuales) => actuales.filter((cobro) => cobro.venceEn > ahora));
+  }, [ahora]);
+
+  const cargar = useCallback(async (): Promise<Ticket[] | null> => {
     try {
       const [pend, mast] = await Promise.all([
         listarCajaPendientes(),
         listarCajaMaestros(),
       ]);
-      setPendientes(pend.filter((p) => p.anulado === 'N' && p.facturado === 'N'));
+      const activos = pend.filter((p) => p.anulado === 'N' && p.facturado === 'N');
+      setPendientes(activos);
       setMaestros(mast);
       setCajaTurno(
         (prev) =>
@@ -108,8 +291,10 @@ export function StaffCajaPage() {
           0,
       );
       setError(null);
+      return activos;
     } catch (e) {
       setError(e instanceof Error ? mensajeCaja(e.message) : 'No se pudo cargar la caja. Intenta actualizar.');
+      return null;
     }
   }, []);
 
@@ -119,39 +304,134 @@ export function StaffCajaPage() {
     return () => window.clearInterval(timer);
   }, [cargar]);
 
+  useEffect(() => {
+    if (pendientes === null) return;
+    setGrupoAbierto((actual) => {
+      if (!actual) return actual;
+      const items = actual.items.flatMap((item) => {
+        const actualizado = pendientes.find((ticket) => ticket.id === item.ticket.id);
+        if (actualizado) {
+          return [{ ...item, ticket: actualizado, totalCobrar: actualizado.total }];
+        }
+        const transicion = cobrosEnTransicion.find(
+          (cobro) => cobro.ticket.id === item.ticket.id && cobro.venceEn > ahora,
+        );
+        return transicion
+          ? [{ ...item, ticket: transicion.ticket, totalCobrar: transicion.total }]
+          : [];
+      });
+      if (items.length === 0) return null;
+      if (
+        items.length === actual.items.length &&
+        items.every((item, index) => item.ticket === actual.items[index]?.ticket)
+      ) {
+        return actual;
+      }
+      return { ...actual, items };
+    });
+  }, [pendientes, cobrosEnTransicion, ahora]);
+
   const cajaSel = maestros?.cajas.find((c) => c.id === cajaTurno) ?? null;
+  const cargarHistorial = useCallback(async () => {
+    if (!cajaSel) {
+      setHistorial([]);
+      return;
+    }
+    try {
+      const resultado: ComprobanteHistorialItem[] = [];
+      let offset = 0;
+      let total = 0;
+      do {
+        const pagina = await listarComprobantesCajaDia(cajaSel.id, hoyISO, offset, 100);
+        if (
+          !Number.isSafeInteger(pagina.total) || pagina.total < 0 ||
+          !Number.isSafeInteger(pagina.limit) || pagina.limit < 1
+        ) {
+          throw new Error('PAGINACION_COMPROBANTES_INVALIDA');
+        }
+        resultado.push(...pagina.data);
+        total = pagina.total;
+        offset += pagina.limit;
+      } while (offset < total);
+      setHistorial(resultado.filter((item) => fechaComprobanteLima(item.fecha) === hoyISO));
+      setErrorHistorial(null);
+    } catch (e) {
+      setErrorHistorial(e instanceof Error ? mensajeCaja(e.message) : 'No se pudo cargar el historial del día.');
+    }
+  }, [cajaSel, hoyISO]);
+
+  useEffect(() => {
+    void cargarHistorial();
+    const timer = window.setInterval(() => void cargarHistorial(), 15000);
+    return () => window.clearInterval(timer);
+  }, [cargarHistorial]);
+
+  const guardarRetrasoHistorial = useCallback(() => {
+    const segundos = Number(retrasoHistorialDraft);
+    if (
+      !Number.isInteger(segundos)
+      || segundos < RETRASO_HISTORIAL_MIN_SEGUNDOS
+      || segundos > RETRASO_HISTORIAL_MAX_SEGUNDOS
+    ) {
+      setErrorConfiguracion(`Ingresa un tiempo entero entre ${RETRASO_HISTORIAL_MIN_SEGUNDOS} y ${RETRASO_HISTORIAL_MAX_SEGUNDOS} segundos.`);
+      return;
+    }
+    try {
+      window.localStorage.setItem(RETRASO_HISTORIAL_KEY, String(segundos));
+    } catch {
+      setErrorConfiguracion('No se pudo guardar el tiempo en este navegador.');
+      return;
+    }
+    setRetrasoHistorialSegundos(segundos);
+    setErrorConfiguracion(null);
+    setConfiguracionAbierta(false);
+  }, [retrasoHistorialDraft]);
+
   const itemsPendientes = useMemo<CobroPendienteItem[]>(() => {
     if (!pendientes) return [];
-    const items: CobroPendienteItem[] = [];
-    for (const t of pendientes) {
-      const participantesIndividuales = (t.participantes ?? [])
-        .filter((p) => p.consumoEstimado > 0);
-      if (t.modoPagoMesa === 'POR_CONSUMO' && participantesIndividuales.length > 0) {
-        for (const p of participantesIndividuales) {
-          items.push({
-            key: `${t.id}-${p.clienteId}`,
-            ticket: t,
-            participante: p,
-            totalCobrar: p.consumoEstimado,
-            detallesSinCombo: t.detalles.filter(
-              (d) => !d.pedidoComboId && d.clienteId === p.clienteId,
-            ),
-            combos: (t.combos ?? []).filter((c) => c.clienteId === p.clienteId),
-          });
-        }
-      } else {
-        items.push({
-          key: String(t.id),
-          ticket: t,
-          participante: null,
-          totalCobrar: t.total,
-          detallesSinCombo: t.detalles.filter((d) => !d.pedidoComboId),
-          combos: t.combos ?? [],
-        });
-      }
-    }
-    return items;
+    return pendientes.map((ticket) => ({
+      key: String(ticket.id),
+      ticket,
+      participante: null,
+      totalCobrar: ticket.total,
+      detallesSinCombo: ticket.detalles.filter((detalle) => !detalle.pedidoComboId),
+      combos: ticket.combos ?? [],
+    }));
   }, [pendientes]);
+  const gruposPendientes = useMemo<GrupoPendiente[]>(() => {
+    const grupos = new Map<string, GrupoPendiente>();
+    for (const item of itemsPendientes) {
+      const mesaId = item.ticket.mesaId;
+      const key = mesaId == null ? `pedido-${item.ticket.id}` : `mesa-${mesaId}`;
+      const grupo = grupos.get(key) ?? { key, mesaId, items: [], enTransicion: false };
+      grupo.items.push(item);
+      grupos.set(key, grupo);
+    }
+    const pedidosVisibles = new Set(itemsPendientes.map((item) => item.ticket.id));
+    for (const cobro of cobrosEnTransicion) {
+      if (pedidosVisibles.has(cobro.ticket.id)) continue;
+      const item: CobroPendienteItem = {
+        key: `transicion-${cobro.ticket.id}`,
+        ticket: cobro.ticket,
+        participante: null,
+        totalCobrar: cobro.total,
+        detallesSinCombo: cobro.ticket.detalles.filter((detalle) => !detalle.pedidoComboId),
+        combos: cobro.ticket.combos ?? [],
+      };
+      const mesaId = cobro.ticket.mesaId;
+      const key = mesaId == null ? `pedido-${cobro.ticket.id}` : `mesa-${mesaId}`;
+      const grupo = grupos.get(key) ?? { key, mesaId, items: [], enTransicion: true };
+      grupo.items.push(item);
+      grupos.set(key, grupo);
+    }
+    return [...grupos.values()];
+  }, [itemsPendientes, cobrosEnTransicion]);
+  const historialVisible = useMemo(() => {
+    const retardados = new Set(
+      cobrosEnTransicion.filter((cobro) => cobro.venceEn > ahora).map((cobro) => cobro.idVenta),
+    );
+    return historial.filter((comprobante) => !retardados.has(comprobante.idVenta));
+  }, [ahora, cobrosEnTransicion, historial]);
   const totalPendienteCobro = useMemo(
     () => (pendientes ?? []).reduce((total, pedido) => total + Number(pedido.total ?? 0), 0),
     [pendientes],
@@ -190,6 +470,234 @@ export function StaffCajaPage() {
     }
   }, [cajaSel, montoInicial, observacionApertura, cargar]);
 
+  const finalizarParticipantes = useCallback(async (ticket: Ticket, clienteId?: number) => {
+    const confirmacion = clienteId == null
+      ? '¿Confirmas que todos los integrantes ya terminaron de pedir?'
+      : '¿Confirmas que este integrante ya terminó de pedir?';
+    if (!window.confirm(confirmacion)) return;
+    try {
+      await finalizarPedidoCaja(ticket.id, clienteId);
+      toast({
+        title: 'Pedido actualizado',
+        description: clienteId == null
+          ? 'Se marcaron como finalizados los pedidos de todos los integrantes.'
+          : 'El integrante ya no podrá agregar más platos.',
+        variant: 'success',
+      });
+      await cargar();
+    } catch (error) {
+      setFeedback({
+        kind: 'error',
+        title: 'No se pudo finalizar el pedido',
+        description: error instanceof Error ? mensajeCaja(error.message) : 'Inténtalo nuevamente.',
+      });
+    }
+  }, [cargar, toast]);
+
+  const guardarAsignacion = useCallback(async (
+    valores: Record<string, string>,
+    grupo = grupoAbierto,
+  ): Promise<Ticket[] | null> => {
+    if (!grupo || guardandoAsignacion) return null;
+    setGuardandoAsignacion(true);
+    setAsignacionModificada(true);
+    try {
+      for (const { ticket } of grupo.items) {
+        const porCliente = new Map<number | null, {
+          detalleUnidades: Map<number, number>;
+          comboIds: number[];
+        }>();
+        const agregarAsignacion = (clienteId: number | null, unidad: UnidadConsumo) => {
+          const asignacion = porCliente.get(clienteId) ?? {
+            detalleUnidades: new Map<number, number>(),
+            comboIds: [],
+          };
+          if (unidad.tipo === 'd') {
+            asignacion.detalleUnidades.set(
+              unidad.id,
+              (asignacion.detalleUnidades.get(unidad.id) ?? 0) + unidad.cantidad,
+            );
+          } else {
+            asignacion.comboIds.push(unidad.id);
+          }
+          porCliente.set(clienteId, asignacion);
+        };
+        for (const unidad of unidadesTicket(ticket)) {
+          if (unidad.cantidadNoEntera || !Number.isInteger(unidad.cantidad)) {
+            throw new Error('ASIGNACION_CANTIDAD_NO_ENTERA');
+          }
+          const destino = valores[unidad.key] ?? '';
+          const clienteId = destino === '' ? null : Number(destino);
+          if (clienteId !== null && (!Number.isSafeInteger(clienteId) || clienteId <= 0)) {
+            throw new Error('ASIGNACION_INVALIDA');
+          }
+          agregarAsignacion(clienteId, unidad);
+        }
+        const asignaciones = [...porCliente].map(([clienteId, unidades]) => ({
+          clienteId,
+          detalleUnidades: [...unidades.detalleUnidades].map(([id, cantidad]) => ({ id, cantidad })),
+          comboIds: unidades.comboIds,
+        }));
+        if (asignaciones.length > 0) {
+          await asignarConsumosCaja({ pedidoId: ticket.id, asignaciones });
+        }
+      }
+      const actualizados = await cargar();
+      if (!actualizados) throw new Error('ACTUALIZACION_CAJA_FAIL');
+      const valoresActualizados = Object.assign(
+        {},
+        ...grupo.items.flatMap(({ ticket }) => {
+          const actualizado = actualizados.find((item) => item.id === ticket.id);
+          return actualizado ? [asignacionPersistidaTicket(actualizado)] : [];
+        }),
+      );
+      setAsignacionValores(valoresActualizados);
+      setAsignacionModificada(false);
+      return actualizados;
+    } catch (error) {
+      const codigo = error instanceof Error ? error.message : '';
+      setAsignacionValores(Object.assign(
+        {},
+        ...grupo.items.map(({ ticket }) => asignacionPersistidaTicket(ticket)),
+      ));
+      setAsignacionModificada(false);
+      setFeedback({
+        kind: 'error',
+        title: 'No se pudo asignar el consumo',
+        description: codigo === 'ASIGNACION_INCOMPLETA'
+          ? 'No se pudo distribuir cada plato activo. Actualiza Caja e inténtalo nuevamente.'
+          : codigo === 'ASIGNACION_CANTIDAD_NO_ENTERA'
+            ? 'La asignación individual requiere que la cantidad de platos sea un número entero.'
+            : mensajeCaja(codigo),
+      });
+      return null;
+    } finally {
+      setGuardandoAsignacion(false);
+    }
+  }, [grupoAbierto, guardandoAsignacion, cargar]);
+
+  const abrirDetalle = useCallback((grupo: GrupoPendiente) => {
+    const valores = Object.assign(
+      {},
+      ...grupo.items.map(({ ticket }) => asignacionInicialTicket(ticket)),
+    );
+    setAsignacionValores(valores);
+    setAsignacionModificada(false);
+    setGrupoAbierto(grupo);
+    const autoAsignarUnico = grupo.items.some(({ ticket }) =>
+      ticket.participantes?.length === 1 &&
+      unidadesTicket(ticket).some((unidad) => {
+        const linea = unidad.tipo === 'd'
+          ? ticket.detalles.find((detalle) => detalle.id === unidad.id)
+          : ticket.combos?.find((combo) => combo.id === unidad.id);
+        return linea?.cuentaId == null;
+      }),
+    );
+    if (autoAsignarUnico) void guardarAsignacion(valores, grupo);
+  }, [guardarAsignacion]);
+
+  const registrarCobroEnTransicion = useCallback((
+    item: CobroPendienteItem,
+    idVenta: number,
+    tipoDocumento: string,
+    total: number,
+    mesaLiquidada: boolean,
+  ) => {
+    const clienteId = item.participante?.clienteId ?? null;
+    const ticket = clienteId == null
+      ? { ...item.ticket, facturado: 'S' as const }
+      : {
+          ...item.ticket,
+          facturado: mesaLiquidada ? 'S' as const : item.ticket.facturado,
+          participantes: (item.ticket.participantes ?? []).map((participante) =>
+            participante.clienteId === clienteId
+              ? { ...participante, consumoEstimado: 0, cuentaPagada: true, idVenta }
+              : participante,
+          ),
+        };
+    const cobro: CobroEnTransicion = {
+      idVenta,
+      tipoDocumento,
+      ticket,
+      clienteId,
+      total,
+      venceEn: Date.now() + retrasoHistorialSegundos * 1000,
+    };
+    setCobrosEnTransicion((actuales) => [
+      ...actuales.filter((actual) => actual.idVenta !== idVenta),
+      cobro,
+    ]);
+    setGrupoAbierto((actual) => actual
+      ? {
+          ...actual,
+          items: actual.items.map((anterior) =>
+            anterior.ticket.id === ticket.id
+              ? { ...anterior, ticket, totalCobrar: ticket.total }
+              : anterior,
+          ),
+        }
+      : actual);
+  }, [retrasoHistorialSegundos]);
+
+  const cambiarDestinoUnidad = useCallback((key: string, clienteId: string) => {
+    if (!grupoAbierto || guardandoAsignacion) return;
+    if ((asignacionValores[key] ?? '') === clienteId) return;
+    const valores = { ...asignacionValores, [key]: clienteId };
+    setAsignacionValores(valores);
+    setAsignacionModificada(true);
+    void guardarAsignacion(valores, grupoAbierto);
+  }, [grupoAbierto, guardandoAsignacion, asignacionValores, guardarAsignacion]);
+
+  const abrirComprobanteVenta = useCallback((idVenta: number) => {
+    const comprobante = historial.find((item) => item.idVenta === idVenta);
+    const transicion = cobrosEnTransicion.find((item) => item.idVenta === idVenta);
+    const tipoDocumento = comprobante?.tipoDocumento ?? transicion?.tipoDocumento;
+    if (!tipoDocumento) {
+      setFeedback({
+        kind: 'error',
+        title: 'No se encontró el comprobante',
+        description: 'Actualiza el historial e inténtalo nuevamente.',
+      });
+      return;
+    }
+    setComprobanteAbierto({ idVenta, tipoDocumento });
+  }, [cobrosEnTransicion, historial]);
+
+  const renderUnidad = (unidad: UnidadConsumo, ticket: Ticket) => {
+    const puedeArrastrar = !guardandoAsignacion && !unidad.cantidadNoEntera && !ticket.facturado?.includes('S');
+    return (
+      <div
+        key={unidad.key}
+        draggable={puedeArrastrar}
+        onDragStart={(event) => {
+          if (!puedeArrastrar) {
+            event.preventDefault();
+            return;
+          }
+          event.dataTransfer.setData('text/plain', unidad.key);
+          event.dataTransfer.effectAllowed = 'move';
+        }}
+        style={{
+          display: 'grid',
+          gap: 5,
+          minWidth: 150,
+          border: '1px solid var(--border)',
+          borderRadius: 8,
+          padding: 8,
+          background: 'var(--surface, #fff)',
+          cursor: puedeArrastrar ? 'grab' : 'default',
+        }}
+      >
+        <span style={{ fontSize: 12, fontWeight: 600 }}>
+          {unidad.etiqueta} · {fmtPEN(unidad.importe)}
+        </span>
+        {unidad.cantidadNoEntera && (
+          <small style={{ color: '#b45309' }}>Cantidad fraccionada: no se puede repartir por unidad.</small>
+        )}
+      </div>
+    );
+  };
+
   return (
     <div className="y-shell" style={{ padding: '24px 16px 140px', maxWidth: 1240, margin: '0 auto' }}>
       <PageHero
@@ -197,7 +705,16 @@ export function StaffCajaPage() {
         eyebrow="Operación y control de efectivo"
         title="Caja, clara y bajo control."
         description="Administra tu turno, cobra las cuentas solicitadas y entrega el arqueo para validación."
-        actions={<button className="y-btn line" onClick={() => void cargar()}>Actualizar información</button>}
+        actions={(
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <button className="y-btn line" onClick={() => setConfiguracionAbierta(true)}>
+              Tiempo al historial · {retrasoHistorialSegundos}s
+            </button>
+            <button className="y-btn line" onClick={() => { void cargar(); void cargarHistorial(); }}>
+              Actualizar información
+            </button>
+          </div>
+        )}
       />
       {error && <ErrorBox msg={error} retry={cargar} />}
       {pendientes === null && !error && <Loading text="Cargando caja..." />}
@@ -315,7 +832,7 @@ export function StaffCajaPage() {
               <span className="y-section-eyebrow">Cobros</span>
               <h2 className="y-section-title">Pedidos pendientes</h2>
             </div>
-            {itemsPendientes.length === 0 ? (
+            {gruposPendientes.length === 0 ? (
               <div className="card" style={{ padding: 40, textAlign: 'center', border: '1px solid var(--border)' }}>
                 <Ico n="ok" size={44} />
                 <h3 style={{ margin: '10px 0 6px', color: 'var(--text)' }}>Todo en orden</h3>
@@ -323,47 +840,91 @@ export function StaffCajaPage() {
               </div>
             ) : (
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: 14 }}>
-                {itemsPendientes.map((item) => {
-                  const t = item.ticket;
-                  const cantidadItems = item.detallesSinCombo.length + item.combos.length;
+                {gruposPendientes.map((grupo) => {
+                  const primerItem = grupo.items[0];
+                  if (!primerItem) return null;
+                  const totalMesa = grupo.items.reduce((total, item) =>
+                    total + (grupo.enTransicion
+                      ? item.totalCobrar
+                      : item.ticket.modoPagoMesa === 'POR_CONSUMO'
+                      ? (item.ticket.participantes ?? []).reduce(
+                          (suma, participante) => suma + participante.consumoEstimado,
+                          0,
+                        )
+                      : item.totalCobrar), 0);
                   return (
-                    <div key={item.key} className="ys-ticket card" style={{ border: '1px solid var(--border)', padding: 16, borderRadius: 10, background: '#fff', display: 'flex', flexDirection: 'column', gap: 12 }}>
+                    <div key={grupo.key} className="ys-ticket card" style={{ border: '1px solid var(--border)', padding: 16, borderRadius: 10, background: '#fff', display: 'flex', flexDirection: 'column', gap: 12 }}>
                       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                           <Ico n="receipt" size={16} />
-                          <b style={{ fontSize: 15 }}>{t.numero}</b>
+                          <b style={{ fontSize: 15 }}>
+                            {grupo.mesaId == null
+                              ? `Pedido ${primerItem.ticket.numero}`
+                              : `Mesa ${primerItem.ticket.mesaNumero ?? grupo.mesaId}`}
+                          </b>
                         </div>
-                        <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                          {t.mesaId ? `Mesa ${t.mesaId}` : 'Delivery'}
-                        </span>
+                        <b style={{ fontSize: 13 }}>{fmtPEN(totalMesa)}</b>
                       </div>
-                      {item.participante && (
-                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, fontSize: 13 }}>
-                          <strong style={{ color: 'var(--text)' }}>
-                            {item.participante.nombre}
-                          </strong>
-                          {item.participante.cuentaSolicitada && (
-                            <span style={{ fontSize: 11, fontWeight: 600, padding: '2px 8px', borderRadius: 999, background: '#fef3c7', color: '#92400e' }}>
-                              Cuenta solicitada
-                            </span>
-                          )}
-                        </div>
-                      )}
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, fontSize: 13, color: 'var(--text-muted)' }}>
-                        <span>{cantidadItems} {cantidadItems === 1 ? 'ítem' : 'ítems'}</span>
-                        <b>S/ {(item.totalCobrar ?? 0).toFixed(2)}</b>
-                      </div>
+                      <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: 13 }}>
+                        {grupo.items.length} comanda(s) · {grupo.enTransicion
+                          ? `se archivará en ${Math.max(0, Math.ceil((Math.min(...cobrosEnTransicion.filter((cobro) => grupo.items.some((item) => item.ticket.id === cobro.ticket.id)).map((cobro) => cobro.venceEn)) - ahora) / 1000))} s`
+                          : 'Revisa integrantes, asigna platos y cobra desde el detalle.'}
+                      </p>
                       <button
-                        className="btn btn-gold"
-                        disabled={!cajaSel || cajaSel.aperturada !== 'S' || cajaSel.cierrePendiente}
-                        onClick={() => setSeleccion(item)}
+                        className={grupo.enTransicion ? 'btn btn-ghost' : 'btn btn-gold'}
+                        onClick={() => abrirDetalle(grupo)}
                         style={{ width: '100%', padding: 10, fontWeight: 600, fontSize: 14 }}
                       >
-                        Cobrar
+                        Ver
                       </button>
                     </div>
                   );
                 })}
+              </div>
+            )}
+          </section>
+          <section className="y-section" aria-label="Historial de cobros del día">
+            <div className="y-section-header">
+              <span className="y-section-eyebrow">Comprobantes</span>
+              <h2 className="y-section-title">Historial de hoy · {hoyISO}</h2>
+            </div>
+            {errorHistorial ? (
+              <ErrorBox msg={errorHistorial} retry={() => void cargarHistorial()} />
+            ) : historialVisible.length === 0 ? (
+              <div className="card" style={{ padding: 24, textAlign: 'center', border: '1px solid var(--border)' }}>
+                <p style={{ color: 'var(--text-muted)', margin: 0 }}>Todavía no hay comprobantes en el historial de hoy.</p>
+              </div>
+            ) : (
+              <div className="card" style={{ overflowX: 'auto', border: '1px solid var(--border)' }}>
+                <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 560 }}>
+                  <thead>
+                    <tr style={{ textAlign: 'left', background: 'var(--surface-subtle, #f5f5f5)' }}>
+                      <th style={{ padding: 12 }}>Hora</th>
+                      <th style={{ padding: 12 }}>Comprobante</th>
+                      <th style={{ padding: 12 }}>Tipo</th>
+                      <th style={{ padding: 12, textAlign: 'right' }}>Total</th>
+                      <th style={{ padding: 12 }}>Acción</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {historialVisible.map((comprobante) => (
+                      <tr key={comprobante.idVenta} style={{ borderTop: '1px solid var(--border)' }}>
+                        <td style={{ padding: 12 }}>{new Date(Date.parse(/(?:Z|[+-]\d{2}:?\d{2})$/i.test(comprobante.fecha) ? comprobante.fecha : `${comprobante.fecha}Z`)).toLocaleTimeString('es-PE', { timeZone: 'America/Lima', hour: '2-digit', minute: '2-digit' })}</td>
+                        <td style={{ padding: 12 }}>{comprobante.serie}-{comprobante.numero}</td>
+                        <td style={{ padding: 12 }}>{comprobante.tipoDocumento === '01' ? 'Factura' : 'Boleta'}{comprobante.anulada ? ' · Anulada' : ''}</td>
+                        <td style={{ padding: 12, textAlign: 'right' }}>{fmtPEN(comprobante.total)}</td>
+                        <td style={{ padding: 12 }}>
+                          <button
+                            className="btn btn-ghost"
+                            onClick={() => setComprobanteAbierto({ idVenta: comprobante.idVenta, tipoDocumento: comprobante.tipoDocumento })}
+                          >
+                            Ver
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </div>
             )}
           </section>
@@ -537,19 +1098,34 @@ export function StaffCajaPage() {
                   pedidoId: seleccion.ticket.id,
                   clienteId: participante.clienteId,
                   cajaId: payload.cajaId,
-                  tipoDocumento: '03',
+                  tipoDocumento: payload.tipoDocumento as '03' | '01',
                   participanteNombre: participante.nombre,
+                  empresa: payload.empresa
+                    ? {
+                        ruc: payload.empresa.ruc,
+                        razonSocial: payload.empresa.razonSocial,
+                        direccionFiscal: payload.empresa.direccion,
+                      }
+                    : undefined,
                   pagos,
                 });
-                setMensaje(`Boleta ${resultado.serie}-${resultado.numero} emitida (${participante.nombre})`);
+                setMensaje(`${payload.tipoDocumento === '01' ? 'Factura' : 'Boleta'} ${resultado.serie}-${resultado.numero} emitida (${participante.nombre})`);
                 toast({
                   title: 'Cobro registrado',
-                  description: `Boleta ${resultado.serie}-${resultado.numero} emitida para ${participante.nombre}.`,
+                  description: `${payload.tipoDocumento === '01' ? 'Factura' : 'Boleta'} ${resultado.serie}-${resultado.numero} emitida para ${participante.nombre}.`,
                   variant: 'success',
                 });
+                registrarCobroEnTransicion(
+                  seleccion,
+                  resultado.idVenta,
+                  payload.tipoDocumento,
+                  resultado.total,
+                  resultado.mesaLiquidada,
+                );
                 setSeleccion(null);
-                setComprobanteAbierto({ idVenta: resultado.idVenta, tipoDocumento: '03' });
+                setComprobanteAbierto({ idVenta: resultado.idVenta, tipoDocumento: payload.tipoDocumento });
                 await cargar();
+                await cargarHistorial();
                 return;
               } catch (error) {
                 const detalleError = error instanceof Error ? mensajeCaja(error.message) : 'Error desconocido';
@@ -567,11 +1143,285 @@ export function StaffCajaPage() {
             const res = await registrarCobro(payload);
             setMensaje(`Comprobante ${res.serie}-${res.numero} emitido`);
             toast({ title: 'Pago registrado', description: `Comprobante ${res.serie}-${res.numero} emitido por S/ ${payload.pagos.reduce((s, p) => s + p.monto, 0).toFixed(2)}`, variant: 'success' });
+            registrarCobroEnTransicion(
+              seleccion,
+              res.idVenta,
+              payload.tipoDocumento,
+              payload.pagos.reduce((sum, pago) => sum + pago.monto, 0),
+              false,
+            );
             setSeleccion(null);
             setComprobanteAbierto({ idVenta: res.idVenta, tipoDocumento: payload.tipoDocumento });
             await cargar();
+            await cargarHistorial();
           }}
         />
+      )}
+      {configuracionAbierta && (
+        <div
+          className="ys-veil"
+          style={{ position: 'fixed', inset: 0, zIndex: 80, display: 'grid', placeItems: 'center', padding: 16, background: 'rgba(0,0,0,.45)' }}
+          onClick={() => setConfiguracionAbierta(false)}
+        >
+          <section
+            className="card"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="caja-config-historial-title"
+            onClick={(event) => event.stopPropagation()}
+            style={{ width: 'min(380px, 100%)', padding: 22 }}
+          >
+            <h2 id="caja-config-historial-title" style={{ margin: '0 0 16px' }}>Configurar tiempo al historial</h2>
+            <form
+              onSubmit={(event) => {
+                event.preventDefault();
+                guardarRetrasoHistorial();
+              }}
+              style={{ display: 'grid', gap: 12 }}
+            >
+              <label style={{ display: 'grid', gap: 6, color: 'var(--text-muted)', fontSize: 13 }}>
+                Segundos antes de mover el cobro
+                <NumericInput
+                  className="input"
+                  min={RETRASO_HISTORIAL_MIN_SEGUNDOS}
+                  max={RETRASO_HISTORIAL_MAX_SEGUNDOS}
+                  step={1}
+                  required
+                  value={retrasoHistorialDraft}
+                  onChange={(event) => setRetrasoHistorialDraft(event.target.value)}
+                />
+              </label>
+              {errorConfiguracion && <p role="alert" style={{ margin: 0, color: '#b91c1c' }}>{errorConfiguracion}</p>}
+              <div style={{ display: 'flex', justifyContent: 'end', gap: 8, marginTop: 12 }}>
+                <button type="button" className="btn btn-ghost" onClick={() => setConfiguracionAbierta(false)}>Cancelar</button>
+                <button type="submit" className="btn btn-gold">Guardar</button>
+              </div>
+            </form>
+          </section>
+        </div>
+      )}
+      {grupoAbierto && (
+        <div
+          className="ys-veil caja-cobro-veil"
+          style={{ zIndex: 60 }}
+          onClick={() => {
+            if (!guardandoAsignacion && !seleccion) setGrupoAbierto(null);
+          }}
+        >
+          <section
+            className="card"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="caja-detalle-grupo-title"
+            onClick={(event) => event.stopPropagation()}
+            style={{ width: 'min(1160px, 100%)', maxHeight: '92vh', overflow: 'auto', padding: 22 }}
+          >
+            <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'start', gap: 12, marginBottom: 12 }}>
+              <div>
+                <h2 id="caja-detalle-grupo-title" style={{ margin: '0 0 4px' }}>
+                  {grupoAbierto.mesaId == null
+                    ? `Pedido ${grupoAbierto.items[0]?.ticket.numero ?? ''}`
+                    : `Mesa ${grupoAbierto.items[0]?.ticket.mesaNumero ?? grupoAbierto.mesaId}`}
+                </h2>
+                <span style={{ color: 'var(--text-muted)', fontSize: 13 }}>
+                  {grupoAbierto.items.length} comanda(s) · arrastra cada plato a la tarjeta del integrante para guardarlo automáticamente.
+                </span>
+              </div>
+              <button className="btn btn-ghost" onClick={() => setGrupoAbierto(null)}>Cerrar</button>
+            </header>
+
+            <div style={{ display: 'grid', gap: 18 }}>
+              {grupoAbierto.items.map(({ ticket }) => {
+                const unidades = unidadesTicket(ticket);
+                const participantes = (ticket.participantes ?? []).filter(
+                  (participante) => participante.presente !== false || participante.cuentaPagada,
+                );
+                const participantesPorFinalizar = participantes.filter(
+                  (participante) =>
+                    participante.presente !== false &&
+                    !participante.cuentaPagada &&
+                    !participante.pedidoFinalizado &&
+                    participante.consumoEstimado > 0,
+                );
+                const itemGeneral: CobroPendienteItem = {
+                  key: String(ticket.id),
+                  ticket,
+                  participante: null,
+                  totalCobrar: ticket.total,
+                  detallesSinCombo: ticket.detalles.filter((detalle) => !detalle.pedidoComboId),
+                  combos: ticket.combos ?? [],
+                };
+                return (
+                  <section key={ticket.id} style={{ display: 'grid', gap: 12, padding: 14, border: '1px solid var(--border)', borderRadius: 12 }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+                      <div>
+                        <strong>{ticket.numero}</strong>
+                        <span style={{ marginLeft: 8, color: 'var(--text-muted)', fontSize: 13 }}>
+                          {ticket.estado} · {fmtPEN(ticket.total)}
+                        </span>
+                      </div>
+                      {ticket.modoPagoMesa === 'POR_CONSUMO' && participantesPorFinalizar.length > 0 && (
+                        <button
+                          className="btn btn-ghost"
+                          disabled={!cajaSel || cajaSel.aperturada !== 'S' || cajaSel.cierrePendiente}
+                          onClick={() => void finalizarParticipantes(ticket)}
+                        >
+                          Terminar todos
+                        </button>
+                      )}
+                    </div>
+
+                    {ticket.modoPagoMesa === 'POR_CONSUMO' ? (
+                      <>
+                        <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: 12 }}>
+                          Si una línea tiene varias unidades y aún no está lista, se mueve completa para conservar las reservas de cocina. Cuando esté lista, podrás repartir cada unidad por separado.
+                        </p>
+                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(225px, 1fr))', gap: 10 }}>
+                          <div
+                            onDragOver={(event) => event.preventDefault()}
+                            onDrop={(event) => {
+                              event.preventDefault();
+                              const key = event.dataTransfer.getData('text/plain');
+                              if (key.startsWith(`${ticket.id}:`)) cambiarDestinoUnidad(key, '');
+                            }}
+                            style={{ minHeight: 140, padding: 10, border: '1px dashed var(--border)', borderRadius: 10, background: 'var(--surface-subtle, #f8fafc)' }}
+                          >
+                            <strong style={{ display: 'block', marginBottom: 8 }}>Sin asignar</strong>
+                            <div style={{ display: 'grid', gap: 7 }}>
+                              {unidades.filter((unidad) => !asignacionValores[unidad.key]).map((unidad) => renderUnidad(unidad, ticket))}
+                              {!unidades.some((unidad) => !asignacionValores[unidad.key]) && (
+                                <span style={{ color: 'var(--text-muted)', fontSize: 12 }}>Todo está asignado.</span>
+                              )}
+                            </div>
+                          </div>
+                          {participantes.map((participante) => {
+                            const cobroReciente = cobrosEnTransicion.find(
+                              (cobro) => cobro.ticket.id === ticket.id && cobro.clienteId === participante.clienteId,
+                            );
+                            if (participante.cuentaPagada && (!cobroReciente || cobroReciente.venceEn <= ahora)) return null;
+                            const asignadas = unidades.filter(
+                              (unidad) => Number(asignacionValores[unidad.key]) === participante.clienteId,
+                            );
+                            const detallesIds = new Set(asignadas.filter((unidad) => unidad.tipo === 'd').map((unidad) => unidad.id));
+                            const combosIds = new Set(asignadas.filter((unidad) => unidad.tipo === 'c').map((unidad) => unidad.id));
+                            const detallesParticipante = ticket.detalles.filter(
+                              (detalle) => detallesIds.has(detalle.id) && !detalle.pedidoComboId,
+                            );
+                            const combosParticipante = (ticket.combos ?? []).filter((combo) => combosIds.has(combo.id));
+                            const totalAsignado = detallesParticipante.reduce((total, detalle) => total + detalle.subTotal, 0) +
+                              combosParticipante.reduce((total, combo) => total + combo.subTotal, 0);
+                            const listoParaCobrar = asignadas.length > 0 &&
+                              asignadas.every((unidad) => unidad.estadoPreparacion === 'L');
+                            const itemParticipante: CobroPendienteItem = {
+                              key: `${ticket.id}-${participante.clienteId}`,
+                              ticket,
+                              participante,
+                              totalCobrar: totalAsignado,
+                              detallesSinCombo: detallesParticipante,
+                              combos: combosParticipante,
+                            };
+                            return (
+                              <article
+                                key={participante.clienteId}
+                                onDragOver={(event) => event.preventDefault()}
+                                onDrop={(event) => {
+                                  event.preventDefault();
+                                  const key = event.dataTransfer.getData('text/plain');
+                                  if (key.startsWith(`${ticket.id}:`)) cambiarDestinoUnidad(key, String(participante.clienteId));
+                                }}
+                                style={{ minHeight: 140, padding: 10, border: '1px solid var(--border)', borderRadius: 10, background: '#fff' }}
+                              >
+                                <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'start', marginBottom: 8 }}>
+                                  <div>
+                                    <strong>{participante.nombre}</strong>
+                                    <div style={{ color: 'var(--text-muted)', fontSize: 12 }}>
+                                      {participante.presente !== false && participante.consumoEstimado <= 0
+                                        ? 'Presente en la mesa · sin consumo'
+                                        : participante.pedidoFinalizado
+                                          ? 'Pedido finalizado'
+                                          : 'Pedido abierto'} · {fmtPEN(totalAsignado)}
+                                    </div>
+                                  </div>
+                                  {!participante.pedidoFinalizado &&
+                                    participante.presente !== false &&
+                                    !participante.cuentaPagada &&
+                                    participante.consumoEstimado > 0 && (
+                                    <button
+                                      className="btn btn-ghost"
+                                      disabled={!cajaSel || cajaSel.aperturada !== 'S' || cajaSel.cierrePendiente}
+                                      onClick={() => void finalizarParticipantes(ticket, participante.clienteId)}
+                                      style={{ padding: '5px 8px', fontSize: 11 }}
+                                    >
+                                      Terminar
+                                    </button>
+                                  )}
+                                </div>
+                                {participante.cuentaPagada && participante.idVenta ? (
+                                  <div style={{ display: 'grid', gap: 8 }}>
+                                    <span style={{ color: '#166534', fontWeight: 600, fontSize: 13 }}>Cobro registrado · pasa al historial en {Math.max(0, Math.ceil(((cobroReciente?.venceEn ?? ahora) - ahora) / 1000))} s</span>
+                                    <button className="btn btn-ghost" onClick={() => abrirComprobanteVenta(participante.idVenta!)}>
+                                      Ver comprobante
+                                    </button>
+                                  </div>
+                                ) : (
+                                  <>
+                                    {participante.presente !== false && participante.consumoEstimado <= 0 ? (
+                                      <span style={{ color: 'var(--text-muted)', fontSize: 12 }}>
+                                        No tiene importe que cobrar.
+                                      </span>
+                                    ) : (
+                                      <div style={{ display: 'grid', gap: 7, minHeight: 54 }}>
+                                        {asignadas.map((unidad) => (
+                                          renderUnidad(unidad, ticket)
+                                        ))}
+                                        {asignadas.length === 0 && <span style={{ color: 'var(--text-muted)', fontSize: 12 }}>Suelta aquí los platos de este integrante.</span>}
+                                      </div>
+                                    )}
+                                    {totalAsignado > 0 && (
+                                      <button
+                                        className="btn btn-gold"
+                                        disabled={
+                                          !cajaSel || cajaSel.aperturada !== 'S' || cajaSel.cierrePendiente ||
+                                          asignacionModificada || !listoParaCobrar ||
+                                          guardandoAsignacion || totalAsignado <= 0
+                                        }
+                                        onClick={() => setSeleccion(itemParticipante)}
+                                        style={{ width: '100%', marginTop: 10 }}
+                                        title={!listoParaCobrar ? 'Solo se cobra cuando todos sus platos estén listos.' : undefined}
+                                      >
+                                        {listoParaCobrar ? `Cobrar cuenta · ${fmtPEN(totalAsignado)}` : 'Esperando platos listos'}
+                                      </button>
+                                    )}
+                                  </>
+                                )}
+                              </article>
+                            );
+                          })}
+                        </div>
+                        {guardandoAsignacion && (
+                          <p role="status" style={{ margin: 0, textAlign: 'right', color: 'var(--text-muted)', fontSize: 12 }}>
+                            Guardando asignación…
+                          </p>
+                        )}
+                      </>
+                    ) : (
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
+                        <span>{itemGeneral.detallesSinCombo.length + itemGeneral.combos.length} ítems · {fmtPEN(itemGeneral.totalCobrar)}</span>
+                        <button
+                          className="btn btn-gold"
+                          disabled={!cajaSel || cajaSel.aperturada !== 'S' || cajaSel.cierrePendiente || grupoAbierto.enTransicion}
+                          onClick={() => setSeleccion(itemGeneral)}
+                        >
+                          Cobrar {fmtPEN(itemGeneral.totalCobrar)}
+                        </button>
+                      </div>
+                    )}
+                  </section>
+                );
+              })}
+            </div>
+          </section>
+        </div>
       )}
       {comprobanteAbierto && (
         comprobanteAbierto.tipoDocumento === '01' ? (
@@ -652,7 +1502,6 @@ function CobroModal({
   const [error, setError] = useState<string | null>(null);
 
   const cajaCerrada = (caja.aperturada ?? 'N') === 'N' || Boolean(caja.cierrePendiente);
-  const soloBoletaIndividual = participante !== null;
   const cantidadItems = detallesSinCombo.length + combos.length;
   const cents = (value: string | number) => Math.round(Number(value) * 100);
   const pagosCalculados: (Draft & { montoAplicado: number })[] = [];
@@ -739,9 +1588,6 @@ function CobroModal({
       if (tipoDocumento === '01' && (!datosRuc || datosRuc.ruc !== rucEmpresa)) {
         throw new Error('FACTURA_CLIENTE_REQUERIDO');
       }
-      if (soloBoletaIndividual && tipoDocumento !== '03') {
-        throw new Error('Las cuentas individuales solo admiten boletas');
-      }
       if (tipoDocumento === '01' && (datosRuc?.direccion?.length ?? 0) > 150) {
         throw new Error('DIRECCION_EMPRESA_INVALIDA');
       }
@@ -774,7 +1620,7 @@ function CobroModal({
     } finally {
       setBusy(false);
     }
-  }, [onCobrar, ticket, participante, cajaId, tipoDocumento, rucEmpresa, datosRuc, pagosCalculados, metodos, pagosCubrenTotal, lineaInvalida, soloBoletaIndividual]);
+  }, [onCobrar, ticket, participante, cajaId, tipoDocumento, rucEmpresa, datosRuc, pagosCalculados, metodos, pagosCubrenTotal, lineaInvalida]);
 
   useEffect(() => {
     const cerrarConEscape = (event: KeyboardEvent) => {
@@ -948,14 +1794,12 @@ function CobroModal({
             <div className="caja-cobro-section-heading">
               <div>
                 <strong>Comprobante</strong>
-                <span>{soloBoletaIndividual ? 'Esta cuenta genera su propia boleta.' : 'Elige el documento que solicita el cliente.'}</span>
+                <span>Elige el documento que solicita el cliente.</span>
               </div>
-              {!soloBoletaIndividual && (
-                <select className="select" value={tipoDocumento} onChange={(e) => setTipoDocumento(e.target.value)}>
-                  <option value="03">Boleta</option>
-                  <option value="01">Factura</option>
-                </select>
-              )}
+              <select className="select" value={tipoDocumento} onChange={(e) => setTipoDocumento(e.target.value)}>
+                <option value="03">Boleta</option>
+                <option value="01">Factura</option>
+              </select>
             </div>
           </section>
 
@@ -1022,9 +1866,7 @@ function CobroModal({
           )}
           <div className="caja-cobro-footer-actions">
             <p>
-              {soloBoletaIndividual
-                ? 'Se emitirá una boleta individual para esta cuenta.'
-                : 'Se emitirá una venta y un comprobante.'} Los medios se registran individualmente y solo el efectivo aumenta el arqueo físico.
+              Se emitirá un comprobante individual para esta cuenta. Los medios se registran individualmente y solo el efectivo aumenta el arqueo físico.
             </p>
             <div>
               <button type="button" className="btn btn-ghost" onClick={onClose}>Cancelar</button>

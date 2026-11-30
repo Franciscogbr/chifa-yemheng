@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ArrowLeft, CalendarCheck, CalendarDays, CalendarPlus, Clock3, UsersRound, X } from 'lucide-react';
+import { ArrowLeft, CalendarCheck, CalendarDays, CalendarPlus, Check, Clock3, Loader2, Pencil, UsersRound, X } from 'lucide-react';
 import { Empty, Loading } from '../../../components/ui';
 import { ReservaCard, ReservaForm } from '../../../components/ReservaParts';
 import { QrScannerModal } from '../../../components/QrScannerModal';
@@ -12,6 +12,15 @@ import { guardarModoCliente, marcarQrValidado } from '../auth/cliente-mode';
 import { limpiarVisitaSesion } from '../consumo/visita-session';
 
 import { API_URL } from '../../../lib/api-url';
+
+interface MesaAlternativaReserva {
+  mesaId: number;
+  numero: string;
+  capacidad: number;
+  ambiente: string;
+  disponible: boolean;
+  razon?: string;
+}
 
 export function ClienteReservasPage() {
   const { cliente, token } = useClienteAuth();
@@ -33,6 +42,23 @@ export function ClienteReservasPage() {
     mesaId: number;
   } | null>(null);
   const [scannerReservaAbierto, setScannerReservaAbierto] = useState(false);
+  const [mapaReservaAbierto, setMapaReservaAbierto] = useState(false);
+  const [mapaReservaCargando, setMapaReservaCargando] = useState(false);
+  const [mesasReserva, setMesasReserva] = useState<MesaAlternativaReserva[]>([]);
+
+  // Editar reserva
+  const [edicionAbierta, setEdicionAbierta] = useState(false);
+  const [reservaEnEdicion, setReservaEnEdicion] = useState<Reserva | null>(null);
+  const [editFecha, setEditFecha] = useState('');
+  const [editHora, setEditHora] = useState('');
+  const [editPersonas, setEditPersonas] = useState(2);
+  const [editCapacidadMaxima, setEditCapacidadMaxima] = useState<number | null>(null);
+  const [editError, setEditError] = useState<string | null>(null);
+  const [editBuscando, setEditBuscando] = useState(false);
+  const [editDisponible, setEditDisponible] = useState<boolean | null>(null);
+  const [editMesasDisponibles, setEditMesasDisponibles] = useState<MesaAlternativaReserva[]>([]);
+  const [editMesaSeleccionada, setEditMesaSeleccionada] = useState<number | null>(null);
+  const [editGuardando, setEditGuardando] = useState(false);
 
   const cargarReservas = async () => {
     if (!cliente || !token) return;
@@ -158,17 +184,22 @@ export function ClienteReservasPage() {
       });
       const body = await response.json().catch(() => ({})) as { error?: string };
       if (!response.ok) {
+        if (body.error === 'MESA_OCUPADA') {
+          await cargarMapaMesasReserva(seleccion.id);
+          return;
+        }
         const mensajes: Record<string, string> = {
           RESERVA_NOT_FOUND: 'No encontramos una reserva activa asociada a tu cuenta.',
+          RESERVA_NO_ATENDIDA: 'El equipo aún no registra tu llegada. Avísales para poder continuar.',
           RESERVA_MESA_NO_COINCIDE: 'Ese QR no corresponde a la mesa asignada a esta reserva.',
           RESERVA_CONTINUAR_NO_DISPONIBLE: 'La reserva ya no está disponible para continuar.',
           RESERVA_CANAL_YA_ELEGIDO: 'Esta reserva ya tiene un canal de atención registrado.',
-          RESERVA_NO_ATENDIDA: 'El personal debe registrar tu llegada antes de continuar con esta reserva.',
         };
         throw new Error(mensajes[body.error ?? ''] ?? 'No se pudo registrar tu opción de atención.');
       }
 
       setReservaSeleccionada(null);
+      setMapaReservaAbierto(false);
       limpiarVisitaSesion(cliente?.id);
       clear();
       setMesaId(String(seleccion.mesaId));
@@ -189,6 +220,40 @@ export function ClienteReservasPage() {
       window.clearTimeout(timeout);
       setReservaAccionId(null);
     }
+  }
+
+  async function cargarMapaMesasReserva(reservaId: number) {
+    if (!token) return;
+    setMapaReservaCargando(true);
+    setMensajeAccion(null);
+    try {
+      const response = await fetch(`${API_URL}/cliente/reservas/${reservaId}/mesas`, {
+        headers: { Authorization: `Bearer ${token}` },
+        cache: 'no-store',
+      });
+      const body = await response.json().catch(() => ({})) as {
+        error?: string;
+        mesas?: MesaAlternativaReserva[];
+      };
+      if (!response.ok) {
+        throw new Error(body.error ?? 'No se pudo consultar el mapa de mesas.');
+      }
+      setMesasReserva(body.mesas ?? []);
+      setMapaReservaAbierto(true);
+    } catch (error) {
+      setMensajeAccion(
+        error instanceof Error ? error.message : 'No se pudo consultar el mapa de mesas.',
+      );
+    } finally {
+      setMapaReservaCargando(false);
+    }
+  }
+
+  function seleccionarMesaAlternativa(mesaId: number) {
+    if (!reservaSeleccionada) return;
+    const seleccion = { id: reservaSeleccionada.id, mesaId };
+    setMapaReservaAbierto(false);
+    void guardarAtencionReserva(seleccion);
   }
 
   function procesarQrReserva(mesaQrId: string) {
@@ -227,9 +292,136 @@ export function ClienteReservasPage() {
     }
   }
 
+  function abrirEdicion(reserva: Reserva) {
+    const fReserva = reserva.f_reserva ? String(reserva.f_reserva) : '';
+    setReservaEnEdicion(reserva);
+    setEditFecha(fReserva.slice(0, 10));
+    setEditHora(fReserva.slice(11, 16) || '20:00');
+    setEditPersonas(Number(reserva.n_personas) || 2);
+    setEditCapacidadMaxima(null);
+    setEditError(null);
+    setEditDisponible(null);
+    setEditMesasDisponibles([]);
+    setEditMesaSeleccionada(null);
+    setEdicionAbierta(true);
+  }
+
+  useEffect(() => {
+    if (!edicionAbierta || !token) return;
+    let active = true;
+    setEditCapacidadMaxima(null);
+    fetch(`${API_URL}/cliente/reservas/capacidad-maxima`, {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+      .then((r) => r.json())
+      .then((body) => {
+        if (!active) return;
+        if (typeof body.capacidadMaxima === 'number') {
+          setEditCapacidadMaxima(body.capacidadMaxima);
+        }
+      })
+      .catch(() => { /* ignore */ });
+    return () => { active = false; };
+  }, [edicionAbierta, token]);
+
+  useEffect(() => {
+    if (!edicionAbierta || !editFecha || !editHora || !token || editCapacidadMaxima === null) {
+      return;
+    }
+    const controller = new AbortController();
+    setEditBuscando(true);
+    setEditDisponible(null);
+    setEditError(null);
+    const query = new URLSearchParams({
+      fecha: editFecha,
+      hora: editHora,
+      comensales: String(editPersonas),
+    });
+    fetch(`${API_URL}/cliente/reservas/disponibilidad?${query.toString()}`, {
+      headers: { Authorization: `Bearer ${token}` },
+      signal: controller.signal,
+    })
+      .then(async (r) => {
+        const body = await r.json().catch(() => ({}));
+        if (controller.signal.aborted) return;
+        if (!r.ok) throw new Error(body.error ?? 'No se pudo consultar la disponibilidad.');
+        setEditMesasDisponibles(body.mesas ?? []);
+        setEditDisponible(body.disponible === true);
+        if (reservaEnEdicion?.id_mesa != null) {
+          const mesaActual = (body.mesas ?? []).find(
+            (m: MesaAlternativaReserva) => m.mesaId === reservaEnEdicion.id_mesa && m.disponible,
+          );
+          if (mesaActual) {
+            setEditMesaSeleccionada(mesaActual.mesaId);
+          } else {
+            setEditMesaSeleccionada(null);
+          }
+        }
+      })
+      .catch((error) => {
+        if (controller.signal.aborted) return;
+        setEditMesasDisponibles([]);
+        setEditMesaSeleccionada(null);
+        setEditError(
+          error instanceof Error ? error.message : 'No se pudo consultar la disponibilidad.',
+        );
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setEditBuscando(false);
+      });
+    return () => controller.abort();
+  }, [edicionAbierta, editFecha, editHora, editPersonas, editCapacidadMaxima, token, reservaEnEdicion]);
+
+  async function guardarEdicion() {
+    if (!reservaEnEdicion || !token) return;
+    if (!editDisponible || editMesaSeleccionada == null) {
+      setEditError('Selecciona una fecha, hora y mesa disponibles.');
+      return;
+    }
+    setEditGuardando(true);
+    setEditError(null);
+    try {
+      const response = await fetch(`${API_URL}/cliente/reservas/${reservaEnEdicion.id_reserva}`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          fecha: editFecha,
+          hora: editHora,
+          comensales: editPersonas,
+          mesaId: editMesaSeleccionada,
+        }),
+      });
+      const body = await response.json().catch(() => ({})) as { error?: string };
+      if (!response.ok) {
+        const mensajes: Record<string, string> = {
+          RESERVA_NOT_FOUND: 'No encontramos la reserva.',
+          RESERVA_ESTADO_INVALIDO: 'Esta reserva ya no se puede editar.',
+          RESERVA_CON_PEDIDO: 'No se puede editar: la reserva ya tiene un pedido asociado.',
+          CAPACIDAD_SUPERIOR_A_MESA_MAXIMA: 'La cantidad de personas supera la capacidad de la mesa más grande.',
+          SIN_MESAS_DISPONIBLES: 'No hay mesas disponibles para ese horario. Elige otra fecha u hora.',
+          MESA_NO_DISPONIBLE: 'La mesa elegida ya no está disponible. Elige otra.',
+          FECHA_HORA_INVALIDAS: 'Ingresa una fecha y hora válidas.',
+          RESERVA_FECHA_PASADA: 'La fecha y hora deben ser futuras.',
+        };
+        throw new Error(mensajes[body.error ?? ''] ?? body.error ?? 'No se pudo actualizar la reserva.');
+      }
+      setEdicionAbierta(false);
+      setReservaEnEdicion(null);
+      setRefreshKey((key) => key + 1);
+    } catch (error) {
+      setEditError(error instanceof Error ? error.message : 'No se pudo actualizar la reserva.');
+    } finally {
+      setEditGuardando(false);
+    }
+  }
+
   const accionesReserva = {
     onContinuar: (reserva: Reserva) => void continuarReserva(reserva),
     onCancelar: (reserva: Reserva) => void cancelarReserva(reserva),
+    onEditar: (reserva: Reserva) => void abrirEdicion(reserva),
     busy: reservaAccionId != null,
   };
   const reservasActivas = reservasActuales.filter((r) => ['P', 'C', 'A'].includes(String(r.situacion)));
@@ -306,7 +498,7 @@ export function ClienteReservasPage() {
                 </span>
               </div>
               <p style={{ margin: '4px 0 0', color: 'var(--muted)', fontSize: 12 }}>
-                Solicitudes pendientes y reservas confirmadas.
+                Reservas confirmadas que esperan el registro de llegada del equipo.
               </p>
             </div>
             <button
@@ -355,13 +547,13 @@ export function ClienteReservasPage() {
                   Tu próxima visita empieza aquí
                 </h3>
                 <p style={{ maxWidth: 430, margin: '7px auto 0', color: 'var(--muted)', fontSize: 13, lineHeight: 1.6 }}>
-                  Elige la fecha, la hora y cuántas personas asistirán. El equipo confirmará la disponibilidad de tu mesa.
+                  Elige la fecha, la hora y cuántas personas asistirán. Si hay una mesa disponible, tu reserva quedará confirmada. Al llegar, avisa al equipo para que registre tu llegada.
                 </p>
               </div>
               <div style={{ display: 'flex', justifyContent: 'center', gap: 16, flexWrap: 'wrap', color: 'var(--muted)', fontSize: 12 }}>
                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}><Clock3 size={15} aria-hidden="true" /> Fecha y hora</span>
                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}><UsersRound size={15} aria-hidden="true" /> Número de personas</span>
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}><CalendarCheck size={15} aria-hidden="true" /> Confirmación del local</span>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}><CalendarCheck size={15} aria-hidden="true" /> Llegada registrada por el local</span>
               </div>
               {puedeSolicitarReserva && (
                 <button
@@ -481,6 +673,232 @@ export function ClienteReservasPage() {
                 </div>
               </>
             )}
+          </section>
+        </div>
+      )}
+      {mapaReservaAbierto && (
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/55 p-4 backdrop-blur-[2px]"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setMapaReservaAbierto(false);
+          }}
+        >
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="mapa-reserva-title"
+            className="max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-2xl bg-white p-5 shadow-2xl"
+          >
+            <div className="mb-4 flex items-start justify-between gap-3">
+              <div>
+                <h2 id="mapa-reserva-title" className="font-d text-xl font-bold text-[#7F1518]">
+                  Elige otra mesa
+                </h2>
+                <p className="mt-1 text-sm text-gray-600">
+                  La mesa asignada está ocupada. Selecciona una mesa disponible para tu grupo.
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label="Cerrar mapa de mesas"
+                onClick={() => setMapaReservaAbierto(false)}
+                className="rounded-lg p-2 text-gray-500 hover:bg-gray-100"
+              >
+                <X size={18} />
+              </button>
+            </div>
+            {mapaReservaCargando ? (
+              <Loading text="Consultando mesas disponibles…" />
+            ) : mesasReserva.length === 0 ? (
+              <Empty title="No hay mesas para mostrar" sub="Contacta al personal para que te ayude con tu reserva." />
+            ) : (
+              <>
+                <div className="mb-4 flex flex-wrap gap-3 text-xs text-gray-600" aria-label="Leyenda del mapa">
+                  <span><b className="mr-1 inline-block h-2.5 w-2.5 rounded-full bg-emerald-500" />Disponible</span>
+                  <span><b className="mr-1 inline-block h-2.5 w-2.5 rounded-full bg-amber-500" />Ocupada o reservada</span>
+                  <span><b className="mr-1 inline-block h-2.5 w-2.5 rounded-full bg-gray-400" />No habilitada</span>
+                </div>
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
+                  {mesasReserva.map((mesa) => (
+                    <button
+                      key={mesa.mesaId}
+                      type="button"
+                      disabled={!mesa.disponible || reservaAccionId != null}
+                      onClick={() => seleccionarMesaAlternativa(mesa.mesaId)}
+                      className={`rounded-xl border p-4 text-left transition ${
+                        mesa.disponible
+                          ? 'border-emerald-300 bg-emerald-50 hover:border-emerald-500 hover:bg-emerald-100'
+                          : 'cursor-not-allowed border-gray-200 bg-gray-100 text-gray-500'
+                      }`}
+                    >
+                      <strong className="block text-base text-gray-900">Mesa {mesa.numero}</strong>
+                      <span className="mt-1 block text-xs">{mesa.capacidad} personas{mesa.ambiente ? ` · ${mesa.ambiente}` : ''}</span>
+                      <span className={`mt-2 block text-xs font-semibold ${mesa.disponible ? 'text-emerald-700' : 'text-amber-700'}`}>
+                        {mesa.disponible ? 'Disponible · Elegir' : mesa.razon ?? 'No disponible'}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+                {!mesasReserva.some((mesa) => mesa.disponible) && (
+                  <p className="mt-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-900" role="status">
+                    No hay mesas válidas en este momento. Tu reserva se mantiene; solicita ayuda al personal.
+                  </p>
+                )}
+              </>
+            )}
+          </section>
+        </div>
+      )}
+      {edicionAbierta && reservaEnEdicion && (
+        <div
+          className="fixed inset-0 z-[65] flex items-center justify-center bg-black/55 p-4 backdrop-blur-[2px]"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setEdicionAbierta(false);
+          }}
+        >
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="editar-reserva-title"
+            className="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-5 shadow-2xl"
+          >
+            <div className="mb-4 flex items-start justify-between gap-3">
+              <div>
+                <h2 id="editar-reserva-title" className="font-d text-xl font-bold text-[#7F1518]">
+                  Editar reserva
+                </h2>
+                <p className="mt-1 text-sm text-gray-600">
+                  Cambia la fecha, hora, cantidad de personas o mesa de tu reserva.
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label="Cerrar edición"
+                onClick={() => setEdicionAbierta(false)}
+                className="rounded-lg p-2 text-gray-500 hover:bg-gray-100"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div>
+                <label htmlFor="edit-fecha" className="mb-1 block text-sm font-medium text-gray-700">Fecha</label>
+                <div className="relative">
+                  <CalendarDays size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" aria-hidden="true" />
+                  <input
+                    id="edit-fecha"
+                    type="date"
+                    className="input w-full pl-10"
+                    value={editFecha}
+                    min={`${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, '0')}-${String(new Date().getDate()).padStart(2, '0')}`}
+                    onChange={(e) => { setEditFecha(e.target.value); setEditMesaSeleccionada(null); }}
+                  />
+                </div>
+              </div>
+              <div>
+                <label htmlFor="edit-hora" className="mb-1 block text-sm font-medium text-gray-700">Hora</label>
+                <div className="relative">
+                  <Clock3 size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" aria-hidden="true" />
+                  <input
+                    id="edit-hora"
+                    type="time"
+                    className="input w-full pl-10"
+                    value={editHora}
+                    onChange={(e) => { setEditHora(e.target.value); setEditMesaSeleccionada(null); }}
+                  />
+                </div>
+              </div>
+              <div>
+                <label id="edit-personas-label" className="mb-1 block text-sm font-medium text-gray-700">Personas</label>
+                <div className="flex items-center gap-2">
+                  <UsersRound size={18} className="text-gray-400" aria-hidden="true" />
+                  <select
+                    aria-labelledby="edit-personas-label"
+                    className="input flex-1"
+                    value={editPersonas}
+                    onChange={(e) => { setEditPersonas(Number(e.target.value)); setEditMesaSeleccionada(null); }}
+                  >
+                    {Array.from({ length: Math.max(editCapacidadMaxima ?? 8, 8) }, (_, i) => i + 1).map((n) => (
+                      <option key={n} value={n}>{n} {n === 1 ? 'persona' : 'personas'}</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            {editError && (
+              <p className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-700" role="alert">{editError}</p>
+            )}
+
+            {editBuscando && (
+              <div className="mt-4 flex items-center gap-2 text-sm text-gray-500">
+                <Loader2 size={16} className="animate-spin" aria-hidden="true" />
+                Buscando mesas disponibles…
+              </div>
+            )}
+
+            {!editBuscando && editDisponible === true && editMesasDisponibles.length > 0 && (
+              <div className="mt-4">
+                <p className="mb-2 text-sm font-medium text-gray-700">Mesas disponibles</p>
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                  {editMesasDisponibles.map((mesa) => {
+                    const seleccionada = editMesaSeleccionada === mesa.mesaId;
+                    return (
+                      <button
+                        key={mesa.mesaId}
+                        type="button"
+                        disabled={!mesa.disponible}
+                        aria-pressed={seleccionada}
+                        onClick={() => setEditMesaSeleccionada(mesa.mesaId)}
+                        className={`rounded-xl border p-3 text-left transition ${
+                          !mesa.disponible
+                            ? 'cursor-not-allowed border-gray-200 bg-gray-100 text-gray-500'
+                            : seleccionada
+                              ? 'border-[#7F1518] bg-red-50 ring-2 ring-[#7F1518]/20'
+                              : 'border-emerald-300 bg-emerald-50 hover:border-emerald-500 hover:bg-emerald-100'
+                        }`}
+                      >
+                        <span className="flex items-center justify-between gap-1">
+                          <strong className="text-sm text-gray-900">Mesa {mesa.numero}</strong>
+                          {seleccionada && <Check size={15} className="text-[#7F1518]" />}
+                        </span>
+                        <span className="mt-1 block text-xs text-gray-600">{mesa.capacidad} pers.</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {!editBuscando && editDisponible === false && (
+              <p className="mt-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-900" role="status">
+                No hay mesas disponibles para ese horario. Prueba otra fecha u hora.
+              </p>
+            )}
+
+            <div className="mt-5 flex gap-3">
+              <button
+                type="button"
+                className="y-btn line flex-1"
+                onClick={() => setEdicionAbierta(false)}
+                disabled={editGuardando}
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                className="y-btn red flex-1"
+                onClick={() => void guardarEdicion()}
+                disabled={editGuardando || editBuscando || editDisponible !== true || editMesaSeleccionada == null}
+              >
+                {editGuardando ? (
+                  <><Loader2 size={16} className="animate-spin" aria-hidden="true" /> Guardando…</>
+                ) : (
+                  <><Pencil size={16} aria-hidden="true" /> Guardar cambios</>
+                )}
+              </button>
+            </div>
           </section>
         </div>
       )}

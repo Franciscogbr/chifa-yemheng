@@ -1056,6 +1056,7 @@ CREATE TABLE public.categoria_producto (
     n_categoriaproducto character varying(50) NOT NULL,
     descripcion character varying(100),
     area_despacho character varying(20) DEFAULT 'COCINA'::character varying NOT NULL,
+    tipo_producto character(1),
     f_creacion timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
     usucre character varying(30) DEFAULT CURRENT_USER NOT NULL,
     pccre character varying(30),
@@ -1065,7 +1066,8 @@ CREATE TABLE public.categoria_producto (
     fecmod timestamp without time zone,
     estado character(1) DEFAULT 'A'::bpchar NOT NULL,
     CONSTRAINT ck_catprod_area CHECK (((area_despacho)::text = ANY ((ARRAY['COCINA'::character varying, 'BARRA'::character varying])::text[]))),
-    CONSTRAINT ck_catprod_est CHECK ((estado = ANY (ARRAY['A'::bpchar, 'I'::bpchar, 'E'::bpchar])))
+    CONSTRAINT ck_catprod_est CHECK ((estado = ANY (ARRAY['A'::bpchar, 'I'::bpchar, 'E'::bpchar]))),
+    CONSTRAINT ck_categoria_producto_tipo CHECK (((tipo_producto IS NULL) OR (tipo_producto = ANY (ARRAY['P'::bpchar, 'B'::bpchar, 'I'::bpchar]))))
 );
 
 
@@ -2000,7 +2002,6 @@ CREATE TABLE public.producto (
     tiempo_preparacion integer,
     controla_stock character(1) DEFAULT 'N'::bpchar NOT NULL,
     stock_actual numeric(12,2) DEFAULT 0 NOT NULL,
-    stock_minimo numeric(12,2) DEFAULT 0 NOT NULL,
     afecto_igv character(1) DEFAULT 'S'::bpchar NOT NULL,
     disponible character(1) DEFAULT 'S'::bpchar NOT NULL,
     imagen character varying(200),
@@ -2013,7 +2014,8 @@ CREATE TABLE public.producto (
     estado character(1) DEFAULT 'A'::bpchar NOT NULL,
     CONSTRAINT ck_producto_est CHECK ((estado = ANY (ARRAY['A'::bpchar, 'I'::bpchar, 'E'::bpchar]))),
     CONSTRAINT ck_producto_pre CHECK ((precio >= (0)::numeric)),
-    CONSTRAINT ck_producto_tipo CHECK ((tipo_producto = ANY (ARRAY['P'::bpchar, 'B'::bpchar, 'I'::bpchar])))
+    CONSTRAINT ck_producto_tipo CHECK ((tipo_producto = ANY (ARRAY['P'::bpchar, 'B'::bpchar, 'I'::bpchar]))),
+    CONSTRAINT ck_producto_tiempo_por_tipo CHECK (((tipo_producto = 'P'::bpchar) OR (tiempo_preparacion IS NULL)))
 );
 
 
@@ -2779,16 +2781,16 @@ COPY public.cargo (id_cargo, n_cargo, area, usucre, pccre, feccre, usumod, pcmod
 -- Data for Name: categoria_producto; Type: TABLE DATA; Schema: public; Owner: -
 --
 
-COPY public.categoria_producto (id_categoriaproducto, n_categoriaproducto, descripcion, area_despacho, f_creacion, usucre, pccre, feccre, usumod, pcmod, fecmod, estado) FROM stdin;
-1	ENTRADAS	Piqueos y entradas frías o calientes	COCINA	2026-09-24 12:34:18.039154	postgres	\N	2026-09-24 12:34:18.039154	\N	\N	\N	A
-2	PLATOS DE FONDO	Platos principales de la carta	COCINA	2026-09-24 12:34:18.039154	postgres	\N	2026-09-24 12:34:18.039154	\N	\N	\N	A
-3	CRIOLLOS	Comida criolla peruana	COCINA	2026-09-24 12:34:18.039154	postgres	\N	2026-09-24 12:34:18.039154	\N	\N	\N	A
-4	MARINOS	Cebiches y platos marinos	COCINA	2026-09-24 12:34:18.039154	postgres	\N	2026-09-24 12:34:18.039154	\N	\N	\N	A
-5	BEBIDAS FRIAS	Gaseosas, jugos y refrescos	BARRA	2026-09-24 12:34:18.039154	postgres	\N	2026-09-24 12:34:18.039154	\N	\N	\N	A
-6	BEBIDAS CALIENTES	Café, té e infusiones	BARRA	2026-09-24 12:34:18.039154	postgres	\N	2026-09-24 12:34:18.039154	\N	\N	\N	A
-7	LICORES	Cervezas, piscos y cócteles	BARRA	2026-09-24 12:34:18.039154	postgres	\N	2026-09-24 12:34:18.039154	\N	\N	\N	A
-8	POSTRES	Dulces y postres	COCINA	2026-09-24 12:34:18.039154	postgres	\N	2026-09-24 12:34:18.039154	\N	\N	\N	A
-9	INSUMOS	Insumos de almacén (no se venden)	COCINA	2026-09-24 12:34:18.039154	postgres	\N	2026-09-24 12:34:18.039154	\N	\N	\N	A
+COPY public.categoria_producto (id_categoriaproducto, n_categoriaproducto, descripcion, area_despacho, tipo_producto, f_creacion, usucre, pccre, feccre, usumod, pcmod, fecmod, estado) FROM stdin;
+1	ENTRADAS	Piqueos y entradas frías o calientes	COCINA	\N	2026-09-24 12:34:18.039154	postgres	\N	2026-09-24 12:34:18.039154	\N	\N	\N	A
+2	PLATOS DE FONDO	Platos principales de la carta	COCINA	\N	2026-09-24 12:34:18.039154	postgres	\N	2026-09-24 12:34:18.039154	\N	\N	\N	A
+3	CRIOLLOS	Comida criolla peruana	COCINA	\N	2026-09-24 12:34:18.039154	postgres	\N	2026-09-24 12:34:18.039154	\N	\N	\N	A
+4	MARINOS	Cebiches y platos marinos	COCINA	\N	2026-09-24 12:34:18.039154	postgres	\N	2026-09-24 12:34:18.039154	\N	\N	\N	A
+5	BEBIDAS FRIAS	Gaseosas, jugos y refrescos	BARRA	\N	2026-09-24 12:34:18.039154	postgres	\N	2026-09-24 12:34:18.039154	\N	\N	\N	A
+6	BEBIDAS CALIENTES	Café, té e infusiones	BARRA	\N	2026-09-24 12:34:18.039154	postgres	\N	\N	\N	\N	\N	A
+7	LICORES	Cervezas, piscos y cócteles	BARRA	\N	2026-09-24 12:34:18.039154	postgres	\N	2026-09-24 12:34:18.039154	\N	\N	\N	A
+8	POSTRES	Dulces y postres	COCINA	\N	2026-09-24 12:34:18.039154	postgres	\N	2026-09-24 12:34:18.039154	\N	\N	\N	A
+9	INSUMOS	Insumos de almacén (no se venden)	COCINA	\N	2026-09-24 12:34:18.039154	postgres	\N	2026-09-24 12:34:18.039154	\N	\N	\N	A
 \.
 
 
@@ -3071,24 +3073,35 @@ COPY public.persona (id_persona, id_distrito, id_tipoidentidad, n_documento, nom
 -- Data for Name: producto; Type: TABLE DATA; Schema: public; Owner: -
 --
 
-COPY public.producto (id_producto, id_categoriaproducto, id_unidad, codigo, n_producto, detalle, precio, costo, marca, tipo_producto, tiempo_preparacion, controla_stock, stock_actual, stock_minimo, afecto_igv, disponible, imagen, usucre, pccre, feccre, usumod, pcmod, fecmod, estado) FROM stdin;
-1	1	2	ENT001	Papa a la Huancaína	Porción con salsa huancaína y huevo	14.00	5.00	\N	P	10	N	0.00	0.00	S	S	\N	postgres	\N	2026-09-24 12:34:18.039154	\N	\N	\N	A
-2	1	2	ENT002	Causa Limeña	Causa rellena de pollo	16.00	6.00	\N	P	12	N	0.00	0.00	S	S	\N	postgres	\N	2026-09-24 12:34:18.039154	\N	\N	\N	A
-3	2	2	PLF001	Lomo Saltado	Lomo de res con papas fritas y arroz	38.00	15.00	\N	P	20	N	0.00	0.00	S	S	\N	postgres	\N	2026-09-24 12:34:18.039154	\N	\N	\N	A
-4	2	2	PLF002	Arroz Chaufa de Pollo	Arroz chaufa estilo criollo	28.00	10.00	\N	P	18	N	0.00	0.00	S	S	\N	postgres	\N	2026-09-24 12:34:18.039154	\N	\N	\N	A
-5	3	2	CRI001	Ají de Gallina	Con arroz blanco y papa	30.00	11.00	\N	P	18	N	0.00	0.00	S	S	\N	postgres	\N	2026-09-24 12:34:18.039154	\N	\N	\N	A
-6	3	2	CRI002	Seco de Res	Con frejoles y arroz	34.00	13.00	\N	P	25	N	0.00	0.00	S	S	\N	postgres	\N	2026-09-24 12:34:18.039154	\N	\N	\N	A
-7	4	2	MAR001	Cebiche de Pescado	Pescado fresco, camote y choclo	35.00	14.00	\N	P	15	N	0.00	0.00	S	S	\N	postgres	\N	2026-09-24 12:34:18.039154	\N	\N	\N	A
-8	4	2	MAR002	Chicharrón de Calamar	Porción con salsa criolla	36.00	15.00	\N	P	20	N	0.00	0.00	S	S	\N	postgres	\N	2026-09-24 12:34:18.039154	\N	\N	\N	A
-9	5	4	BEF001	Chicha Morada Vaso	Vaso 500 ml	7.00	2.00	\N	B	2	N	0.00	0.00	S	S	\N	postgres	\N	2026-09-24 12:34:18.039154	\N	\N	\N	A
-10	5	3	BEF002	Chicha Morada Jarra	Jarra 1 litro	18.00	5.00	\N	B	3	N	0.00	0.00	S	S	\N	postgres	\N	2026-09-24 12:34:18.039154	\N	\N	\N	A
-12	6	1	BEC001	Café Americano	Taza	8.00	2.00	\N	B	5	N	0.00	0.00	S	S	\N	postgres	\N	2026-09-24 12:34:18.039154	\N	\N	\N	A
-14	7	1	LIC002	Pisco Sour	Copa	18.00	6.00	\N	P	6	N	0.00	0.00	S	S	\N	postgres	\N	2026-09-24 12:34:18.039154	\N	\N	\N	A
-15	8	2	POS001	Suspiro Limeño	Porción	12.00	4.00	\N	P	5	N	0.00	0.00	S	S	\N	postgres	\N	2026-09-24 12:34:18.039154	\N	\N	\N	A
-16	8	2	POS002	Arroz con Leche	Porción	10.00	3.00	\N	P	5	N	0.00	0.00	S	S	\N	postgres	\N	2026-09-24 12:34:18.039154	\N	\N	\N	A
-11	5	1	BEF003	Inca Kola 500ml	Botella personal	6.00	3.00	\N	B	1	S	48.00	12.00	S	S	\N	postgres	\N	2026-09-24 12:34:18.039154	\N	\N	\N	A
-13	7	1	LIC001	Cerveza Pilsen 620ml	Botella	12.00	7.00	\N	B	1	S	48.00	12.00	S	S	\N	postgres	\N	2026-09-24 12:34:18.039154	\N	\N	\N	A
+COPY public.producto (id_producto, id_categoriaproducto, id_unidad, codigo, n_producto, detalle, precio, costo, marca, tipo_producto, tiempo_preparacion, controla_stock, stock_actual, afecto_igv, disponible, imagen, usucre, pccre, feccre, usumod, pcmod, fecmod, estado) FROM stdin;
+1	1	2	ENT001	Papa a la Huancaína	Porción con salsa huancaína y huevo	14.00	5.00	\N	P	10	N	0.00	S	S	\N	postgres	\N	2026-09-24 12:34:18.039154	\N	\N	\N	A
+2	1	2	ENT002	Causa Limeña	Causa rellena de pollo	16.00	6.00	\N	P	12	N	0.00	S	S	\N	postgres	\N	2026-09-24 12:34:18.039154	\N	\N	\N	A
+3	2	2	PLF001	Lomo Saltado	Lomo de res con papas fritas y arroz	38.00	15.00	\N	P	20	N	0.00	S	S	\N	postgres	\N	2026-09-24 12:34:18.039154	\N	\N	\N	A
+4	2	2	PLF002	Arroz Chaufa de Pollo	Arroz chaufa estilo criollo	28.00	10.00	\N	P	18	N	0.00	S	S	\N	postgres	\N	2026-09-24 12:34:18.039154	\N	\N	\N	A
+5	3	2	CRI001	Ají de Gallina	Con arroz blanco y papa	30.00	11.00	\N	P	18	N	0.00	S	S	\N	postgres	\N	2026-09-24 12:34:18.039154	\N	\N	\N	A
+6	3	2	CRI002	Seco de Res	Con frejoles y arroz	34.00	13.00	\N	P	25	N	0.00	S	S	\N	postgres	\N	2026-09-24 12:34:18.039154	\N	\N	\N	A
+7	4	2	MAR001	Cebiche de Pescado	Pescado fresco, camote y choclo	35.00	14.00	\N	P	15	N	0.00	S	S	\N	postgres	\N	2026-09-24 12:34:18.039154	\N	\N	\N	A
+8	4	2	MAR002	Chicharrón de Calamar	Porción con salsa criolla	36.00	15.00	\N	P	20	N	0.00	S	S	\N	postgres	\N	2026-09-24 12:34:18.039154	\N	\N	\N	A
+9	5	4	BEF001	Chicha Morada Vaso	Vaso 500 ml	7.00	2.00	\N	B	\N	N	0.00	S	S	\N	postgres	\N	2026-09-24 12:34:18.039154	\N	\N	\N	A
+10	5	3	BEF002	Chicha Morada Jarra	Jarra 1 litro	18.00	5.00	\N	B	\N	N	0.00	S	S	\N	postgres	\N	2026-09-24 12:34:18.039154	\N	\N	\N	A
+12	6	1	BEC001	Café Americano	Taza	8.00	2.00	\N	B	\N	N	0.00	S	S	\N	postgres	\N	2026-09-24 12:34:18.039154	\N	\N	\N	A
+14	7	1	LIC002	Pisco Sour	Copa	18.00	6.00	\N	B	\N	N	0.00	S	S	\N	postgres	\N	2026-09-24 12:34:18.039154	\N	\N	\N	A
+15	8	2	POS001	Suspiro Limeño	Porción	12.00	4.00	\N	P	5	N	0.00	S	S	\N	postgres	\N	2026-09-24 12:34:18.039154	\N	\N	\N	A
+16	8	2	POS002	Arroz con Leche	Porción	10.00	3.00	\N	P	5	N	0.00	S	S	\N	postgres	\N	2026-09-24 12:34:18.039154	\N	\N	\N	A
+11	5	1	BEF003	Inca Kola 500ml	Botella personal	6.00	3.00	\N	B	\N	S	48.00	S	S	\N	postgres	\N	2026-09-24 12:34:18.039154	\N	\N	\N	A
+13	7	1	LIC001	Cerveza Pilsen 620ml	Botella	12.00	7.00	\N	B	\N	S	48.00	S	S	\N	postgres	\N	2026-09-24 12:34:18.039154	\N	\N	\N	A
 \.
+
+WITH tipos_categoria AS (
+    SELECT id_categoriaproducto, min(tipo_producto::text)::character(1) AS tipo_producto
+    FROM public.producto
+    GROUP BY id_categoriaproducto
+    HAVING count(DISTINCT tipo_producto) = 1
+)
+UPDATE public.categoria_producto AS categoria
+SET tipo_producto = tipos_categoria.tipo_producto
+FROM tipos_categoria
+WHERE categoria.id_categoriaproducto = tipos_categoria.id_categoriaproducto;
 
 
 --
@@ -4016,6 +4029,9 @@ ALTER TABLE ONLY public.cargo
 ALTER TABLE ONLY public.categoria_producto
     ADD CONSTRAINT uq_categoria_producto UNIQUE (n_categoriaproducto);
 
+ALTER TABLE ONLY public.categoria_producto
+    ADD CONSTRAINT uq_categoria_producto_tipo UNIQUE (id_categoriaproducto, tipo_producto);
+
 
 --
 -- Name: concepto_caja uq_concepto_caja; Type: CONSTRAINT; Schema: public; Owner: -
@@ -4737,6 +4753,9 @@ ALTER TABLE ONLY public.persona
 
 ALTER TABLE ONLY public.producto
     ADD CONSTRAINT fk_producto_categoria FOREIGN KEY (id_categoriaproducto) REFERENCES public.categoria_producto(id_categoriaproducto);
+
+ALTER TABLE ONLY public.producto
+    ADD CONSTRAINT fk_producto_categoria_tipo FOREIGN KEY (id_categoriaproducto, tipo_producto) REFERENCES public.categoria_producto(id_categoriaproducto, tipo_producto);
 
 
 --

@@ -6,7 +6,7 @@
 - Query: `page` (≥1, def 1), `limit` (1..100, def 20), `nombre` (ilike),
   `categoria` (id), `estado` (`A`|`I`), `disponible` (`S`|`N`).
 - 200: `{ data: [{ id, nombre, codigo, categoriaId, categoria, tipo,
-  precio, costo, unidadId, unidad, stock, stockMin, controlaStock,
+  precio, costo, unidadId, unidad, stock, controlaStock,
   tiempo, disponible, imagen, detalle, estado }], page, limit, total }`.
 
 ### GET /:id — `PROD_VER` · 404 si no existe.
@@ -14,7 +14,7 @@
 ### POST / — `PROD_CREAR`
 - Body Zod: `{ nombre[1..50], categoriaId int, unidadId int,
   tipo: 'P'|'B'|'I' (def P), precio ≥0, costo ≥0 (def 0),
-  stock ≥0 (def 0), stockMin ≥0 (def 0), controlaStock bool (def false),
+  stock ≥0 (def 0), controlaStock bool (def false),
   tiempo?: int ≥0, disponible bool (def true), imagen?: url/string[..200],
   detalle?: string[..150], afectoIgv bool (def true),
   codigo?: string[..20], estado?: 'A'|'I' (def 'A') }`.

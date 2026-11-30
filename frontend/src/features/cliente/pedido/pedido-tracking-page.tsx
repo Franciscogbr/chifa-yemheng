@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { useParams, Link } from 'react-router-dom';
+import { useNavigate, useParams, Link } from 'react-router-dom';
 import { ArrowRight, Ban, CheckCircle2, Clock3, ReceiptText } from 'lucide-react';
 import { Loading } from '../../../components/ui';
 import DishImg from '../../../components/DishImg';
@@ -156,9 +156,11 @@ function EstadoPlato({
 export function ClientePedidoTrackingPage() {
   const { id } = useParams();
   const { token, logoutCliente } = useClienteAuth();
+  const navigate = useNavigate();
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState<string | null>(null);
   const [pedido, setPedido] = useState<PedidoDTO | null>(null);
+  const [modalAnuladoAbierto, setModalAnuladoAbierto] = useState(false);
 
   const cargar = useCallback(async () => {
     if (!token || !id) return;
@@ -185,6 +187,12 @@ export function ClientePedidoTrackingPage() {
   useEffect(() => {
     void cargar();
   }, [cargar]);
+
+  useEffect(() => {
+    if (pedido?.anulado === 'S') {
+      setModalAnuladoAbierto(true);
+    }
+  }, [pedido]);
 
   useRealtimePedido(pedido ? Number(id) : null, () => void cargar());
 
@@ -224,7 +232,9 @@ export function ClientePedidoTrackingPage() {
         </div>
 
         {pedido.anulado === 'S' && (
-          <div className="y-banner" style={{ marginBottom: 12 }}>Tu pedido fue anulado.</div>
+          <div className="y-banner" style={{ marginBottom: 12, background: '#FEF0EF', color: '#B42318', borderColor: '#F5C2BC' }}>
+            Tu pedido fue anulado.
+          </div>
         )}
 
         <div style={{ marginTop: 16 }}>
@@ -294,6 +304,69 @@ export function ClientePedidoTrackingPage() {
           <span>Ver cuenta</span>
           <ArrowRight size={20} aria-hidden="true" />
         </Link>
+      )}
+
+      {modalAnuladoAbierto && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="anulado-modal-title"
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(20, 16, 15, 0.55)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: 24,
+            zIndex: 1000,
+          }}
+        >
+          <div
+            className="y-panel"
+            style={{
+              width: '100%',
+              maxWidth: 360,
+              padding: 24,
+              textAlign: 'center',
+              background: 'var(--surface-lowest)',
+            }}
+          >
+            <div
+              style={{
+                width: 56,
+                height: 56,
+                borderRadius: '50%',
+                background: '#FEF0EF',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                margin: '0 auto 16px',
+                color: '#B42318',
+              }}
+              aria-hidden="true"
+            >
+              <Ban size={28} strokeWidth={2} />
+            </div>
+            <h2 id="anulado-modal-title" style={{ margin: '0 0 8px', fontSize: 18 }}>
+              Pedido anulado
+            </h2>
+            <p style={{ margin: '0 0 24px', color: 'var(--muted)', fontSize: 14 }}>
+              Tu pedido de la mesa fue anulado. Puedes volver a iniciar una reserva.
+            </p>
+            <button
+              type="button"
+              className="y-btn y-btn-hero"
+              style={{ width: '100%' }}
+              onClick={() => {
+                setModalAnuladoAbierto(false);
+                navigate('/cliente/inicio', { replace: true });
+              }}
+            >
+              Aceptar
+            </button>
+          </div>
+        </div>
       )}
     </div>
   );

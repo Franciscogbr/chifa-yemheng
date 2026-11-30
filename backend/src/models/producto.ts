@@ -14,7 +14,6 @@ export interface Producto {
   unidadId: number;
   unidad: string;
   stock: number;
-  stockMin: number;
   controlaStock: boolean;
   tiempo: number | null;
   disponible: boolean;

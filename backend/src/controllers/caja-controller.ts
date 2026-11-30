@@ -6,6 +6,8 @@ import {
   cobroCajaSchema,
   resolverIncidenciaSchema,
   cobroParticipanteSchema,
+  finalizarPedidoCajaSchema,
+  asignarConsumosCajaSchema,
   movimientoCajaSchema,
   turnoCajaSchema,
 } from '../schemas/caja.js';
@@ -30,6 +32,9 @@ import {
   registrarMovimientoCajaService,
   listarMovimientosTurnoService,
   comprobantesTurnoService,
+  comprobantesCajaDiaService,
+  finalizarPedidoCajaService,
+  asignarConsumosCajaService,
 } from '../services/caja-service.js';
 import { getMovimientosResumenService } from '../services/caja-resumen-service.js';
 import type { AuthenticatedRequest } from '../middlewares/auth-guard.js';
@@ -57,6 +62,9 @@ const CODIGOS_409 = new Set([
   'SALDO_SIN_CUBRIR',
   'SALDO_CERO',
   'NO_PARTICIPANTE',
+  'CUENTA_NO_DISPONIBLE',
+  'CONSUMO_YA_COBRADO',
+  'CONSUMO_NO_ENCONTRADO',
 ]);
 const CODIGOS_422 = new Set([
   'MONTO_INVALIDO',
@@ -66,6 +74,8 @@ const CODIGOS_422 = new Set([
   'METODO_PAGO_INVALIDO',
   'TIPO_DOCUMENTO_INVALIDO',
   'TOTAL_CERO',
+  'ASIGNACION_INVALIDA',
+  'ASIGNACION_DUPLICADA',
   'APORTES_REQUERIDOS',
   'APORTES_INVALIDOS',
   'APORTES_DUPLICADOS',
@@ -123,6 +133,52 @@ export async function getCajaMaestros(_req: Request, res: Response): Promise<voi
 
 export async function getCajaPendientes(_req: Request, res: Response): Promise<void> {
   res.json(await pendientesCajaService());
+}
+
+export async function postCajaFinalizarPedido(req: Request, res: Response): Promise<void> {
+  const parsed = finalizarPedidoCajaSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'VALIDATION_ERROR', details: parsed.error.flatten() });
+    return;
+  }
+  try {
+    const result = await finalizarPedidoCajaService(parsed.data.pedidoId, parsed.data.clienteId);
+    crearLogAuditoria(
+      req,
+      AuditAction.PEDIDO_FINALIZAR_PARTICIPANTE,
+      parsed.data.clienteId == null
+        ? `Caja finalizó los pedidos de todos los participantes del pedido ${parsed.data.pedidoId}`
+        : `Caja finalizó el pedido del participante ${parsed.data.clienteId}`,
+      'pedidos',
+      result,
+      'info',
+    );
+    res.json(result);
+  } catch (err) {
+    errorCaja(res, err);
+  }
+}
+
+export async function postCajaAsignarConsumos(req: Request, res: Response): Promise<void> {
+  const parsed = asignarConsumosCajaSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'VALIDATION_ERROR', details: parsed.error.flatten() });
+    return;
+  }
+  try {
+    const result = await asignarConsumosCajaService(parsed.data);
+    crearLogAuditoria(
+      req,
+      AuditAction.PEDIDO_ASIGNAR_CONSUMOS,
+      `Caja asignó consumos del pedido ${result.pedidoId}`,
+      'pedidos',
+      { pedidoId: result.pedidoId, asignaciones: parsed.data.asignaciones },
+      'info',
+    );
+    res.json(result);
+  } catch (err) {
+    errorCaja(res, err);
+  }
 }
 
 export async function getCierresPendientes(_req: Request, res: Response): Promise<void> {
@@ -277,6 +333,13 @@ export async function postCajaCobroParticipante(req: Request, res: Response): Pr
         participanteDocumento: input.participanteDocumento,
         participanteNombre: input.participanteNombre,
         empresaId: input.empresa?.id,
+        empresa: input.empresa
+          ? {
+              ruc: input.empresa.ruc,
+              razonSocial: input.empresa.razonSocial,
+              direccionFiscal: input.empresa.direccionFiscal,
+            }
+          : undefined,
         pagos: input.pagos,
       }),
     );
@@ -473,8 +536,33 @@ export async function getCajaComprobantesTurno(req: Request, res: Response): Pro
     res.status(400).json({ error: 'VALIDATION_ERROR' });
     return;
   }
+
   try {
     res.json(await comprobantesTurnoService(aperturaId, offset, limit));
+  } catch (err) {
+    errorCaja(res, err);
+  }
+}
+
+export async function getCajaComprobantesDia(req: Request, res: Response): Promise<void> {
+  const cajaId = Number(req.params['cajaId']);
+  const offset = req.query['offset'] == null ? 0 : Number(req.query['offset']);
+  const limit = req.query['limit'] == null ? 100 : Number(req.query['limit']);
+  const fecha = typeof req.query['fecha'] === 'string' ? req.query['fecha'] : '';
+  const fechaValida = /^\d{4}-\d{2}-\d{2}$/.test(fecha)
+    && Number.isFinite(Date.parse(`${fecha}T00:00:00Z`))
+    && new Date(`${fecha}T00:00:00Z`).toISOString().slice(0, 10) === fecha;
+  if (
+    !Number.isInteger(cajaId) || cajaId <= 0 ||
+    !Number.isSafeInteger(offset) || offset < 0 ||
+    !Number.isSafeInteger(limit) || limit < 1 || limit > 100 ||
+    !fechaValida
+  ) {
+    res.status(400).json({ error: 'VALIDATION_ERROR' });
+    return;
+  }
+  try {
+    res.json(await comprobantesCajaDiaService(cajaId, sesion(req).id, fecha, offset, limit));
   } catch (err) {
     errorCaja(res, err);
   }

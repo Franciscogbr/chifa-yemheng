@@ -68,7 +68,7 @@ export function listarReservas(f: FiltrosReservas): Promise<ReservaLista> {
 
 export function crearReserva(input: {
   clienteId: number;
-  mesaId?: number;
+  mesaId: number;
   origen?: 'TELEFONO' | 'PERSONAL';
   fecha: string;
   hora: string;
@@ -81,17 +81,6 @@ export function crearReserva(input: {
 export function listarMesasDisponibles(fecha: string, hora: string, comensales: number): Promise<MesaDisponible[]> {
   const q = new URLSearchParams({ fecha, hora, comensales: String(comensales) });
   return fetch(`${BASE}/disponibilidad?${q.toString()}`, { headers: headers() }).then(lanzar<MesaDisponible[]>);
-}
-
-export function confirmarReserva(
-  id: number,
-  input: { mesaId: number; observacion?: string; adelanto?: number },
-): Promise<Reserva> {
-  return fetch(`${BASE}/${id}/confirmar`, {
-    method: 'PATCH',
-    headers: headers(),
-    body: JSON.stringify(input),
-  }).then(lanzar<Reserva>);
 }
 
 export function anularReserva(id: number): Promise<Reserva> {

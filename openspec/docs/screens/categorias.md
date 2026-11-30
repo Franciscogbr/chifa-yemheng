@@ -45,7 +45,7 @@ CAT_ELIMINAR
 
 # Objetivo
 
-Administrar las categorías utilizadas para clasificar los productos del restaurante.
+Administrar las categorías utilizadas para clasificar los productos del restaurante y definir el tipo de producto permitido en cada una.
 
 Permite:
 
@@ -55,6 +55,7 @@ Permite:
 - Desactivar categorías.
 - Organizar la carta digital.
 - Organizar reportes de ventas por categoría.
+- Definir qué tipo de producto admite cada categoría.
 
 ---
 
@@ -161,6 +162,8 @@ Inactivo
 | ID | Identificador |
 | Nombre | Nombre de categoría |
 | Descripción | Detalle |
+| Tipo de producto | Preparado, Bebida o Insumo |
+| Área | Área de despacho |
 | Estado | Activo/Inactivo |
 | Productos Asociados | Cantidad |
 | Fecha Creación | Registro |
@@ -169,6 +172,12 @@ Inactivo
 ---
 
 # Modal Crear Categoría
+
+## Tipo de producto
+
+Es obligatorio seleccionar el tipo que podrá usar esta categoría. Las categorías heredadas sin tipo deben configurarse antes de asignarlas a productos.
+
+Una categoría no puede cambiar de tipo mientras tenga productos asociados de otro tipo.
 
 ## Nombre
 

@@ -8,7 +8,7 @@
 | Tipo Plato/Insumo (plantilla, 2 opciones) | `Tipo_Producto char(1)` CHECK `P/B/I` | **3 opciones**: Preparado/Bebida/Insumo (`BR-EST-010`: receta exige `P`↔`I`). |
 | Precio* ≥0 | `Precio decimal(8,2)`, `CK_PRODUCTO_PRE` | Zod number ≥0. |
 | Unidad (plantilla lo omite) | `ID_Unidad` NOT NULL, FK | **Selector obligatorio** (rollback: sin él el INSERT falla). |
-| Stock/Raciones | `Controla_Stock` + `Stock_Actual` + `Stock_Minimo` | Switch controla + 2 numéricos (default N/0/0). |
+| Stock/Raciones | `Controla_Stock` + `Stock_Actual` | Switch controla + stock actual (default N/0). |
 | Tiempo min | `Tiempo_Preparacion` NULL | Numérico opcional. |
 | Disponible/En Carta switch | `Disponible` default `'S'` | Switch (independiente de `ESTADO`). |
 | Imagen drag&drop | `Imagen varchar(200)` NULL | v1: campo URL texto; upload Storage diferido. Hotlinks con `onError` fallback. |

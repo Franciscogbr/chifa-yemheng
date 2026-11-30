@@ -175,27 +175,29 @@ export function leerCliente(): Omit<ClienteSesion, 'token'> | null {
   }
 }
 
-export async function clienteSesionRequest(): Promise<Omit<ClienteSesion, 'token'> | null> {
-  const token = leerTokenCliente();
+export async function clienteSesionRequest(
+  token: string,
+): Promise<Omit<ClienteSesion, 'token'> | null> {
   if (!token) return null;
   const res = await fetch(`${API_URL}/cliente/sesion`, {
     headers: { Authorization: `Bearer ${token}` },
   });
   if (!res.ok) {
-    limpiarSesionCliente();
+    if (leerTokenCliente() === token) limpiarSesionCliente();
     return null;
   }
   const data = (await res.json()) as { id: number; nombre: string; email: string; puntos: number };
-  localStorage.setItem(USER_KEY, JSON.stringify(data));
+  if (leerTokenCliente() === token) {
+    localStorage.setItem(USER_KEY, JSON.stringify(data));
+  }
   return data;
 }
 
-export async function clienteLogoutRequest(): Promise<void> {
-  const token = leerTokenCliente();
+export async function clienteLogoutRequest(token: string | null): Promise<void> {
   if (!token) return;
   await fetch(`${API_URL}/cliente/logout`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${token}` },
   }).catch(() => undefined);
-  limpiarSesionCliente();
+  if (leerTokenCliente() === token) limpiarSesionCliente();
 }

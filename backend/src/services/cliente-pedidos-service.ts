@@ -16,7 +16,11 @@ import {
   recalcularPedido as repoRecalcular,
   obtenerEstadoMesa as repoEstadoMesa,
   clienteParticipa,
+  presenciaParticipante,
+  participanteTieneConsumo,
   pedirCuentaParticipante,
+  retirarParticipanteMesa,
+  finalizarPedidoParticipante,
   saldoParticipante, type CuentaParticipanteSaldo,
   registrarParticipanteMesa,
   listarParticipantesPedido,
@@ -25,11 +29,11 @@ import {
 } from '../repositories/pedidos-repository.js';
 import { distribuirConsumoPedido } from '../utils/pedido-consumo.js';
 import {
-  buscarComprobanteMesaClienteService,
   clienteTieneCuentaVentaService,
   comprobantesClienteService,
   getComprobanteService,
   hayCajaAbiertaService,
+  listarComprobantesMesaClienteService,
   type ComprobanteData,
 } from './caja-service.js';
 import type { ReservaAtencionCliente } from '../schemas/pedido.js';
@@ -391,9 +395,12 @@ export async function detalleClienteService(
 export async function comandaActivaClienteService(
   mesaId: number,
   clienteId: number,
+  pedidoId?: number,
 ): Promise<ComandaActivaCliente | null> {
   const abiertos = await pedidosAbiertosPorMesa(mesaId);
-  const activo = abiertos[0];
+  const activo = pedidoId == null
+    ? abiertos[0]
+    : abiertos.find((pedidoAbierto) => pedidoAbierto.id === pedidoId);
   if (!activo) {
     return null;
   }
@@ -401,13 +408,24 @@ export async function comandaActivaClienteService(
   if (!pedido) {
     throw new PedidoError('NOT_FOUND');
   }
+  if (pedido.mesaId !== mesaId) {
+    throw new PedidoError('NOT_FOUND');
+  }
   const mesa = await repoEstadoMesa(mesaId);
-  const membresiaExistente = await clienteParticipa(pedido.id, clienteId);
+  const participantesPrevios = await listarParticipantesPedido(pedido.id);
+  const participantePrevio = participantesPrevios.find(
+    (participante) => participante.clienteId === clienteId,
+  );
+  const membresiaExistente = participantePrevio != null;
   if (!membresiaExistente && mesa.descripcion === 'POR COBRAR') {
     throw new PedidoError('MESA_POR_COBRAR');
   }
-  const membresia = await registrarParticipanteMesa(pedido.id, clienteId);
-  const participantes = await listarParticipantesPedido(pedido.id);
+  const membresia = participantePrevio?.presente === false
+    ? { esOrganizador: participantePrevio.esOrganizador }
+    : await registrarParticipanteMesa(pedido.id, clienteId);
+  const participantes = participantePrevio?.presente === false
+    ? participantesPrevios
+    : await listarParticipantesPedido(pedido.id);
   const participantesConImportes = distribuirConsumoPedido(pedido, participantes);
   // Once participant accounts are enabled, keep them enabled for this order.
   const modoCalculado =
@@ -456,6 +474,7 @@ export async function miCuentaClienteService(
   clienteId: number,
 ): Promise<{
   pedido: { id: number; mesaId: number | null; modoPagoMesa: ModoPagoMesa; mesaLiquidada: boolean };
+  presente: boolean;
   cuenta: CuentaParticipanteSaldo | null;
   sinConsumo?: true;
 }> {
@@ -467,14 +486,10 @@ export async function miCuentaClienteService(
   if (pedido.clienteId !== clienteId) {
     await validarParticipacion(pedido, clienteId);
   }
+  const presente = await presenciaParticipante(pedidoId, clienteId);
   const cuenta = await saldoParticipante(pedidoId, clienteId);
   if (!cuenta) {
-    const tieneConsumoPropio = (pedido.detalles ?? []).some((detalle) =>
-      detalle.estadoRegistro === 'A' &&
-      detalle.estadoPreparacion !== 'A' &&
-      (detalle.clienteId === clienteId ||
-        (detalle.clienteId == null && pedido.clienteId === clienteId)),
-    );
+    const tieneConsumoPropio = await participanteTieneConsumo(pedidoId, clienteId);
     if (!tieneConsumoPropio) {
       return {
         pedido: {
@@ -483,6 +498,7 @@ export async function miCuentaClienteService(
           modoPagoMesa: pedido.modoPagoMesa,
           mesaLiquidada: false,
         },
+        presente,
         cuenta: null,
         sinConsumo: true,
       };
@@ -496,6 +512,7 @@ export async function miCuentaClienteService(
       modoPagoMesa: pedido.modoPagoMesa,
       mesaLiquidada: false,
     },
+    presente,
     cuenta,
   };
 }
@@ -528,6 +545,64 @@ export async function pedirCuentaClienteService(mesaId: number, clienteId: numbe
   return { ok: true, pedidoId: pedido.id, estado: 'POR COBRAR' };
 }
 
+export async function finalizarPedidoClienteService(mesaId: number, clienteId: number): Promise<{
+  ok: boolean;
+  pedidoId: number;
+  pedidoFinalizado: true;
+}> {
+  const abiertos = await pedidosAbiertosPorMesa(mesaId);
+  const activo = abiertos[0];
+  if (!activo) {
+    throw new PedidoError('NO_COMANDA_ACTIVA');
+  }
+  const pedido = await repoObtener(activo.id);
+  if (!pedido) {
+    throw new PedidoError('NOT_FOUND');
+  }
+  await validarParticipacion(pedido, clienteId);
+  await finalizarPedidoParticipante(pedido.id, clienteId);
+  await auditar(
+    AUTOSERVICIO_USER_ID,
+    'FINALIZAR_PEDIDO_PARTICIPANTE',
+    pedido.id,
+    `Mesa ${mesaId}, participante ${clienteId} terminó de pedir`,
+  );
+  return { ok: true, pedidoId: pedido.id, pedidoFinalizado: true };
+}
+
+export async function retirarseMesaClienteService(mesaId: number, clienteId: number): Promise<{
+  ok: boolean;
+  pedidoId: number;
+  participanteRetirado: true;
+}> {
+  const abiertos = await pedidosAbiertosPorMesa(mesaId);
+  if (abiertos.length === 0) {
+    throw new PedidoError('NO_COMANDA_ACTIVA');
+  }
+  let pedidoParticipante: Pedido | null = null;
+  for (const activo of abiertos) {
+    if (await clienteParticipa(activo.id, clienteId)) {
+      pedidoParticipante = activo;
+      break;
+    }
+  }
+  if (!pedidoParticipante) {
+    throw new PedidoError('NO_PARTICIPANTE');
+  }
+  const pedido = await repoObtener(pedidoParticipante.id);
+  if (!pedido) {
+    throw new PedidoError('NOT_FOUND');
+  }
+  await retirarParticipanteMesa(pedido.id, clienteId);
+  await auditar(
+    AUTOSERVICIO_USER_ID,
+    'RETIRAR_PARTICIPANTE_MESA',
+    pedido.id,
+    `Mesa ${mesaId}, participante ${clienteId} se retiró sin consumo`,
+  );
+  return { ok: true, pedidoId: pedido.id, participanteRetirado: true };
+}
+
 export async function hayCajaAbiertaClienteService(): Promise<boolean> {
   return hayCajaAbiertaService();
 }
@@ -550,7 +625,11 @@ export async function comprobanteMesaClienteService(
   clienteId: number,
   mesaId: number,
   pedidoId?: number,
-): Promise<{ idVenta: number; total: number } | null> {
+): Promise<{
+  idVenta: number;
+  total: number;
+  comprobantes: Awaited<ReturnType<typeof listarComprobantesMesaClienteService>>;
+} | null> {
   if (pedidoId == null) {
     return null;
   }
@@ -559,7 +638,14 @@ export async function comprobanteMesaClienteService(
     throw new PedidoError('NOT_FOUND');
   }
   await validarParticipacion(pedido, clienteId);
-  return buscarComprobanteMesaClienteService(clienteId, mesaId, pedidoId);
+  const comprobantes = await listarComprobantesMesaClienteService(clienteId, pedidoId);
+  const comprobanteReciente = comprobantes[0];
+  if (!comprobanteReciente) return null;
+  return {
+    idVenta: comprobanteReciente.idVenta,
+    total: comprobanteReciente.total,
+    comprobantes,
+  };
 }
 
 export function historialComprasClienteService(

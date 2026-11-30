@@ -1,4 +1,6 @@
 /** Tipos del módulo categorías (categorias.md + CATEGORIA_PRODUCTO). */
+import type { TipoProducto } from './producto.js';
+
 export type AreaDespacho = 'COCINA' | 'BARRA';
 export type EstadoRegistro = 'A' | 'I';
 
@@ -7,6 +9,7 @@ export interface Categoria {
   nombre: string;
   descripcion: string | null;
   area: AreaDespacho;
+  tipoProducto: TipoProducto | null;
   estado: EstadoRegistro;
   productosAsociados: number;
   fCreacion: string;
@@ -23,6 +26,7 @@ export type CategoriaErrorCode =
   | 'YA_EXISTE'
   | 'NOT_FOUND'
   | 'TIENE_PRODUCTOS'
+  | 'PRODUCTOS_TIPO_INCOMPATIBLE'
   | 'VALIDATION_ERROR';
 
 export class CategoriaError extends Error {

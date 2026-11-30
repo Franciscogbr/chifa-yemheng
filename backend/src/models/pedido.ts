@@ -44,6 +44,8 @@ export interface PedidoComboLinea {
   precioUnitario: number;
   subTotal: number;
   clienteId?: number | null;
+  cuentaId?: number | null;
+  cuentaClienteId?: number | null;
 }
 
 export interface DetallePedido {
@@ -64,6 +66,8 @@ export interface DetallePedido {
   clienteId: number | null;
   estadoRegistro: EstadoPedido;
   pedidoComboId?: number | null;
+  cuentaId?: number | null;
+  cuentaClienteId?: number | null;
   comboId?: number | null;
   nombreComboSnapshot?: string | null;
   comboNumeroUnidad?: number | null;
@@ -100,6 +104,8 @@ export type PedidoErrorCode =
   | 'YA_POR_COBRAR'
   | 'NO_CAJA_ABIERTA'
   | 'PLATOS_PENDIENTES'
+  | 'PARTICIPANTE_RETIRADO'
+  | 'TIENE_CONSUMO'
   | 'MOZO_PEDIDO_DIGITAL'
   | 'ENTREGA_NO_DISPONIBLE'
   | 'RESERVA_NO_ESPERA_MOZO'
@@ -124,7 +130,12 @@ export type PedidoErrorCode =
   | 'COMBO_SIN_COMPONENTES'
   | 'COMBO_COMPONENTE_NO_DISPONIBLE'
   | 'RESERVA_STOCK_CERRADA'
-  | 'COMBO_CLIENTE_REQUERIDO';
+  | 'COMBO_CLIENTE_REQUERIDO'
+  | 'ASIGNACION_INVALIDA'
+  | 'ASIGNACION_DUPLICADA'
+  | 'ASIGNACION_INCOMPLETA'
+  | 'CONSUMO_NO_ENCONTRADO'
+  | 'CONSUMO_YA_COBRADO';
 
 export interface ParticipantePedido {
   clienteId: number;
@@ -132,7 +143,11 @@ export interface ParticipantePedido {
   esOrganizador: boolean;
   consumoEstimado?: number;
   esComensalTemporal?: boolean;
+  presente?: boolean;
   cuentaSolicitada?: boolean;
+  pedidoFinalizado?: boolean;
+  cuentaPagada?: boolean;
+  idVenta?: number | null;
 }
 
 export interface CuentaMesaMozo {

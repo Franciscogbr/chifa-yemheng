@@ -15,7 +15,7 @@ const PLACEHOLDER_IMG = 'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000
 
 export function ClienteComandaPage() {
   const { items, comboItems, mesaId, reservaId, setReservaId, setQty, setComboQty, remove, removeCombo, clear, total } = useCart();
-  const { cliente } = useClienteAuth();
+  const { cliente, token } = useClienteAuth();
   const modo = useModoCliente();
   const navigate = useNavigate();
   const [enviando, setEnviando] = useState(false);
@@ -31,7 +31,6 @@ export function ClienteComandaPage() {
   async function enviarTanda() {
     if (!mesaId || (items.length === 0 && comboItems.length === 0)) return;
 
-    const token = localStorage.getItem('chifa.cliente.token');
     if (!token) {
       sessionStorage.setItem('chifa.cliente.pending_mesa', mesaId);
       navigate(`/cliente/login?redirect=comanda&mesa=${encodeURIComponent(mesaId)}`);

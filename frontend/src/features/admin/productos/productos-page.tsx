@@ -5,12 +5,13 @@ import {
   actualizarProducto,
   cambiarEstadoProducto,
   crearProducto,
+  listarClasificacionesInsumos,
   listarCategoriasActivas,
   listarProductos,
   listarUnidadesActivas,
 } from './productos-service';
 import type { CategoriaOpcion } from './productos-service';
-import { requiereTiempo, TIPOS, CLASIFICACIONES } from './productos-types';
+import { requiereTiempo, TIPOS } from './productos-types';
 import type { Producto, ProductoForm, TipoProducto } from './productos-types';
 
 const LIMITE = 20;
@@ -18,13 +19,12 @@ const LIMITE = 20;
 const VACIO: ProductoForm = {
   nombre: '',
   categoriaId: 0,
-  unidadId: 1,
+  unidadId: 0,
   tipo: 'P',
   clasificacion: '',
   precio: 0,
   costo: 0,
   stock: 0,
-  stockMin: 0,
   controlaStock: false,
   tiempo: 0,
   disponible: true,
@@ -47,6 +47,7 @@ export function ProductosPage() {
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [categorias, setCategorias] = useState<CategoriaOpcion[]>([]);
+  const [clasificaciones, setClasificaciones] = useState<string[]>([]);
   const [unidades, setUnidades] = useState<{ id: number; nombre: string }[]>([]);
   const [filtroTipo, setFiltroTipo] = useState<TipoProducto | ''>('');
   const [filtroClasificacion, setFiltroClasificacion] = useState<string>('');
@@ -59,24 +60,26 @@ export function ProductosPage() {
     setCargando(true);
     setError(null);
     try {
-      const [res, cats, unis] = await Promise.all([
+      const [res, cats, unis, clases] = await Promise.all([
         listarProductos({
           page,
           limit: LIMITE,
           nombre: busqueda,
           categoria,
-          clasificacion: filtroClasificacion,
+          clasificacion: filtroTipo === 'I' ? filtroClasificacion : '',
           estado,
           disponible,
           tipo: filtroTipo,
         }),
         listarCategoriasActivas(),
         listarUnidadesActivas(),
+        listarClasificacionesInsumos(),
       ]);
       setDatos(res.data);
       setTotal(res.total);
       setCategorias(cats);
       setUnidades(unis);
+      setClasificaciones(clases);
     } catch {
       setError('No fue posible cargar los productos.');
     } finally {
@@ -91,9 +94,11 @@ export function ProductosPage() {
 
   const totalPaginas = Math.max(1, Math.ceil(total / LIMITE));
   const disponibles = datos.filter((d) => d.disponible && d.estado === 'A').length;
+  const categoriasFiltro = categorias.filter((c) => !filtroTipo || c.tipoProducto === filtroTipo);
+  const categoriasForm = categorias.filter((c) => c.tipoProducto === form.tipo);
 
   const abrirNuevo = () => {
-    setForm(VACIO);
+    setForm({ ...VACIO, unidadId: unidades[0]?.id ?? 0 });
     setFormError(null);
     setModal({ editando: null });
   };
@@ -108,7 +113,6 @@ export function ProductosPage() {
       precio: p.precio,
       costo: p.costo,
       stock: p.stock,
-      stockMin: p.stockMin,
       controlaStock: p.controlaStock,
       tiempo: p.tiempo ?? 0,
       disponible: p.disponible,
@@ -126,7 +130,48 @@ export function ProductosPage() {
   };
 
   const cambiarTipo = (tipo: TipoProducto) => {
-    setForm({ ...form, tipo, tiempo: requiereTiempo(tipo) ? form.tiempo : 0 });
+    const categoriaId = categorias.some(
+      (categoriaOpcion) => categoriaOpcion.id === form.categoriaId && categoriaOpcion.tipoProducto === tipo,
+    )
+      ? form.categoriaId
+      : 0;
+    setForm({
+      ...form,
+      tipo,
+      categoriaId,
+      clasificacion: tipo === 'I' && form.tipo === 'I' ? form.clasificacion : null,
+      precio: tipo === 'I' ? 0 : form.precio,
+      stock: tipo === 'P' ? 0 : form.stock,
+      controlaStock: tipo === 'P' ? false : form.controlaStock,
+      tiempo: requiereTiempo(tipo) ? form.tiempo : 0,
+      disponible: tipo === 'I' ? false : form.disponible,
+    });
+  };
+
+  const cambiarFiltroTipo = (tipo: TipoProducto | '') => {
+    setFiltroTipo(tipo);
+    setFiltroClasificacion('');
+    if (tipo === 'I') {
+      setDisponible('');
+    }
+    if (
+      categoria !== '' &&
+      !categorias.some((categoriaOpcion) => categoriaOpcion.id === categoria && (!tipo || categoriaOpcion.tipoProducto === tipo))
+    ) {
+      setCategoria('');
+    }
+    setPage(1);
+  };
+
+  const limpiarFiltros = () => {
+    setNombre('');
+    setBusqueda('');
+    setCategoria('');
+    setEstado('');
+    setDisponible('');
+    setFiltroTipo('');
+    setFiltroClasificacion('');
+    setPage(1);
   };
 
   const guardar = async () => {
@@ -138,16 +183,33 @@ export function ProductosPage() {
       setFormError('Seleccione la categoría (solo activas).');
       return;
     }
-    if (!(form.precio >= 0)) {
+    if (!form.unidadId) {
+      setFormError('Seleccione una unidad de medida.');
+      return;
+    }
+    if (form.tipo !== 'I' && !(form.precio >= 0)) {
       setFormError('El precio debe ser ≥ 0.');
       return;
     }
     setGuardando(true);
     setFormError(null);
     try {
-      const payload = { ...form, nombre: form.nombre.trim() };
+      const payload: ProductoForm = {
+        ...form,
+        nombre: form.nombre.trim(),
+        clasificacion: form.tipo === 'I' ? form.clasificacion?.trim() || null : null,
+        precio: form.tipo === 'I' ? 0 : form.precio,
+        stock: form.tipo === 'P' || !form.controlaStock ? 0 : form.stock,
+        controlaStock: form.tipo !== 'P' && form.controlaStock,
+        tiempo: form.tipo === 'P' ? form.tiempo : 0,
+        disponible: form.tipo !== 'I' && form.disponible,
+      };
       if (modal?.editando) {
-        await actualizarProducto(modal.editando.id, payload);
+        const updatePayload: Partial<ProductoForm> = { ...payload };
+        if (form.tipo === 'P' || !form.controlaStock) {
+          delete updatePayload.stock;
+        }
+        await actualizarProducto(modal.editando.id, updatePayload);
       } else {
         await crearProducto(payload);
       }
@@ -157,7 +219,9 @@ export function ProductosPage() {
       const codigo = (e as Error).message;
       setFormError(
         codigo === 'CATEGORIA_INVALIDA'
-          ? 'La categoría no existe o está inactiva.'
+          ? 'La categoría no existe, está inactiva o no corresponde al tipo elegido.'
+          : codigo === 'VALIDATION_ERROR'
+            ? 'Revise los campos según el tipo de producto.'
           : 'No se pudo guardar. Reintente.',
       );
     } finally {
@@ -184,10 +248,10 @@ export function ProductosPage() {
             <span className="font-bold text-[#A61E22]">Productos</span>
           </nav>
           <h1 className="mt-1 font-[Newsreader] text-3xl font-medium text-[#7F1518]">
-            Gestión de Productos y Platos
+            Gestión de Productos
           </h1>
           <p className="mt-1 max-w-3xl text-sm text-[#333333]/70">
-            Catálogo maestro de preparaciones, insumos y coctelería de <strong>CHIFA YEMHENG</strong>.
+            Catálogo maestro de preparaciones, bebidas e insumos de <strong>CHIFA YEMHENG</strong>.
           </p>
         </div>
         <button
@@ -246,7 +310,7 @@ export function ProductosPage() {
           className="cursor-pointer rounded-xl bg-[#F5F5F5] px-3.5 py-2.5 text-sm outline-none lg:col-span-3"
         >
           <option value="">Todas las categorías ({categorias.length})</option>
-          {categorias.map((c) => (
+          {categoriasFiltro.map((c) => (
             <option key={c.id} value={c.id}>
               {c.nombre}
             </option>
@@ -264,24 +328,23 @@ export function ProductosPage() {
           <option value="A">Activo</option>
           <option value="I">Inactivo</option>
         </select>
-        <select
-          value={disponible}
-          onChange={(e) => {
-            setDisponible(e.target.value as '' | 'S' | 'N');
-            setPage(1);
-          }}
-          className="cursor-pointer rounded-xl bg-[#F5F5F5] px-3.5 py-2.5 text-sm outline-none lg:col-span-2"
-        >
-          <option value="">En Carta: Todas</option>
-          <option value="S">Disponible</option>
-          <option value="N">Agotado</option>
-        </select>
+        {filtroTipo !== 'I' && (
+          <select
+            value={disponible}
+            onChange={(e) => {
+              setDisponible(e.target.value as '' | 'S' | 'N');
+              setPage(1);
+            }}
+            className="cursor-pointer rounded-xl bg-[#F5F5F5] px-3.5 py-2.5 text-sm outline-none lg:col-span-2"
+          >
+            <option value="">En Carta: Todas</option>
+            <option value="S">Disponible</option>
+            <option value="N">No disponible</option>
+          </select>
+        )}
         <select
           value={filtroTipo}
-          onChange={(e) => {
-            setFiltroTipo(e.target.value as TipoProducto | '');
-            setPage(1);
-          }}
+          onChange={(e) => cambiarFiltroTipo(e.target.value as TipoProducto | '')}
           className="cursor-pointer rounded-xl bg-[#F5F5F5] px-3.5 py-2.5 text-sm outline-none lg:col-span-2"
         >
           <option value="">Tipo: Todos</option>
@@ -291,21 +354,30 @@ export function ProductosPage() {
             </option>
           ))}
         </select>
-        <select
-          value={filtroClasificacion}
-          onChange={(e) => {
-            setFiltroClasificacion(e.target.value);
-            setPage(1);
-          }}
-          className="cursor-pointer rounded-xl bg-[#F5F5F5] px-3.5 py-2.5 text-sm outline-none lg:col-span-2"
+        {filtroTipo === 'I' && (
+          <select
+            value={filtroClasificacion}
+            onChange={(e) => {
+              setFiltroClasificacion(e.target.value);
+              setPage(1);
+            }}
+            className="cursor-pointer rounded-xl bg-[#F5F5F5] px-3.5 py-2.5 text-sm outline-none lg:col-span-2"
+          >
+            <option value="">Clasificación: Todas</option>
+            {clasificaciones.map((clasificacion) => (
+              <option key={clasificacion} value={clasificacion}>
+                {clasificacion}
+              </option>
+            ))}
+          </select>
+        )}
+        <button
+          type="button"
+          onClick={limpiarFiltros}
+          className="rounded-xl px-3.5 py-2.5 text-sm font-semibold text-[#A61E22] hover:bg-[#F5F5F5] lg:col-span-2"
         >
-          <option value="">Clasificación: Todas</option>
-          {CLASIFICACIONES.map((c) => (
-            <option key={c.valor} value={c.valor}>
-              {c.label}
-            </option>
-          ))}
-        </select>
+          Limpiar filtros
+        </button>
       </div>
 
       {cargando ? (
@@ -340,6 +412,7 @@ export function ProductosPage() {
                     <th className="w-16 px-4 py-3 text-center">Foto</th>
                     <th className="px-4 py-3">Nombre</th>
                     <th className="px-4 py-3">Categoría</th>
+                    <th className="px-4 py-3">Tipo</th>
                     <th className="px-4 py-3">Clasificación</th>
                     <th className="px-4 py-3 text-right">Precio</th>
                     <th className="px-4 py-3">Stock</th>
@@ -379,30 +452,33 @@ export function ProductosPage() {
                           {p.categoria || '—'}
                         </span>
                       </td>
+                      <td className="px-4 py-3">{etiquetaTipo(p.tipo)}</td>
                       <td className="px-4 py-3">
-                        <span className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${clasificacionColor(p.clasificacion)}`}>
-                          {p.clasificacion ? p.clasificacion.charAt(0).toUpperCase() + p.clasificacion.slice(1).toLowerCase() : '—'}
+                        <span className="rounded-full bg-[#F5F5F5] px-2.5 py-1 text-[11px] font-bold">
+                          {p.tipo === 'I' ? p.clasificacion ?? '—' : '—'}
                         </span>
                       </td>
                       <td className="px-4 py-3 text-right font-bold">
-                        S/. {p.precio.toFixed(2)}
+                        {p.tipo === 'I' ? '—' : `S/. ${p.precio.toFixed(2)}`}
                       </td>
                       <td className="px-4 py-3">
                         <StockBadge p={p} />
                       </td>
                       <td className="px-4 py-3 text-center">
                         <span className="rounded-lg bg-[#F5F5F5] px-2 py-0.5 text-xs">
-                          {p.tiempo ? `${p.tiempo} min` : '—'}
+                          {p.tipo === 'P' && p.tiempo ? `${p.tiempo} min` : '—'}
                         </span>
                       </td>
                       <td className="px-4 py-3 text-center">
-                        {p.disponible ? (
+                        {p.tipo === 'I' ? (
+                          '—'
+                        ) : p.disponible ? (
                           <span className="rounded-full bg-[#22C55E]/15 px-2.5 py-1 text-[11px] font-bold text-[#22C55E]">
                             Disponible
                           </span>
                         ) : (
                           <span className="rounded-full bg-[#D9D9D9]/50 px-2.5 py-1 text-[11px] font-bold text-[#333333]/60">
-                            Agotado
+                            No disponible
                           </span>
                         )}
                       </td>
@@ -471,11 +547,12 @@ export function ProductosPage() {
                   <div>
                     <h3 className="font-bold text-[#7F1518]">{p.nombre}</h3>
                     <p className="text-xs text-[#333333]/50">
-                      {p.categoria} · S/. {p.precio.toFixed(2)}
+                      {p.categoria} · {etiquetaTipo(p.tipo)}
+                      {p.tipo !== 'I' ? ` · S/. ${p.precio.toFixed(2)}` : ''}
                     </p>
-                    <span className={`text-[10px] font-bold ${clasificacionColor(p.clasificacion)}`}>
-                      {p.clasificacion || '—'}
-                    </span>
+                    {p.tipo === 'I' && p.clasificacion && (
+                      <span className="text-[10px] font-bold">{p.clasificacion}</span>
+                    )}
                   </div>
                   {p.estado === 'A' ? (
                     <span className="rounded bg-[#22C55E]/15 px-2 py-0.5 text-[11px] font-bold text-[#22C55E]">
@@ -553,12 +630,17 @@ export function ProductosPage() {
                     className="rounded-lg bg-[#F5F5F5] px-3.5 py-2.5 text-sm outline-none"
                   >
                     <option value={0}>Seleccione…</option>
-                    {categorias.map((c) => (
+                    {categoriasForm.map((c) => (
                       <option key={c.id} value={c.id}>
                         {c.nombre}
                       </option>
                     ))}
                   </select>
+                  {categoriasForm.length === 0 && (
+                    <span className="text-[11px] leading-snug text-[#333333]/60">
+                      No hay categorías activas asignadas a este tipo. Configúralas en Categorías.
+                    </span>
+                  )}
                 </label>
                 <label className="flex flex-col gap-1.5">
                   <span className="text-[11px] font-bold tracking-wider uppercase opacity-60">Tipo</span>
@@ -574,25 +656,26 @@ export function ProductosPage() {
                     ))}
                   </select>
                 </label>
-                <label className="flex flex-col gap-1.5">
+                {form.tipo === 'I' && (
+                  <label className="flex flex-col gap-1.5">
                   <span className="text-[11px] font-bold tracking-wider uppercase opacity-60">
                     Clasificación
                   </span>
-                  <select
+                  <input
+                    list="clasificaciones-insumos"
                     value={form.clasificacion ?? ''}
-                    onChange={(e) =>
-                      setForm({ ...form, clasificacion: e.target.value || null })
-                    }
+                    maxLength={30}
+                    onChange={(e) => setForm({ ...form, clasificacion: e.target.value || null })}
                     className="rounded-lg bg-[#F5F5F5] px-3.5 py-2.5 text-sm outline-none"
-                  >
-                    <option value="">Ninguna</option>
-                    {CLASIFICACIONES.map((c) => (
-                      <option key={c.valor} value={c.valor}>
-                        {c.label}
-                      </option>
+                  />
+                  <datalist id="clasificaciones-insumos">
+                    {clasificaciones.map((clasificacion) => (
+                      <option key={clasificacion} value={clasificacion} />
                     ))}
-                  </select>
+                  </datalist>
                 </label>
+                )}
+                {form.tipo !== 'I' && (
                 <label className="flex flex-col gap-1.5">
                   <span className="text-[11px] font-bold tracking-wider uppercase opacity-60">
                     Precio (S/.) <span className="text-[#A61E22]">*</span>
@@ -605,6 +688,7 @@ export function ProductosPage() {
                     className="rounded-lg bg-[#F5F5F5] px-3.5 py-2.5 text-sm outline-none"
                   />
                 </label>
+                )}
                 <label className="flex flex-col gap-1.5">
                   <span className="text-[11px] font-bold tracking-wider uppercase opacity-60">Unidad *</span>
                   <select
@@ -612,6 +696,7 @@ export function ProductosPage() {
                     onChange={(e) => setForm({ ...form, unidadId: Number(e.target.value) })}
                     className="rounded-lg bg-[#F5F5F5] px-3.5 py-2.5 text-sm outline-none"
                   >
+                    <option value={0}>Seleccione…</option>
                     {unidades.map((u) => (
                       <option key={u.id} value={u.id}>
                         {u.nombre}
@@ -619,8 +704,9 @@ export function ProductosPage() {
                     ))}
                   </select>
                 </label>
+                {form.tipo !== 'P' && form.controlaStock && (
                 <label className="flex flex-col gap-1.5">
-                  <span className="text-[11px] font-bold tracking-wider uppercase opacity-60">Stock</span>
+                  <span className="text-[11px] font-bold tracking-wider uppercase opacity-60">Stock actual</span>
                   <NumericInput
                     min={0}
                     value={form.stock}
@@ -628,15 +714,8 @@ export function ProductosPage() {
                     className="rounded-lg bg-[#F5F5F5] px-3.5 py-2.5 text-sm outline-none"
                   />
                 </label>
-                <label className="flex flex-col gap-1.5">
-                  <span className="text-[11px] font-bold tracking-wider uppercase opacity-60">Stock mínimo</span>
-                  <NumericInput
-                    min={0}
-                    value={form.stockMin}
-                    onChange={(e) => setForm({ ...form, stockMin: Number(e.target.value) })}
-                    className="rounded-lg bg-[#F5F5F5] px-3.5 py-2.5 text-sm outline-none"
-                  />
-                </label>
+                )}
+                {requiereTiempo(form.tipo) && (
                 <label className="flex flex-col gap-1.5">
                   <span className="text-[11px] font-bold tracking-wider uppercase opacity-60">
                     Tiempo cocción (min)
@@ -644,16 +723,11 @@ export function ProductosPage() {
                   <NumericInput
                     min={0}
                     value={form.tiempo}
-                    disabled={!requiereTiempo(form.tipo)}
                     onChange={(e) => setForm({ ...form, tiempo: Number(e.target.value) })}
-                    className="rounded-lg bg-[#F5F5F5] px-3.5 py-2.5 text-sm outline-none disabled:cursor-not-allowed disabled:opacity-50"
+                    className="rounded-lg bg-[#F5F5F5] px-3.5 py-2.5 text-sm outline-none"
                   />
-                  {!requiereTiempo(form.tipo) && (
-                    <span className="text-[11px] leading-snug text-[#333333]/60">
-                      Solo aplica a Preparado.
-                    </span>
-                  )}
                 </label>
+                )}
 
                 <label className="flex flex-col gap-1.5 md:col-span-2">
                   <span className="text-[11px] font-bold tracking-wider uppercase opacity-60">Detalle</span>
@@ -686,24 +760,34 @@ export function ProductosPage() {
                   />
                 </label>
                 <div className="flex gap-4">
-                  <label className="flex cursor-pointer items-center gap-2 text-sm">
-                    <input
-                      type="checkbox"
-                      checked={form.disponible}
-                      onChange={(e) => setForm({ ...form, disponible: e.target.checked })}
-                      className="h-4 w-4 accent-[#22C55E]"
-                    />
-                    Disponible en carta
-                  </label>
-                  <label className="flex cursor-pointer items-center gap-2 text-sm">
-                    <input
-                      type="checkbox"
-                      checked={form.controlaStock}
-                      onChange={(e) => setForm({ ...form, controlaStock: e.target.checked })}
-                      className="h-4 w-4 accent-[#A61E22]"
-                    />
-                    Controla stock
-                  </label>
+                  {form.tipo !== 'I' && (
+                    <label className="flex cursor-pointer items-center gap-2 text-sm">
+                      <input
+                        type="checkbox"
+                        checked={form.disponible}
+                        onChange={(e) => setForm({ ...form, disponible: e.target.checked })}
+                        className="h-4 w-4 accent-[#22C55E]"
+                      />
+                      Disponible en carta
+                    </label>
+                  )}
+                  {form.tipo !== 'P' && (
+                    <label className="flex cursor-pointer items-center gap-2 text-sm">
+                      <input
+                        type="checkbox"
+                        checked={form.controlaStock}
+                        onChange={(e) =>
+                          setForm({
+                            ...form,
+                            controlaStock: e.target.checked,
+                            stock: e.target.checked ? form.stock : 0,
+                          })
+                        }
+                        className="h-4 w-4 accent-[#A61E22]"
+                      />
+                      Controla stock
+                    </label>
+                  )}
                 </div>
                 <div className="flex flex-col gap-1.5">
                   <span className="text-[11px] font-bold tracking-wider uppercase opacity-60">Estado</span>
@@ -748,7 +832,6 @@ export function ProductosPage() {
     </div>
   );
 }
-
 function Kpi({ titulo, valor, detalle, icono }: { titulo: string; valor: string; detalle: string; icono: string }) {
   return (
     <div className="flex items-center justify-between rounded-xl bg-white p-5 shadow-sm">
@@ -763,17 +846,19 @@ function Kpi({ titulo, valor, detalle, icono }: { titulo: string; valor: string;
     </div>
   );
 }
-
 function StockBadge({ p }: { p: Producto }) {
-  const bajo = p.controlaStock && p.stock <= p.stockMin;
-  const dot = !p.controlaStock || p.stock > p.stockMin ? 'bg-[#22C55E]' : bajo ? 'bg-[#F59E0B]' : 'bg-[#D9D9D9]';
+  if (p.tipo === 'P') {
+    return <span className="text-sm font-semibold">Por receta</span>;
+  }
   return (
-    <span className="inline-flex items-center gap-1.5 text-sm font-semibold">
-      <span className={`h-2 w-2 rounded-full ${dot}`} />
-      {p.stock} {p.unidad || ' und.'}
-      {bajo && ' (Bajo)'}
+    <span className="text-sm font-semibold">
+      {p.controlaStock ? `${p.stock} ${p.unidad || 'und.'}` : 'Sin control'}
     </span>
   );
+}
+
+function etiquetaTipo(tipo: TipoProducto): string {
+  return TIPOS.find((opcion) => opcion.valor === tipo)?.label ?? tipo;
 }
 
 function Toggle({ activo, titulo, onClick }: { activo: boolean; titulo: string; onClick: () => void }) {
@@ -792,27 +877,4 @@ function Toggle({ activo, titulo, onClick }: { activo: boolean; titulo: string; 
       />
     </button>
   );
-}
-
-function clasificacionColor(c: string | null): string {
-  if (!c) return 'text-[#333333]/60 bg-[#F5F5F5]';
-  const colores: Record<string, string> = {
-    VEGETALES: 'text-[#166534] bg-[#DCFCE7]',
-    CARNES: 'text-[#991B1B] bg-[#FEE2E2]',
-    ABARROTES: 'text-[#92400E] bg-[#FEF3C7]',
-    MARISCOS: 'text-[#0C4A6E] bg-[#E0F2FE]',
-    LACTEOS: 'text-[#6D28D9] bg-[#F3E8FF]',
-    BEBIDAS: 'text-[#047857] bg-[#CCFBF1]',
-    LICORES: 'text-[#7C3AED] bg-[#EDE9FE]',
-    POSTRES: 'text-[#DB2777] bg-[#FCE7F3]',
-    PLATOS: 'text-[#B45309] bg-[#FFEDD5]',
-    SOPAS: 'text-[#0891B2] bg-[#CCFBF1]',
-    CHIFA: 'text-[#B45309] bg-[#FFEDD5]',
-    COMBOS: 'text-[#1D4ED8] bg-[#DBEAFE]',
-    ENTRADAS: 'text-[#DC2626] bg-[#FCA5A5]',
-    ESPECIAS: 'text-[#7C2D12] bg-[#FEF3C7]',
-    ALMACEN: 'text-[#4B5563] bg-[#E5E7EB]',
-    GENERAL: 'text-[#6B7280] bg-[#F3F4F6]',
-  };
-  return colores[c] || 'text-[#333333]/60 bg-[#F5F5F5]';
 }

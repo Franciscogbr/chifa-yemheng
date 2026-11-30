@@ -2,6 +2,7 @@ import { Router } from 'express';
 import {
   getProducto,
   getProductos,
+  getClasificaciones,
   patchProductoEstado,
   postProducto,
   putProducto,
@@ -12,6 +13,7 @@ import { requirePermisos } from '../middlewares/permission-guard.js';
 export const productosRouter = Router();
 
 // Publico (sin sesion): la carta es publica.
+productosRouter.get('/clasificaciones', getClasificaciones);
 productosRouter.get('/', getProductos);
 productosRouter.get('/:id', getProducto);
 

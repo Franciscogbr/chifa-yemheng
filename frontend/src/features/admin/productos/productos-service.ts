@@ -81,13 +81,18 @@ export function cambiarEstadoProducto(id: number, estado: 'A' | 'I'): Promise<Pr
 export interface CategoriaOpcion {
   id: number;
   nombre: string;
+  tipoProducto: TipoProducto | null;
 }
 
 export async function listarCategoriasActivas(): Promise<CategoriaOpcion[]> {
   const res = await fetch(`${BASE_CAT}?limit=100&estado=A`, { headers: headers() }).then(
-    lanzar<{ data: { id: number; nombre: string }[] }>,
+    lanzar<{ data: CategoriaOpcion[] }>,
   );
   return res.data;
+}
+
+export async function listarClasificacionesInsumos(): Promise<string[]> {
+  return fetch(`${BASE}/clasificaciones`, { headers: headers() }).then(lanzar<string[]>);
 }
 
 export async function listarUnidadesActivas(): Promise<{ id: number; nombre: string }[]> {

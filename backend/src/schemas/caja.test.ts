@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cobroCajaSchema, cobroParticipanteSchema, movimientoCajaSchema, turnoCajaSchema } from './caja.js';
+import { asignarConsumosCajaSchema, cobroCajaSchema, cobroParticipanteSchema, movimientoCajaSchema, turnoCajaSchema } from './caja.js';
 import { resumirMovimientosPorMedio } from '../utils/caja-totales.js';
 
 describe('schemas de caja', () => {
@@ -45,6 +45,38 @@ describe('schemas de caja', () => {
     });
     expect(parsed.success).toBe(true);
     if (parsed.success) expect(parsed.data.empresa?.direccion).toBe('');
+  });
+
+  it('valida cantidades enteras para reparto individual de platos', () => {
+    const base = {
+      pedidoId: 14,
+      asignaciones: [{
+        clienteId: 8,
+        detalleUnidades: [{ id: 20, cantidad: 2 }],
+        comboIds: [],
+      }],
+    };
+
+    expect(asignarConsumosCajaSchema.safeParse(base).success).toBe(true);
+    expect(asignarConsumosCajaSchema.safeParse({
+      ...base,
+      asignaciones: [{
+        ...base.asignaciones[0],
+        detalleUnidades: [{ id: 20, cantidad: 1.5 }],
+      }],
+    }).success).toBe(false);
+  });
+
+  it('permite mantener unidades sin asignar mientras se cobran otras', () => {
+    const parsed = asignarConsumosCajaSchema.safeParse({
+      pedidoId: 14,
+      asignaciones: [
+        { clienteId: 8, detalleUnidades: [{ id: 20, cantidad: 1 }], comboIds: [] },
+        { clienteId: null, detalleUnidades: [{ id: 20, cantidad: 2 }], comboIds: [] },
+      ],
+    });
+
+    expect(parsed.success).toBe(true);
   });
 
   it('permite una boleta individual con nombre y sin pedir DNI', () => {

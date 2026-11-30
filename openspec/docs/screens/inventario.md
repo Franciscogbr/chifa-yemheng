@@ -52,11 +52,11 @@ configurados con control de stock.
 
 Permite:
 
-- Ver stock actual/mínimo con alertas.
+- Ver el stock actual de insumos controlados.
+- Mostrar por defecto solo insumos con control de stock; permitir consultar aparte los insumos sin control.
 - Ver kardex (movimientos) por insumo.
 - Registrar ajustes: entrada (compra) / salida (merma) / regularización.
 - Descontar automáticamente los insumos de recetas y los productos vendibles con stock directo al marcar el detalle como Listo.
-- Filtrar por bajo stock.
 
 No permite:
 
@@ -85,7 +85,7 @@ Stock + Kardex
 
 ```text
 ┌─────────────────────────────────────────────┐
-│ Header + KPIs (insumos, bajo stock, críticos)│
+│ Header + filtros                            │
 ├─────────────────────────────────────────────┤
 │ Filtros + [Nuevo movimiento]                │
 ├──────────────────────┬──────────────────────┤
@@ -95,15 +95,12 @@ Stock + Kardex
 
 ---
 
-# Sección 1: KPIs
+# Sección 1: Resumen
 
 Mostrar:
 
 ```text
-Total insumos activos
-Bajo stock (Actual ≤ Mínimo)
-Críticos (Actual = 0)
-Valorizado (Σ Actual × Costo, si existe)
+Cantidad de insumos visibles según los filtros.
 ```
 
 ---
@@ -117,9 +114,7 @@ Valorizado (Σ Actual × Costo, si existe)
 | Insumo | Nombre PRODUCTO Tipo I |
 | Unidad | UNIDAD_MEDIDA |
 | Actual | Stock_Actual |
-| Mínimo | Stock_Minimo |
-| Estado | OK / Bajo / Crítico |
-| Disponible | S/N |
+| Control de stock | CONTROLADO / SIN CONTROL |
 | Acciones | Kardex / Ajustar |
 
 Fuente:
@@ -127,12 +122,6 @@ Fuente:
 ```text
 PRODUCTO (Tipo_Producto='I', Estado='A')
 + UNIDAD_MEDIDA
-```
-
-Filtro destacado:
-
-```text
-[Solo bajo stock]
 ```
 
 ---
@@ -191,8 +180,9 @@ según política; recomendado rechazar).
 # Reglas de Negocio (brecha §6 REGLAS)
 
 ```text
-Al marcar un detalle como Listo, una transacción descuenta la receta activa
-o, si no existe receta, el producto vendido cuando controla stock.
+Al marcar un detalle como Listo, una transacción descuenta los insumos activos
+de una receta cuyo estado sea activo o, si no existe una receta activa, el
+producto vendido cuando controla stock.
 Cada salida queda en MOVIMIENTO_INVENTARIO con el documento DETALLE-{id}.
 ```
 
@@ -230,7 +220,7 @@ INV_EDITAR (si se separa corrección)
 ## Stock
 
 ```http
-GET /api/inventario?bajoStock=true&texto=arroz
+GET /api/v1/inventario/stock?incluirSinControl=false
 ```
 
 ---
@@ -257,7 +247,7 @@ Body: { idProducto, tipo: E|S, cantidad, motivo, observacion }
 ## Tablas
 
 ```text
-PRODUCTO (Tipo_Producto='I', Stock_Actual, Stock_Minimo,
+PRODUCTO (Tipo_Producto='I', Stock_Actual,
 ID_UnidadMedida, Disponible, Estado)
 MOVIMIENTO_INVENTARIO (ID_Producto, Tipo E/S, Cantidad>0,
 Motivo, ID_Usuario, Fecha)
@@ -287,12 +277,6 @@ Todo movimiento (insumo, tipo, cantidad, motivo, usuario).
 Skeleton / No existen insumos / No fue posible cargar.
 ```
 
-Alerta:
-
-```text
-Fila Bajo stock en ámbar, Crítico en rojo.
-```
-
 ---
 
 # Responsive
@@ -308,16 +292,6 @@ Desktop tabla+kardex / Mobile tabs Stock | Kardex.
 ## Escenario 1
 
 ```gherkin
-Given un insumo con Actual 5 Mínimo 10
-When abre inventario
-Then figura como Bajo stock en ámbar
-```
-
----
-
-## Escenario 2
-
-```gherkin
 Given una salida mayor al stock
 When intenta registrar
 Then el sistema rechaza para no negativizar
@@ -325,7 +299,7 @@ Then el sistema rechaza para no negativizar
 
 ---
 
-## Escenario 3
+## Escenario 2
 
 ```gherkin
 Given un ajuste registrado

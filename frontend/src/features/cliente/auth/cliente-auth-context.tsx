@@ -38,15 +38,16 @@ export function ClienteAuthProvider({ children }: { children: ReactNode }) {
   }, [establecerSesion]);
 
   const logoutCliente = useCallback(async () => {
-    await clienteLogoutRequest();
+    await clienteLogoutRequest(token);
     setToken(null);
     setCliente(null);
     limpiarModoCliente();
     window.dispatchEvent(new Event('cliente:limpiar-sesion'));
-  }, []);
+  }, [token]);
 
   const refrescarSesion = useCallback(async () => {
-    const data = await clienteSesionRequest();
+    if (!token) return;
+    const data = await clienteSesionRequest(token);
     if (data) {
       setCliente(data);
     } else {
@@ -55,7 +56,7 @@ export function ClienteAuthProvider({ children }: { children: ReactNode }) {
       limpiarModoCliente();
       window.dispatchEvent(new Event('cliente:limpiar-sesion'));
     }
-  }, []);
+  }, [token]);
 
   // Valida la sesión guardada contra el backend al arrancar la app.
   // El validateToken de los guards solo revisa expiración, no la firma;

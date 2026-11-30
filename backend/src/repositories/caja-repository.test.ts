@@ -30,6 +30,7 @@ import {
   cobrarAtomicMixto,
   clienteTieneCuentaVenta,
   listarComprobantesCliente,
+  listarComprobantesMesaCliente,
   listarComprobantesTurno,
 } from './caja-repository.js';
 
@@ -355,6 +356,45 @@ describe('cobrarAtomicMixto factura por RUC', () => {
     expect(mocks.from).toHaveBeenNthCalledWith(1, 'venta');
     expect(mocks.eq).toHaveBeenCalledWith('id_cliente', 9);
     expect(mocks.range).toHaveBeenCalledWith(20, 39);
+  });
+
+  it('lista todos los comprobantes del cliente para un pedido específico', async () => {
+    mocks.queryResults = {
+      cuenta_participante: { data: [], error: null },
+      venta: {
+        data: [
+          { id_venta: 32, f_venta: '2026-11-29T20:00:00', tipodocumento: '03', total: 12, anulada: 'N' },
+          { id_venta: 31, f_venta: '2026-11-29T19:00:00', tipodocumento: '01', total: 33.5, anulada: 'N' },
+        ],
+        error: null,
+      },
+      boleta: { data: [{ id_venta: 32, serie: 'B001', numero: '00000032' }], error: null },
+      factura: { data: [{ id_venta: 31, serie: 'F001', numero: '00000031' }], error: null },
+    };
+
+    await expect(listarComprobantesMesaCliente(42, 59)).resolves.toEqual([
+      {
+        idVenta: 32,
+        fecha: '2026-11-29T20:00:00',
+        tipoDocumento: '03',
+        serie: 'B001',
+        numero: '00000032',
+        total: 12,
+        anulada: false,
+      },
+      {
+        idVenta: 31,
+        fecha: '2026-11-29T19:00:00',
+        tipoDocumento: '01',
+        serie: 'F001',
+        numero: '00000031',
+        total: 33.5,
+        anulada: false,
+      },
+    ]);
+
+    expect(mocks.eq).toHaveBeenCalledWith('id_pedido', 59);
+    expect(mocks.eq).toHaveBeenCalledWith('id_cliente', 42);
   });
 
   it('limita el historial de caja al turno indicado', async () => {

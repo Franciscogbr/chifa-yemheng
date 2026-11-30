@@ -6,6 +6,12 @@ import { useCart } from '../../../contexts/CartContext';
 import { QrScannerModal } from '../../../components/QrScannerModal';
 import { useClienteAuth } from '../auth/cliente-auth-context';
 import { useModoCliente } from '../auth/cliente-mode';
+import {
+  guardarPedidoMesa,
+  guardarVisitaSesion,
+  leerQrMesa,
+  leerVisitaSesion,
+} from '../consumo/visita-session';
 
 import { API_URL } from '../../../lib/api-url';
 
@@ -66,10 +72,13 @@ function CardQuantityControl({
 }
 
 export function ClienteMenuPage() {
-  const { add, addCombo, actualizarImagenCombo, items, comboItems, setQty, setComboQty, mesaId, count } = useCart();
-  const { cliente } = useClienteAuth();
+  const { add, addCombo, actualizarImagenCombo, items, comboItems, setQty, setComboQty, mesaId, reservaId, count } = useCart();
+  const { cliente, token } = useClienteAuth();
   const modo = useModoCliente();
   const navigate = useNavigate();
+  const requierePresencia = modo === 'local' && Boolean(mesaId) &&
+    cliente?.id != null && Boolean(token) && reservaId === null;
+  const clavePresenciaMesa = `${cliente?.id ?? ''}:${mesaId}`;
   const [productos, setProductos] = useState<ProductoApi[]>([]);
   const [combos, setCombos] = useState<ComboApi[]>([]);
   const [comboError, setComboError] = useState(false);
@@ -82,6 +91,9 @@ export function ClienteMenuPage() {
   const [loginPromptVisible, setLoginPromptVisible] = useState(false);
   const [loginPromptKey, setLoginPromptKey] = useState(0);
   const [horaActual, setHoraActual] = useState(Date.now());
+  const [mesaPresenciaConfirmada, setMesaPresenciaConfirmada] = useState<string | null>(null);
+  const [errorPresencia, setErrorPresencia] = useState<string | null>(null);
+  const presenciaPreparada = !requierePresencia || mesaPresenciaConfirmada === clavePresenciaMesa;
   const loginPromptTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
@@ -90,10 +102,80 @@ export function ClienteMenuPage() {
   }, []);
 
   useEffect(() => {
+    if (!requierePresencia || cliente?.id == null || !token) {
+      setErrorPresencia(null);
+      return;
+    }
+
+    const clienteId = cliente.id;
+    const mesaActual = mesaId;
+    const visitaExistente = leerVisitaSesion(clienteId);
+    if (visitaExistente?.mesaId === mesaActual && visitaExistente.estado === 'PAGADA') {
+      setErrorPresencia('Esta cuenta ya fue pagada. Escanea otra mesa para iniciar una nueva visita.');
+      return;
+    }
+
+    const controller = new AbortController();
+    setErrorPresencia(null);
+    void fetch(`${API_URL}/cliente/pedidos`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ tipo: 1, mesa: Number(mesaActual), comensales: 1 }),
+      signal: controller.signal,
+    }).then(async (response) => {
+      const body = await response.json().catch(() => null) as { id?: number; error?: string } | null;
+      if (controller.signal.aborted) return;
+      if (response.status === 401) {
+        setErrorPresencia('Inicia sesión nuevamente para registrar tu presencia en la mesa.');
+        return;
+      }
+      if (
+        !response.ok ||
+        !body ||
+        typeof body.id !== 'number' ||
+        !Number.isSafeInteger(body.id) ||
+        body.id <= 0
+      ) {
+        const mensaje = body?.error === 'PARTICIPANTE_RETIRADO'
+          ? 'Tu sesión en esta mesa ya terminó. Escanea otra mesa para iniciar una nueva visita.'
+          : body?.error === 'MESA_POR_COBRAR'
+            ? 'Esta mesa está esperando el cobro. Escanea otra mesa disponible.'
+            : body?.error ?? 'No se pudo registrar tu presencia en la mesa.';
+        setErrorPresencia(mensaje);
+        return;
+      }
+
+      const visitaActual = leerVisitaSesion(clienteId);
+      const visitaDeEstaMesa = visitaActual?.mesaId === mesaActual ? visitaActual : null;
+      guardarPedidoMesa(clienteId, mesaActual, body.id);
+      guardarVisitaSesion({
+        clienteId,
+        mesaId: mesaActual,
+        pedidoId: body.id,
+        ventaId: null,
+        montoPagado: 0,
+        estado: 'ACTIVA',
+        cuentaSolicitada: visitaDeEstaMesa?.cuentaSolicitada ?? false,
+        pedidoFinalizado: visitaDeEstaMesa?.pedidoFinalizado ?? false,
+        mesaQr: leerQrMesa(clienteId, mesaActual) ?? undefined,
+      });
+      setMesaPresenciaConfirmada(`${clienteId}:${mesaActual}`);
+    }).catch((error: unknown) => {
+      if (controller.signal.aborted) return;
+      setErrorPresencia(
+        error instanceof Error
+          ? 'No se pudo confirmar tu presencia en la mesa. Revisa tu conexión e inténtalo nuevamente.'
+          : 'No se pudo confirmar tu presencia en la mesa.',
+      );
+    });
+
+    return () => controller.abort();
+  }, [cliente?.id, mesaId, modo, requierePresencia, reservaId, token]);
+
+  useEffect(() => {
     let cancelado = false;
     setLoading(true);
     setError(null);
-    const token = localStorage.getItem('chifa.cliente.token') ?? localStorage.getItem('chifa.token') ?? '';
     fetch(`${API_URL}/productos?limit=100`, { headers: token ? { Authorization: `Bearer ${token}` } : {} })
       .then(async (res) => {
         if (!res.ok) throw new Error('NETWORK_ERROR');
@@ -226,6 +308,14 @@ export function ClienteMenuPage() {
           No se pudo actualizar la disponibilidad de los combos. No se pueden agregar temporalmente.
         </p>
       )}
+      {errorPresencia && (
+        <div className="y-banner" role="alert" style={{ marginBottom: 16 }}>
+          <p style={{ margin: '0 0 8px' }}>{errorPresencia}</p>
+          <button type="button" className="y-btn line" onClick={() => setScannerOpen(true)}>
+            Escanear otra mesa
+          </button>
+        </div>
+      )}
       {loginPromptVisible && (
         <div key={loginPromptKey} className="y-login-toast" role="status" aria-live="polite">
           Inicia sesión para pedir tu plato
@@ -264,7 +354,7 @@ export function ClienteMenuPage() {
                         <CardQuantityControl
                           name={combo.nombre}
                           quantity={cantidad}
-                          disabled={localSinMesa}
+                          disabled={localSinMesa || !presenciaPreparada}
                           maxQuantity={comboError ? cantidad : unidadesDisponibles ?? undefined}
                           onDecrease={() => setComboQty(combo.id, cantidad - 1)}
                           onIncrease={() => setComboQty(combo.id, cantidad + 1)}
@@ -273,7 +363,7 @@ export function ClienteMenuPage() {
                         <button
                           className="y-plus"
                           type="button"
-                          disabled={localSinMesa || sinStock || comboError}
+                          disabled={localSinMesa || !presenciaPreparada || sinStock || comboError}
                           aria-label={`Agregar ${combo.nombre} a tu pedido`}
                           onClick={() => {
                             if (!cliente) {
@@ -341,7 +431,7 @@ export function ClienteMenuPage() {
                       <CardQuantityControl
                         name={p.nombre}
                         quantity={cantidad}
-                        disabled={localSinMesa}
+                        disabled={localSinMesa || !presenciaPreparada}
                         onDecrease={() => setQty(p.id, cantidad - 1)}
                         onIncrease={() => agregarProducto(p)}
                       />
@@ -349,7 +439,7 @@ export function ClienteMenuPage() {
                       <button
                         className="y-plus"
                         type="button"
-                        disabled={localSinMesa}
+                        disabled={localSinMesa || !presenciaPreparada}
                         onClick={() => {
                           if (!cliente) {
                             setLoginPromptKey((key) => key + 1);
@@ -429,7 +519,7 @@ export function ClienteMenuPage() {
           navigate(`/cliente/mesa/${encodeURIComponent(codigoQr)}`);
         }}
       />
-      {verComandaAbajo ? (
+      {verComandaAbajo && presenciaPreparada ? (
         <Link className="y-cliente-cart-next" to="/cliente/comanda">
           <ShoppingCart size={19} aria-hidden="true" />
           <span>Ver mi comanda</span>

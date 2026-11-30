@@ -7,7 +7,6 @@ import { ESTADO_RESERVA } from './reservas-types';
 import {
   listarReservas,
   crearReserva,
-  confirmarReserva,
   atenderReserva,
   listarMesasDisponibles,
   anularReserva,
@@ -48,15 +47,9 @@ export function AdminReservasPage() {
   const [errorBusquedaClientes, setErrorBusquedaClientes] = useState<string | null>(null);
   const [errorCrear, setErrorCrear] = useState<string | null>(null);
   const [guardando, setGuardando] = useState(false);
-  const [modalConfirmar, setModalConfirmar] = useState<{ id: number; mesaId?: number; observacion?: string } | null>(null);
-  const [mesasDisponibles, setMesasDisponibles] = useState<MesaDisponible[]>([]);
-  const [mesaConfirmar, setMesaConfirmar] = useState('');
-  const [mesaBuscar, setMesaBuscar] = useState('');
-  const [mostrarSugerenciasMesas, setMostrarSugerenciasMesas] = useState(false);
-  const [observacionConfirmar, setObservacionConfirmar] = useState('');
-  const [cargandoMesas, setCargandoMesas] = useState(false);
-  const [guardandoConfirmacion, setGuardandoConfirmacion] = useState(false);
-  const [errorConfirmar, setErrorConfirmar] = useState<string | null>(null);
+  const [mesasCrearDisponibles, setMesasCrearDisponibles] = useState<MesaDisponible[]>([]);
+  const [mesaCrearId, setMesaCrearId] = useState<number | null>(null);
+  const [cargandoMesasCrear, setCargandoMesasCrear] = useState(false);
   const [modalAnular, setModalAnular] = useState<{ id: number } | null>(null);
   const [modalAtender, setModalAtender] = useState<{ id: number } | null>(null);
   const [guardandoAtencion, setGuardandoAtencion] = useState(false);
@@ -160,14 +153,10 @@ export function AdminReservasPage() {
     [cliente.nombre, cliente.documento, cliente.correo ?? '', cliente.telefono]
       .some((dato) => normalizarBusqueda(dato).includes(busquedaClienteNormalizada)),
   );
-  const mesasCoincidentes = mesasDisponibles.filter((mesa) => {
-    const buscar = mesaBuscar.trim().toLocaleLowerCase('es');
-    const textoMesa = `Mesa ${mesa.numero} · ${mesa.capacidad} personas${mesa.ambiente ? ` · ${mesa.ambiente}` : ''}`.toLocaleLowerCase('es');
-    return !buscar || textoMesa.includes(buscar);
-  });
-
   const abrirNuevaReserva = () => {
     setForm({ fecha: '', hora: '', comensales: 1, observacion: '', origen: 'PERSONAL' });
+    setMesasCrearDisponibles([]);
+    setMesaCrearId(null);
     setClienteBuscar('');
     setClienteSeleccionado(null);
     setClientesDisponibles([]);
@@ -217,7 +206,7 @@ export function AdminReservasPage() {
       setModalConfiguracion(false);
       setMensajeModal({
         titulo: 'Configuración guardada',
-        mensaje: `Las nuevas confirmaciones tendrán ${configuracion.toleranciaLlegadaMinutos} minutos de tolerancia. Las reservas ya confirmadas conservan su tolerancia.`,
+        mensaje: `Las nuevas reservas tendrán ${configuracion.toleranciaLlegadaMinutos} minutos de tolerancia. Las reservas existentes conservan su tolerancia.`,
         tipo: 'success',
       });
     } catch (error) {
@@ -234,8 +223,8 @@ export function AdminReservasPage() {
 
   const kpis = [
     { titulo: 'Hoy', numero: '0', tipo: 'default', subtitle: 'Reservas del día' },
-    { titulo: 'Pendientes', numero: total > 0 ? String(datos.filter((r) => r.estado === 'P').length) : '0', tipo: 'warn', subtitle: 'Por confirmar' },
-    { titulo: 'Confirmadas', numero: total > 0 ? String(datos.filter((r) => r.estado === 'C').length) : '0', tipo: 'ok', subtitle: 'Mesa asignada' },
+    { titulo: 'Pendientes', numero: total > 0 ? String(datos.filter((r) => r.estado === 'P').length) : '0', tipo: 'warn', subtitle: 'Reservas antiguas por atender' },
+    { titulo: 'Confirmadas', numero: total > 0 ? String(datos.filter((r) => r.estado === 'C').length) : '0', tipo: 'ok', subtitle: 'Esperan registro de llegada' },
     { titulo: 'Ausentes', numero: total > 0 ? String(datos.filter((r) => r.estado === 'N').length) : '0', tipo: 'bad', subtitle: 'No llegaron a tiempo' },
     { titulo: 'Anuladas', numero: total > 0 ? String(datos.filter((r) => r.estado === 'X').length) : '0', tipo: 'bad', subtitle: 'Canceladas' },
   ];
@@ -251,6 +240,10 @@ export function AdminReservasPage() {
       setErrorCrear('Selecciona un cliente de las sugerencias e ingresa fecha, hora y comensales válidos.');
       return;
     }
+    if (mesaCrearId == null) {
+      setErrorCrear('Consulta la disponibilidad y registra la mesa elegida por el cliente.');
+      return;
+    }
     setErrorCrear(null);
     setGuardando(true);
     try {
@@ -260,6 +253,7 @@ export function AdminReservasPage() {
         fecha: form.fecha,
         hora: form.hora,
         comensales: form.comensales,
+        mesaId: mesaCrearId,
         observacion: form.observacion || undefined,
       });
       setModal(false);
@@ -267,50 +261,33 @@ export function AdminReservasPage() {
       setClienteSeleccionado(null);
       await cargar();
     } catch (e: unknown) {
-      setErrorCrear(e instanceof Error ? e.message : 'No se pudo crear la reserva.');
+      const codigo = e instanceof Error ? e.message : '';
+      setErrorCrear(codigo === 'MESA_NO_DISPONIBLE'
+        ? 'La mesa elegida dejó de estar disponible. Consulta nuevamente y elige otra.'
+        : codigo || 'No se pudo crear la reserva.');
     } finally {
       setGuardando(false);
     }
   };
 
-  const handleConfirmar = async (reserva: Reserva) => {
-    setModalConfirmar({ id: reserva.id });
-    setMesasDisponibles([]);
-    setMesaConfirmar('');
-    setMesaBuscar('');
-    setMostrarSugerenciasMesas(false);
-    setObservacionConfirmar(reserva.observacion ?? '');
-    setErrorConfirmar(null);
-    setCargandoMesas(true);
-    try {
-      const mesas = await listarMesasDisponibles(reserva.fecha, reserva.hora, reserva.comensales);
-      setMesasDisponibles(mesas.filter((mesa) => mesa.disponible));
-    } catch (e) {
-      setErrorConfirmar((e as Error).message || 'No se pudieron cargar las mesas disponibles.');
-    } finally {
-      setCargandoMesas(false);
-    }
-  };
-
-  const handleConfirmarGuardar = async () => {
-    if (!modalConfirmar) return;
-    if (!mesaConfirmar) {
-      setErrorConfirmar('Selecciona una mesa de las sugerencias disponibles.');
+  const cargarMesasCrear = async () => {
+    if (!form.fecha || !form.hora || form.comensales < 1) {
+      setErrorCrear('Ingresa primero fecha, hora y comensales para consultar las mesas.');
       return;
     }
-    setGuardandoConfirmacion(true);
-    setErrorConfirmar(null);
+    setCargandoMesasCrear(true);
+    setErrorCrear(null);
+    setMesaCrearId(null);
     try {
-      await confirmarReserva(modalConfirmar.id, {
-        mesaId: Number(mesaConfirmar),
-        observacion: observacionConfirmar.trim() || undefined,
-      });
-      setModalConfirmar(null);
-      await cargar();
-    } catch (e) {
-      setErrorConfirmar((e as Error).message || 'No se pudo confirmar la reserva.');
+      const resultado = await listarMesasDisponibles(form.fecha, form.hora, form.comensales);
+      const disponibles = resultado.filter((mesa) => mesa.disponible);
+      setMesasCrearDisponibles(disponibles);
+      if (disponibles.length === 0) setErrorCrear('No hay mesas compatibles para ese horario y grupo.');
+    } catch (error) {
+      setMesasCrearDisponibles([]);
+      setErrorCrear(error instanceof Error ? error.message : 'No se pudieron consultar las mesas.');
     } finally {
-      setGuardandoConfirmacion(false);
+      setCargandoMesasCrear(false);
     }
   };
 
@@ -351,7 +328,7 @@ export function AdminReservasPage() {
     } catch (error) {
       const detalle = error instanceof Error ? error.message : '';
       const mensajes: Record<string, string> = {
-        RESERVA_ESTADO_INVALIDO: 'La reserva ya no está confirmada.',
+        RESERVA_ESTADO_INVALIDO: 'La reserva ya no está pendiente de llegada.',
         RESERVA_SIN_MESA: 'Asigna una mesa antes de registrar la llegada.',
         RESERVA_NOT_FOUND: 'No encontramos la reserva.',
         MESA_NOT_FOUND: 'No se encontró la mesa asociada a esta reserva.',
@@ -472,7 +449,7 @@ export function AdminReservasPage() {
         ) : total === 0 ? (
           <Empty
             title="Sin reservas registradas"
-            sub="Reservas pendientes, confirmadas o canceladas"
+            sub="Reservas confirmadas, llegadas registradas y cancelaciones"
           />
         ) : tab === 'lista' ? (
           <div className="overflow-x-auto">
@@ -508,33 +485,26 @@ export function AdminReservasPage() {
                       </span>
                       {r.llegada && (
                         <span className="mt-1 block text-xs text-blue-700">
-                          Llegó · {r.canalAtencion === 'MOZO' ? 'espera mozo' : 'QR'}
+                          Llegó{r.canalAtencion === 'MOZO' ? ' · espera mozo' : r.canalAtencion === 'QR' ? ' · QR' : ''}
                         </span>
                       )}
                     </td>
                     <td className="px-3 py-2 flex gap-1">
-                      {r.estado === 'P' && (
-                        <button
-                          onClick={() => void handleConfirmar(r)}
-                          className="rounded bg-yellow-100 px-2 py-1 text-xs text-yellow-700 hover:bg-yellow-200"
-                        >
-                          Confirmar
-                        </button>
-                      )}
-                      {r.estado === 'C' && (
+                      {(r.estado === 'P' || r.estado === 'C') && (
                         <div className="flex gap-1">
                           <span className="rounded bg-green-100 px-2 py-1 text-xs font-bold text-green-700">
                             Mesa {r.mesa ?? '—'} asignada
                           </span>
                           <button
+                            disabled={r.mesaId == null}
                             onClick={() => handleAtender(r.id)}
-                            className="rounded bg-green-100 px-2 py-1 text-xs text-green-700 hover:bg-green-200"
+                            className="rounded bg-green-100 px-2 py-1 text-xs text-green-700 hover:bg-green-200 disabled:cursor-not-allowed disabled:opacity-50"
                           >
-                            Atender
+                            Registrar llegada
                           </button>
                         </div>
                       )}
-                      {r.estado === 'C' && !r.tienePedido && (
+                      {(r.estado === 'P' || r.estado === 'C') && !r.tienePedido && (
                         <button
                           onClick={() => handleAnular(r.id)}
                           className="rounded bg-red-100 px-2 py-1 text-xs text-red-700 hover:bg-red-200"
@@ -733,7 +703,11 @@ export function AdminReservasPage() {
                       type="date"
                       required
                       value={form.fecha}
-                      onChange={(e) => setForm({ ...form, fecha: e.target.value })}
+                      onChange={(e) => {
+                        setForm({ ...form, fecha: e.target.value });
+                        setMesasCrearDisponibles([]);
+                        setMesaCrearId(null);
+                      }}
                       className="rounded-lg bg-[#F5F5F5] px-3 py-2 text-sm"
                     />
                   </label>
@@ -745,7 +719,11 @@ export function AdminReservasPage() {
                       type="time"
                       required
                       value={form.hora}
-                      onChange={(e) => setForm({ ...form, hora: e.target.value })}
+                      onChange={(e) => {
+                        setForm({ ...form, hora: e.target.value });
+                        setMesasCrearDisponibles([]);
+                        setMesaCrearId(null);
+                      }}
                       className="rounded-lg bg-[#F5F5F5] px-3 py-2 text-sm"
                     />
                   </label>
@@ -759,10 +737,48 @@ export function AdminReservasPage() {
                     step="1"
                     required
                     value={form.comensales}
-                    onChange={(e) => setForm({ ...form, comensales: Number(e.target.value) }) }
+                    onChange={(e) => {
+                      setForm({ ...form, comensales: Number(e.target.value) });
+                      setMesasCrearDisponibles([]);
+                      setMesaCrearId(null);
+                    }}
                     className="rounded-lg bg-[#F5F5F5] px-3 py-2 text-sm"
                   />
                 </label>
+                <div className="mt-3 rounded-xl border border-[#E8E1DB] bg-[#FAF6F2] p-3">
+                  <p className="text-xs text-[#333333]/70">
+                    Registra la mesa que el cliente elige al hacer esta solicitud.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => void cargarMesasCrear()}
+                    disabled={cargandoMesasCrear || !form.fecha || !form.hora}
+                    className="mt-2 rounded-lg border border-[#A61E22] px-3 py-2 text-sm font-semibold text-[#7F1518] disabled:opacity-50"
+                  >
+                    {cargandoMesasCrear ? 'Consultando mesas…' : 'Consultar mesas para elegir'}
+                  </button>
+                  {mesasCrearDisponibles.length > 0 && (
+                    <label className="mt-3 flex flex-col gap-1">
+                      <span className="text-xs font-bold uppercase opacity-60">Mesa elegida *</span>
+                      <select
+                        required
+                        value={mesaCrearId ?? ''}
+                        onChange={(event) => setMesaCrearId(event.target.value ? Number(event.target.value) : null)}
+                        className="rounded-lg bg-white px-3 py-2 text-sm"
+                      >
+                        <option value="">Selecciona la mesa solicitada</option>
+                        {mesasCrearDisponibles.map((mesa) => (
+                          <option key={mesa.mesaId} value={mesa.mesaId}>
+                            Mesa {mesa.numero} · {mesa.capacidad} personas{mesa.ambiente ? ` · ${mesa.ambiente}` : ''}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
+                  {mesaCrearId != null && (
+                    <p className="mt-2 text-xs text-green-700" role="status">Mesa seleccionada para la solicitud.</p>
+                  )}
+                </div>
                 <div>
                   <label className="flex flex-col gap-1">
                     <span className="text-xs font-bold uppercase opacity-60">Observación</span>
@@ -802,125 +818,6 @@ export function AdminReservasPage() {
         </div>
       )}
 
-      {modalConfirmar && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-xs">
-          <div className="w-full max-w-lg overflow-hidden rounded-3xl bg-white shadow-2xl">
-            <div className="flex items-start justify-between bg-gradient-to-r from-[#7F1518] to-[#A61E22] px-6 py-5 text-white">
-              <div>
-                <p className="text-xs font-semibold uppercase tracking-[0.18em] text-white/70">Aprobación de reserva</p>
-                <h2 className="mt-1 text-2xl font-bold">Reserva #{modalConfirmar.id}</h2>
-              </div>
-              <button
-                type="button"
-                onClick={() => setModalConfirmar(null)}
-                aria-label="Cerrar"
-                className="rounded-full p-2 transition-colors hover:bg-white/15"
-              >
-                <span className="material-symbols-outlined">close</span>
-              </button>
-            </div>
-            <form
-              onSubmit={(event) => { event.preventDefault(); void handleConfirmarGuardar(); }}
-              className="space-y-5 p-6"
-            >
-              <div className="rounded-2xl bg-[#FAF6F2] p-4">
-                <p className="text-sm font-semibold text-[#7F1518]">Asigna una mesa disponible</p>
-                <p className="mt-1 text-xs text-[#333333]/65">
-                  Las opciones consideran el horario y la cantidad de comensales de la reserva.
-                </p>
-              </div>
-              <label className="flex flex-col gap-2">
-                <span className="text-xs font-bold uppercase tracking-wider text-[#333333]/60">Mesa disponible *</span>
-                <div className="relative">
-                  <input
-                    id="mesaConfirmar"
-                    type="text"
-                    role="combobox"
-                    aria-autocomplete="list"
-                    aria-expanded={mostrarSugerenciasMesas}
-                    aria-controls="mesas-disponibles-sugerencias"
-                    autoComplete="off"
-                    value={mesaBuscar}
-                    onFocus={() => setMostrarSugerenciasMesas(true)}
-                    onChange={(event) => {
-                      setMesaBuscar(event.target.value);
-                      setMesaConfirmar('');
-                      setMostrarSugerenciasMesas(true);
-                      setErrorConfirmar(null);
-                    }}
-                    disabled={cargandoMesas || mesasDisponibles.length === 0}
-                    placeholder={cargandoMesas ? 'Buscando mesas disponibles…' : 'Buscar por número, capacidad o ambiente'}
-                    className="w-full rounded-xl border border-[#E8E1DB] bg-white px-4 py-3 text-sm shadow-sm outline-none transition focus:border-[#A61E22] focus:ring-2 focus:ring-[#A61E22]/15 disabled:bg-[#F5F5F5]"
-                  />
-                  {mostrarSugerenciasMesas && mesasDisponibles.length > 0 && (
-                    <div
-                      id="mesas-disponibles-sugerencias"
-                      role="listbox"
-                      className="absolute z-20 mt-1 max-h-56 w-full overflow-y-auto rounded-xl border border-[#E8E1DB] bg-white shadow-lg"
-                    >
-                      {mesasCoincidentes.length > 0 ? mesasCoincidentes.map((mesa) => (
-                        <button
-                          key={mesa.mesaId}
-                          type="button"
-                          role="option"
-                          aria-selected={mesaConfirmar === String(mesa.mesaId)}
-                          onClick={() => {
-                            setMesaConfirmar(String(mesa.mesaId));
-                            setMesaBuscar(`Mesa ${mesa.numero} · ${mesa.capacidad} personas${mesa.ambiente ? ` · ${mesa.ambiente}` : ''}`);
-                            setMostrarSugerenciasMesas(false);
-                            setErrorConfirmar(null);
-                          }}
-                          className="w-full border-b border-[#F0EBE7] px-4 py-3 text-left text-sm last:border-0 hover:bg-[#FAF6F2]"
-                        >
-                          Mesa {mesa.numero} · {mesa.capacidad} personas{mesa.ambiente ? ` · ${mesa.ambiente}` : ''}
-                        </button>
-                      )) : (
-                        <p className="px-4 py-3 text-sm text-gray-500">No hay mesas que coincidan con la búsqueda.</p>
-                      )}
-                    </div>
-                  )}
-                </div>
-                {mesasDisponibles.length === 0 && !cargandoMesas && !errorConfirmar && (
-                  <span className="mt-2 block text-sm text-amber-700">No hay mesas disponibles para esta fecha, hora y grupo.</span>
-                )}
-              </label>
-              <label className="flex flex-col gap-2">
-                <span className="text-xs font-bold uppercase tracking-wider text-[#333333]/60">Observación</span>
-                <textarea
-                  value={observacionConfirmar}
-                  onChange={(event) => setObservacionConfirmar(event.target.value)}
-                  maxLength={200}
-                  className="min-h-24 resize-y rounded-xl border border-[#E8E1DB] bg-white px-4 py-3 text-sm outline-none transition focus:border-[#A61E22] focus:ring-2 focus:ring-[#A61E22]/15"
-                  placeholder="Indicaciones para el equipo o el cliente..."
-                />
-                <span className="text-right text-xs text-[#333333]/45">{observacionConfirmar.length}/200</span>
-              </label>
-              {errorConfirmar && (
-                <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
-                  {errorConfirmar}
-                </p>
-              )}
-              <div className="flex justify-end gap-3 border-t border-[#F0EBE7] pt-4">
-                <button
-                  type="button"
-                  onClick={() => setModalConfirmar(null)}
-                  className="rounded-xl border border-[#E8E1DB] px-5 py-2.5 text-sm font-semibold text-[#514A45] transition hover:bg-[#FAF6F2]"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="submit"
-                  disabled={!mesaConfirmar || cargandoMesas || guardandoConfirmacion}
-                  className="rounded-xl bg-[#A61E22] px-6 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-[#7F1518] disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  {guardandoConfirmacion ? 'Confirmando…' : 'Confirmar reserva'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
       {modalAnular && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-xs">
           <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
@@ -948,7 +845,7 @@ export function AdminReservasPage() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-xs">
           <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
             <h2 className="text-xl font-bold text-[#7F1518]">Registrar llegada · Reserva #{modalAtender.id}</h2>
-            <p className="mt-2 text-sm opacity-70">Al registrar la llegada, el cliente podrá elegir cómo quiere hacer su pedido.</p>
+            <p className="mt-2 text-sm opacity-70">Esta acción habilita al cliente para iniciar su pedido. La reserva quedará vinculada a la llegada registrada por el local.</p>
             <div className="mt-4 flex flex-wrap justify-end gap-2">
               <button
                 type="button"
@@ -990,8 +887,8 @@ export function AdminReservasPage() {
               Tolerancia de llegada
             </h2>
             <p className="mt-2 text-sm text-[#333333]/70">
-              Se marcarán ausentes las reservas confirmadas que no registren llegada al vencer este plazo.
-              El cambio aplica solo a reservas confirmadas posteriormente.
+              Se marcarán ausentes las reservas nuevas que no registren llegada al vencer este plazo.
+              El cambio aplica solo a las reservas creadas posteriormente.
             </p>
             <label className="mt-5 flex flex-col gap-2">
               <span className="text-xs font-bold uppercase tracking-wider text-[#333333]/60">

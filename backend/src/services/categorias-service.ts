@@ -10,6 +10,7 @@ import {
   actualizarCategoria,
   auditar,
   crearCategoria,
+  contarProductosTipoIncompatible,
   existeNombre,
   listarCategorias,
   obtenerCategoria,
@@ -50,6 +51,12 @@ export async function actualizarService(
   if (input.nombre && input.nombre.toLowerCase() !== actual.nombre.toLowerCase()) {
     if (await existeNombre(input.nombre, id)) {
       throw new CategoriaError('YA_EXISTE');
+    }
+  }
+  if (input.tipoProducto !== undefined && input.tipoProducto !== actual.tipoProducto) {
+    const incompatibles = await contarProductosTipoIncompatible(id, input.tipoProducto);
+    if (incompatibles > 0) {
+      throw new CategoriaError('PRODUCTOS_TIPO_INCOMPATIBLE', incompatibles);
     }
   }
   const cat = await actualizarCategoria(id, input, logeo, pc);

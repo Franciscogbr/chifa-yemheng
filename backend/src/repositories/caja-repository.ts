@@ -603,6 +603,7 @@ export async function cobrar(args: {
 
 export interface ClienteEmpresa {
   clienteId: number;
+  empresaId: number;
   razonSocial: string;
   ruc: string;
   nombreComercial: string | null;
@@ -634,11 +635,59 @@ export async function buscarClientesEmpresa(q: string): Promise<ClienteEmpresa[]
     const emp = r['empresa'] as Record<string, unknown> | null;
     return {
       clienteId: Number(r['id_cliente']),
+      empresaId: Number(r['id_empresa']),
       razonSocial: String(emp?.['razon_social'] ?? ''),
       ruc: String(emp?.['ruc'] ?? ''),
       nombreComercial: emp?.['nombre_comercial'] ? String(emp['nombre_comercial']) : null,
     };
   });
+}
+
+export async function obtenerOCrearEmpresaFactura(args: {
+  ruc: string;
+  razonSocial: string;
+  direccion: string;
+  usuarioId: number;
+}): Promise<number> {
+  const { data: existente, error: errorBusqueda } = await supabase
+    .from('empresa')
+    .select('id_empresa')
+    .eq('ruc', args.ruc)
+    .maybeSingle();
+  if (errorBusqueda) {
+    throw new Error(`DB_GET_FAIL: ${errorBusqueda.message}`);
+  }
+  if (existente) {
+    return Number((existente as Record<string, unknown>)['id_empresa']);
+  }
+
+  const { data: nueva, error: errorCreacion } = await supabase
+    .from('empresa')
+    .insert({
+      ruc: args.ruc,
+      razon_social: args.razonSocial,
+      direccion: args.direccion,
+      ...createAudit(String(args.usuarioId), ''),
+    })
+    .select('id_empresa')
+    .single();
+  if (errorCreacion) {
+    if (errorCreacion.code === '23505') {
+      const { data: reintentada, error: errorReintento } = await supabase
+        .from('empresa')
+        .select('id_empresa')
+        .eq('ruc', args.ruc)
+        .maybeSingle();
+      if (errorReintento) {
+        throw new Error(`DB_GET_FAIL: ${errorReintento.message}`);
+      }
+      if (reintentada) {
+        return Number((reintentada as Record<string, unknown>)['id_empresa']);
+      }
+    }
+    throw new Error(`DB_CREATE_FAIL: ${errorCreacion.message}`);
+  }
+  return Number((nueva as Record<string, unknown>)['id_empresa']);
 }
 
 /* ------------------------------ Cierre y arqueo ------------------------------ */
@@ -1161,7 +1210,10 @@ export interface ComprobanteHistorialPagina {
 }
 
 async function listarComprobantesVenta(
-  filtro: { clienteId: number } | { aperturaId: number },
+  filtro:
+    | { clienteId: number }
+    | { aperturaId: number }
+    | { aperturaIds: number[]; desde: string; hasta: string },
   offset: number,
   limit: number,
 ): Promise<ComprobanteHistorialPagina> {
@@ -1174,7 +1226,13 @@ async function listarComprobantesVenta(
     .order('id_venta', { ascending: false });
 
   if ('clienteId' in filtro) query = query.eq('id_cliente', filtro.clienteId);
-  else query = query.eq('id_aperturacaja', filtro.aperturaId);
+  else if ('aperturaId' in filtro) query = query.eq('id_aperturacaja', filtro.aperturaId);
+  else {
+    query = query
+      .in('id_aperturacaja', filtro.aperturaIds)
+      .gte('f_venta', filtro.desde)
+      .lt('f_venta', filtro.hasta);
+  }
 
   const { data: ventas, error: errorVentas, count } = await query.range(offset, offset + limit - 1);
   if (errorVentas) throw new Error(`DB_LIST_FAIL: ${errorVentas.message}`);
@@ -1225,6 +1283,96 @@ export function listarComprobantesCliente(
   limit: number,
 ): Promise<ComprobanteHistorialPagina> {
   return listarComprobantesVenta({ clienteId }, offset, limit);
+}
+
+export async function listarComprobantesMesaCliente(
+  clienteId: number,
+  pedidoId: number,
+): Promise<ComprobanteHistorialItem[]> {
+  const [cuentasResult, ventasClienteResult] = await Promise.all([
+    supabase
+      .from('cuenta_participante')
+      .select('id_venta')
+      .eq('id_pedido', pedidoId)
+      .eq('id_cliente', clienteId)
+      .not('id_venta', 'is', null),
+    supabase
+      .from('venta')
+      .select('id_venta, f_venta, tipodocumento, total, anulada')
+      .eq('id_pedido', pedidoId)
+      .eq('id_cliente', clienteId)
+      .eq('estado', 'A')
+      .eq('anulada', 'N')
+      .in('tipodocumento', ['01', '03'])
+      .order('f_venta', { ascending: false })
+      .order('id_venta', { ascending: false }),
+  ]);
+  if (cuentasResult.error) throw new Error(`DB_LIST_FAIL: ${cuentasResult.error.message}`);
+  if (ventasClienteResult.error) throw new Error(`DB_LIST_FAIL: ${ventasClienteResult.error.message}`);
+
+  const ventaIdsCuenta = [...new Set(
+    ((cuentasResult.data ?? []) as unknown as Record<string, unknown>[])
+      .map((cuenta) => Number(cuenta['id_venta']))
+      .filter((id) => Number.isSafeInteger(id) && id > 0),
+  )];
+  const ventasCuentaResult = ventaIdsCuenta.length > 0
+    ? await supabase
+        .from('venta')
+        .select('id_venta, f_venta, tipodocumento, total, anulada')
+        .eq('id_pedido', pedidoId)
+        .eq('estado', 'A')
+        .eq('anulada', 'N')
+        .in('tipodocumento', ['01', '03'])
+        .in('id_venta', ventaIdsCuenta)
+    : null;
+  if (ventasCuentaResult?.error) {
+    throw new Error(`DB_LIST_FAIL: ${ventasCuentaResult.error.message}`);
+  }
+
+  const ventas = new Map<number, Record<string, unknown>>();
+  for (const venta of [
+    ...((ventasClienteResult.data ?? []) as unknown as Record<string, unknown>[]),
+    ...((ventasCuentaResult?.data ?? []) as unknown as Record<string, unknown>[]),
+  ]) {
+    ventas.set(Number(venta['id_venta']), venta);
+  }
+  const filasVenta = [...ventas.values()].sort((a, b) => {
+    const fechaA = String(a['f_venta'] ?? '');
+    const fechaB = String(b['f_venta'] ?? '');
+    return fechaB.localeCompare(fechaA) || Number(b['id_venta']) - Number(a['id_venta']);
+  });
+  const idsVenta = filasVenta.map((venta) => Number(venta['id_venta']));
+  if (idsVenta.length === 0) return [];
+
+  const [boletasResult, facturasResult] = await Promise.all([
+    supabase.from('boleta').select('id_venta, serie, numero').eq('estado', 'A').in('id_venta', idsVenta),
+    supabase.from('factura').select('id_venta, serie, numero').eq('estado', 'A').in('id_venta', idsVenta),
+  ]);
+  if (boletasResult.error) throw new Error(`DB_LIST_FAIL: ${boletasResult.error.message}`);
+  if (facturasResult.error) throw new Error(`DB_LIST_FAIL: ${facturasResult.error.message}`);
+
+  const documentos = new Map<number, Record<string, unknown>>();
+  for (const documento of [
+    ...((boletasResult.data ?? []) as unknown as Record<string, unknown>[]),
+    ...((facturasResult.data ?? []) as unknown as Record<string, unknown>[]),
+  ]) {
+    documentos.set(Number(documento['id_venta']), documento);
+  }
+
+  return filasVenta.map((venta) => {
+    const idVenta = Number(venta['id_venta']);
+    const tipoDocumento = String(venta['tipodocumento']).trim() as '01' | '03';
+    const documento = documentos.get(idVenta);
+    return {
+      idVenta,
+      fecha: String(venta['f_venta'] ?? ''),
+      tipoDocumento,
+      serie: String(documento?.['serie'] ?? '').trim(),
+      numero: String(documento?.['numero'] ?? '').trim(),
+      total: Number(venta['total'] ?? 0),
+      anulada: venta['anulada'] === 'S',
+    };
+  });
 }
 
 export async function buscarComprobanteMesaCliente(
@@ -1330,6 +1478,36 @@ export function listarComprobantesTurno(
   limit: number,
 ): Promise<ComprobanteHistorialPagina> {
   return listarComprobantesVenta({ aperturaId }, offset, limit);
+}
+
+export async function listarComprobantesCajaDia(
+  cajaId: number,
+  usuarioId: number,
+  fecha: string,
+  offset: number,
+  limit: number,
+): Promise<ComprobanteHistorialPagina> {
+  const { data: aperturas, error } = await supabase
+    .from('apertura_caja')
+    .select('id_aperturacaja')
+    .eq('id_caja', cajaId)
+    .eq('id_usuario', usuarioId)
+    .eq('estado', 'A');
+  if (error) throw new Error(`DB_LIST_FAIL: ${error.message}`);
+
+  const aperturaIds = (aperturas ?? []).map((apertura) => Number(apertura.id_aperturacaja));
+  if (aperturaIds.length === 0) {
+    return { data: [], total: 0, offset, limit };
+  }
+
+  const inicioLima = Date.parse(`${fecha}T00:00:00-05:00`);
+  const finLima = inicioLima + 24 * 60 * 60 * 1000;
+  const fechaUtcSinZona = (timestamp: number) => new Date(timestamp).toISOString().slice(0, 19);
+  return listarComprobantesVenta({
+    aperturaIds,
+    desde: fechaUtcSinZona(inicioLima),
+    hasta: fechaUtcSinZona(finLima),
+  }, offset, limit);
 }
 
 export async function getComprobante(ventaId: number): Promise<ComprobanteData> {

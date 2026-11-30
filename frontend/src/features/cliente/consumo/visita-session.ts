@@ -11,6 +11,7 @@ export interface VisitaSesion {
   montoPagado: number;
   estado: 'ACTIVA' | 'PAGADA';
   cuentaSolicitada: boolean;
+  pedidoFinalizado?: boolean;
   mesaQr?: string;
 }
 
@@ -83,6 +84,7 @@ export function leerVisitaSesion(clienteId: number): VisitaSesion | null {
     const mesaQr = record['mesaQr'];
     const estado = record['estado'];
     const cuentaSolicitada = record['cuentaSolicitada'];
+    const pedidoFinalizado = record['pedidoFinalizado'];
     if (
       (typeof pedidoId !== 'number' && pedidoId !== null) ||
       (typeof pedidoId === 'number' &&
@@ -108,6 +110,7 @@ export function leerVisitaSesion(clienteId: number): VisitaSesion | null {
       !Number.isFinite(montoPagado) ||
       (estado !== undefined && estado !== 'ACTIVA' && estado !== 'PAGADA') ||
       (cuentaSolicitada !== undefined && typeof cuentaSolicitada !== 'boolean') ||
+      (pedidoFinalizado !== undefined && typeof pedidoFinalizado !== 'boolean') ||
       (mesaQr !== undefined && typeof mesaQr !== 'string')
     ) {
       localStorage.removeItem(key);
@@ -125,6 +128,7 @@ export function leerVisitaSesion(clienteId: number): VisitaSesion | null {
         ? estado
         : 'PAGADA',
       cuentaSolicitada: cuentaSolicitada === true,
+      ...(pedidoFinalizado === true ? { pedidoFinalizado: true } : {}),
       ...(typeof mesaQr === 'string' ? { mesaQr } : {}),
     };
   } catch {

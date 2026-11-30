@@ -104,7 +104,7 @@ Columnas:
 |---------|---------|
 | Producto | PRODUCTO Tipo P o B |
 | Insumos | Todos los insumos y cantidades de la receta |
-| Estado | Activa/Inactiva/Parcial |
+| Estado | Activa/Inactiva |
 | Acciones | Editar / Costo / Activar o desactivar |
 
 Fuente:
@@ -113,6 +113,11 @@ Fuente:
 RECETA agrupada por ID_PRODUCTO; la paginación se realiza por plato
 para que sus insumos no se separen entre páginas.
 ```
+
+El estado de la receta se guarda de forma independiente al estado de cada
+insumo. Activar o desactivar una receta no modifica sus relaciones; solo los
+insumos activos participan en el costo y consumo. Las relaciones inactivas se
+conservan como historial.
 
 ---
 
@@ -162,6 +167,9 @@ Los insumos seleccionados se cargan con toda la composición guardada. Se
 pueden añadir o quitar; solo la cantidad requerida es editable. El nombre del
 insumo en la grilla derecha es de solo lectura y la unidad se hereda del insumo.
 Al agregar un insumo, este desaparece de la grilla izquierda.
+
+Las líneas inactivas se conservan para historial, pero no participan en el
+costo calculado ni en la reserva o consumo de stock.
 
 La grilla de disponibles informa el stock actual de cada insumo y su unidad;
 esa cifra es informativa. La cantidad que requiere la receta se ingresa en la

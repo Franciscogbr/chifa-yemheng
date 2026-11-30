@@ -117,7 +117,7 @@ async function disponibilidadCombos(
     await Promise.all([
       supabase
         .from('producto')
-        .select('id_producto, tipo_producto, estado, disponible, controla_stock, stock_actual')
+        .select('id_producto, tipo_producto, estado, estado_receta, disponible, controla_stock, stock_actual')
         .in('id_producto', idsRelacionados),
       supabase
         .from('pedido_insumo_reserva')

@@ -18,6 +18,8 @@ import {
   postClienteRecalcular,
   postClienteTanda,
   postClienteComboTanda,
+  postClienteFinalizarPedido,
+  postClienteRetirarseMesa,
 } from '../controllers/cliente-pedidos-controller.js';
 import { clienteAuthGuard } from '../middlewares/cliente-auth-guard.js';
 
@@ -43,3 +45,5 @@ clientePedidosRouter.post('/:id/detalles', postClienteDetalle);
 clientePedidosRouter.post('/:id/recalcular', postClienteRecalcular);
 clientePedidosRouter.patch('/:id/modo-pago', patchClienteModoPago);
 clientePedidosRouter.patch('/cuenta', patchClienteCuenta);
+clientePedidosRouter.post('/finalizar', postClienteFinalizarPedido);
+clientePedidosRouter.post('/retirarse', postClienteRetirarseMesa);

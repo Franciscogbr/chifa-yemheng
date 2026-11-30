@@ -142,8 +142,9 @@ Estado='I', Disponible='N', stock 0, Tipo_Producto='I' (insumos).
 Fuente:
 
 ```text
-PRODUCTO (Estado='A', Disponible='S', Stock_Actual>Stock_Minimo
-o Controla_Stock='N', Tipo_Producto IN ('P','B'))
+PRODUCTO WHERE Estado='A' AND Disponible='S'
+AND (Controla_Stock='N' OR Stock_Actual>0)
+AND Tipo_Producto IN ('P','B')
 + CATEGORIA_PRODUCTO
 ```
 
@@ -222,7 +223,7 @@ GET /api/carta/{id}
 ```text
 PRODUCTO (Codigo, Nombre, ID_Categoria, ID_UnidadMedida,
 Tipo_Producto P/B/I, Precio, Tiempo_Prep, Controla_Stock,
-Stock_Actual, Stock_Minimo, IGV, Disponible S/N, Imagen, Estado)
+Stock_Actual, IGV, Disponible S/N, Imagen, Estado)
 CATEGORIA_PRODUCTO
 UNIDAD_MEDIDA (solo referencia)
 ```

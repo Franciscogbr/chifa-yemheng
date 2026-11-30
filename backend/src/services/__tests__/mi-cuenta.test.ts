@@ -4,6 +4,8 @@ const mocks = vi.hoisted(() => ({
   obtenerPedido: vi.fn(),
   saldoParticipante: vi.fn(),
   clienteParticipa: vi.fn(),
+  presenciaParticipante: vi.fn(),
+  participanteTieneConsumo: vi.fn(),
 }));
 
 vi.mock('../../repositories/pedidos-repository.js', () => ({
@@ -30,6 +32,8 @@ describe('miCuentaClienteService (S2, S3)', () => {
       id: 14, numero: '000123', mesaId: 12, clienteId: 99,
       modoPagoMesa: 'POR_CONSUMO', anulado: 'N', facturado: 'N',
     });
+    mocks.presenciaParticipante.mockResolvedValue(true);
+    mocks.participanteTieneConsumo.mockResolvedValue(false);
   });
 
   it('unun cliente no participante no ve la cuenta (NO_PARTICIPANTE)', async () => {
@@ -47,6 +51,7 @@ describe('miCuentaClienteService (S2, S3)', () => {
 
     await expect(miCuentaClienteService(14, 8)).resolves.toMatchObject({
       sinConsumo: true,
+      presente: true,
       cuenta: null,
       pedido: { id: 14, mesaId: 12 },
     });
@@ -55,6 +60,7 @@ describe('miCuentaClienteService (S2, S3)', () => {
   it('mantiene SIN_CUENTA si tiene platos propios pero no se encuentra su cuenta', async () => {
     mocks.clienteParticipa.mockResolvedValue(true);
     mocks.saldoParticipante.mockResolvedValue(null);
+    mocks.participanteTieneConsumo.mockResolvedValue(true);
     mocks.obtenerPedido.mockResolvedValue({
       id: 14, numero: '000123', mesaId: 12, clienteId: 99,
       modoPagoMesa: 'POR_CONSUMO', anulado: 'N', facturado: 'N',
@@ -66,6 +72,21 @@ describe('miCuentaClienteService (S2, S3)', () => {
           clienteId: 8,
         },
       ],
+    });
+
+    await expect(miCuentaClienteService(14, 8)).rejects.toMatchObject({
+      code: 'SIN_CUENTA',
+    });
+  });
+
+  it('no ofrece retiro cuando el consumo es un combo sin saldo de cuenta', async () => {
+    mocks.clienteParticipa.mockResolvedValue(true);
+    mocks.saldoParticipante.mockResolvedValue(null);
+    mocks.participanteTieneConsumo.mockResolvedValue(true);
+    mocks.obtenerPedido.mockResolvedValue({
+      id: 14, numero: '000123', mesaId: 12, clienteId: 99,
+      modoPagoMesa: 'POR_CONSUMO', anulado: 'N', facturado: 'N',
+      detalles: [],
     });
 
     await expect(miCuentaClienteService(14, 8)).rejects.toMatchObject({
@@ -100,5 +121,6 @@ describe('miCuentaClienteService (S2, S3)', () => {
     expect(result.pedido).toEqual({
       id: 14, mesaId: 12, modoPagoMesa: 'POR_CONSUMO', mesaLiquidada: false,
     });
+    expect(result.presente).toBe(true);
   });
 });

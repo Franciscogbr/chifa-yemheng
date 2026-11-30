@@ -52,11 +52,11 @@ Permite:
 - Crear productos.
 - Editar productos.
 - Activar o desactivar productos.
-- Gestionar disponibilidad.
-- Gestionar stock.
-- Gestionar precios.
+- Gestionar precio y disponibilidad para preparados y bebidas.
+- Gestionar stock directo para bebidas e insumos con control habilitado.
 - Gestionar imágenes.
-- Gestionar tiempos de preparación.
+- Gestionar tiempo de cocción solo para preparados.
+- Clasificar insumos usando valores almacenados en la base de datos.
 
 ---
 
@@ -189,6 +189,12 @@ Disponible
 No Disponible
 ```
 
+Este filtro no se muestra al filtrar Insumos.
+
+## Filtro Tipo y Clasificación
+
+El tipo limita las categorías disponibles. La clasificación solo se ofrece para Insumos y sus opciones se obtienen de valores guardados en la base de datos.
+
 ---
 
 ## Botón Buscar
@@ -214,17 +220,19 @@ Limpia filtros.
 | Nombre | Nombre comercial |
 | Categoría | Categoría asociada |
 | Tipo | P, B o I |
-| Precio | Precio de venta |
-| Stock Actual | Existencias |
-| Stock Mínimo | Mínimo permitido |
-| Disponible | Sí / No |
+| Clasificación | Solo Insumos |
+| Precio | Venta para Preparados y Bebidas |
+| Stock Actual | Bebidas e Insumos controlados |
+| Disponible | Solo Preparados y Bebidas |
 | Estado | Activo / Inactivo |
-| Tiempo Preparación | Minutos |
+| Tiempo Cocción | Solo Preparados |
 | Acciones | Editar / Activar / Desactivar |
 
 ---
 
 # Tipos de Producto
+
+Cada categoría admite un solo tipo de producto, configurado en el módulo de Categorías. El backend y la base de datos impiden asociar un producto a una categoría de otro tipo.
 
 ## P
 
@@ -271,6 +279,8 @@ Arroz
 Pollo
 Aceite
 ```
+
+Los Insumos usan costo, unidad, stock opcional y clasificación. No se publican en la carta ni tienen precio de venta o tiempo de cocción.
 
 ---
 
@@ -329,6 +339,12 @@ Obligatorio:
 ```text
 Sí
 ```
+
+Solo se listan categorías activas configuradas para el tipo seleccionado.
+
+### Clasificación
+
+Solo se muestra para Insumos. Las opciones existentes se consultan desde la base de datos; se puede escribir un valor nuevo.
 
 ---
 
@@ -426,19 +442,11 @@ Tipo:
 Switch
 ```
 
+Se muestra para Bebidas e Insumos, no para Preparados.
+
 ---
 
 ### Stock Actual
-
-Tipo:
-
-```text
-Número
-```
-
----
-
-### Stock Mínimo
 
 Tipo:
 
@@ -463,6 +471,8 @@ Unidad:
 ```text
 Minutos
 ```
+
+Se muestra y guarda solo para Preparados.
 
 ---
 
@@ -778,11 +788,3 @@ Then el sistema deniega la operación
 ```
 
 ---
-
-## Escenario 5
-
-```gherkin
-Given un producto con stock menor al mínimo
-When se visualiza el listado
-Then el sistema muestra una alerta visual de stock bajo
-```

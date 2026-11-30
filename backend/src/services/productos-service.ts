@@ -9,14 +9,19 @@ import type {
 import {
   actualizarProducto,
   auditar,
-  categoriaActiva,
+  categoriaActivaParaTipo,
   crearProducto,
+  listarClasificacionesInsumos,
   listarProductos,
   obtenerProducto,
 } from '../repositories/productos-repository.js';
 
 export function listarService(q: ProductoQuery): Promise<ProductoLista> {
   return listarProductos(q);
+}
+
+export function listarClasificacionesService(): Promise<string[]> {
+  return listarClasificacionesInsumos();
 }
 
 export async function obtenerService(id: number): Promise<Producto> {
@@ -33,7 +38,7 @@ export async function crearService(
   logeo: string,
   pc = '',
 ): Promise<Producto> {
-  if (!(await categoriaActiva(input.categoriaId))) {
+  if (!(await categoriaActivaParaTipo(input.categoriaId, input.tipo))) {
     throw new ProductoError('CATEGORIA_INVALIDA');
   }
   const prod = await crearProducto(input, logeo, pc);
@@ -52,10 +57,18 @@ export async function actualizarService(
   if (!actual) {
     throw new ProductoError('NOT_FOUND');
   }
-  if (input.categoriaId !== undefined && !(await categoriaActiva(input.categoriaId))) {
+  const tipo = input.tipo ?? actual.tipo;
+  const categoriaId = input.categoriaId ?? actual.categoriaId;
+  if (
+    (input.categoriaId !== undefined || input.tipo !== undefined) &&
+    !(await categoriaActivaParaTipo(categoriaId, tipo))
+  ) {
     throw new ProductoError('CATEGORIA_INVALIDA');
   }
-  const prod = await actualizarProducto(id, input, logeo, pc);
+  if ((tipo !== 'I' && input.clasificacion) || (tipo !== 'P' && input.tiempo && input.tiempo > 0)) {
+    throw new ProductoError('VALIDATION_ERROR');
+  }
+  const prod = await actualizarProducto(id, { ...input, tipo }, logeo, pc);
   if (!prod) {
     throw new ProductoError('NOT_FOUND');
   }

@@ -1,13 +1,21 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => ({ from: vi.fn(), rpc: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  from: vi.fn(),
+  rpc: vi.fn(),
+  disponibilidad: vi.fn(),
+}));
 
 vi.mock('../config/supabase.js', () => ({
   supabase: { from: mocks.from, rpc: mocks.rpc },
 }));
+vi.mock('./reservas-repository.js', () => ({
+  verificarDisponibilidad: mocks.disponibilidad,
+}));
 
 import {
   cancelarReservaCliente,
+  listarMesasReservaCliente,
   obtenerContinuacionReservaCliente,
 } from './cliente-reservas-repository.js';
 import { abrirComandaReservaCliente } from './pedidos-repository.js';
@@ -30,9 +38,57 @@ function queryResult(result: { data: unknown; error: null }) {
 beforeEach(() => {
   mocks.from.mockReset();
   mocks.rpc.mockReset();
+  mocks.disponibilidad.mockReset();
+});
+
+describe('mapa de mesas para la reserva del cliente', () => {
+  it('devuelve mesas disponibles solo para la reserva del titular y antes de abrir la comanda', async () => {
+    const reservaQuery = queryResult({
+      data: {
+        id_reserva: 17,
+        id_mesa: 9,
+        f_reserva: '2026-11-13T16:00:00',
+        n_personas: 4,
+        situacion: 'A',
+        f_llegada: '2026-11-13T16:00:00Z',
+      },
+      error: null,
+    });
+    const pedidoQuery = queryResult({ data: null, error: null });
+    const mesas = [{ mesaId: 10, disponible: true }];
+    mocks.from.mockReturnValueOnce(reservaQuery).mockReturnValueOnce(pedidoQuery);
+    mocks.disponibilidad.mockResolvedValueOnce(mesas);
+
+    await expect(listarMesasReservaCliente(17, 42)).resolves.toEqual({
+      mesaAsignadaId: 9,
+      mesas,
+    });
+
+    expect(reservaQuery.eq).toHaveBeenNthCalledWith(1, 'id_reserva', 17);
+    expect(reservaQuery.eq).toHaveBeenNthCalledWith(2, 'id_cliente', 42);
+    expect(mocks.disponibilidad).toHaveBeenCalledWith({
+      fecha: '2026-11-13',
+      hora: '16:00',
+      comensales: 4,
+    }, 17);
+  });
 });
 
 describe('continuación de reserva del cliente', () => {
+  it('does not allow a confirmed reservation to continue before staff records arrival', async () => {
+    const reservaQuery = queryResult({
+      data: { id_reserva: 17, id_mesa: 9, situacion: 'C', f_llegada: null, canal_atencion: null },
+      error: null,
+    });
+    mocks.from.mockReturnValueOnce(reservaQuery);
+
+    await expect(obtenerContinuacionReservaCliente(17, 42))
+      .rejects.toMatchObject({
+        code: 'RESERVA_CONTINUAR_NO_DISPONIBLE',
+      });
+    expect(mocks.from).toHaveBeenCalledTimes(1);
+  });
+
   it('devuelve la mesa asignada cuando la reserva atendida aún no tiene pedido', async () => {
     const reservaQuery = queryResult({
       data: { id_reserva: 17, id_mesa: 9, situacion: 'A', f_llegada: '2026-11-13T16:00:00Z', canal_atencion: null },

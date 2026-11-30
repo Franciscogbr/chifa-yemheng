@@ -21,6 +21,7 @@ export async function crearMovimientoService(input: MovimientoCreate, usuarioId:
     if (msg.includes('PRODUCTO_INVALIDO')) throw new InventarioError('PRODUCTO_INVALIDO');
     if (msg.includes('STOCK_INSUFICIENTE')) throw new InventarioError('STOCK_INSUFICIENTE');
     if (msg.includes('STOCK_RESERVADO')) throw new InventarioError('STOCK_RESERVADO');
+    if (msg.includes('STOCK_NO_CONTROLADO')) throw new InventarioError('STOCK_NO_CONTROLADO');
     throw err;
   }
 }
@@ -60,6 +61,8 @@ export async function actualizarRecetaService(productoId: number, input: RecetaE
     if (msg.includes('RECETA_DUPLICADA')) throw new InventarioError('RECETA_DUPLICADA');
     if (msg.includes('PRODUCTO_INVALIDO')) throw new InventarioError('PRODUCTO_INVALIDO');
     if (msg.includes('INSUMO_INVALIDO')) throw new InventarioError('INSUMO_INVALIDO');
+    if (msg.includes('RECETA_SIN_INSUMOS_ACTIVOS')) throw new InventarioError('RECETA_SIN_INSUMOS_ACTIVOS');
+    if (msg.includes('RECETA_NO_CONFIGURADA')) throw new InventarioError('NOT_FOUND');
     throw err;
   }
 }
@@ -72,14 +75,15 @@ export async function getCostoRecetaService(q: RecetaCostoQuery): Promise<Receta
   const { data: grupos } = await listarRecetas({ page: 1, limit: 1, productoId: q.productoId });
 
   const grupo = grupos[0];
-  if (!grupo || grupo.insumos.length === 0) {
+  const insumosActivos = grupo?.insumos.filter((insumo) => insumo.estado === 'A') ?? [];
+  if (!grupo || insumosActivos.length === 0) {
     throw new Error('RECETA_NO_ENCONTRADA');
   }
 
   const detalles: RecetaCostoDetalle[] = [];
   let costoTotal = 0;
 
-  for (const receta of grupo.insumos) {
+  for (const receta of insumosActivos) {
     const insumo = await obtenerProducto(receta.insumoId);
     if (!insumo) {
       continue;

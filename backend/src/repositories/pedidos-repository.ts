@@ -21,6 +21,7 @@ interface DetalleRow {
   f_entrega_mozo: string | null;
   id_usuario_entrega: number | null;
   id_cliente: number | null;
+  id_cuenta: number | null;
   estado: string;
   id_pedido_combo: number | null;
   id_combo: number | null;
@@ -87,7 +88,7 @@ const SELECT_PEDIDO =
   'id_pedido, numero_pedido, id_cliente, id_mesa, id_tipopedido, canal_origen, modo_pago_mesa, id_estadopedido, id_usuario, id_empleado, f_pedido, f_cierre, n_comensales, subtotal, descuento, servicio, igv, total, facturado, anulado, motivo_anulacion, observacion, estado, tipo_pedido(n_tipopedido), estado_pedido(descripcion), mesa(numero)';
 
 const SELECT_DETALLE =
-  'id_detallepedido, id_pedido, id_producto, cantidad, precio_unitario, descuento, sub_total, nota_cocina, estado_preparacion, es_cortesia, f_solicitud, f_atencion, f_entrega_mozo, id_usuario_entrega, id_cliente, estado, id_pedido_combo, id_combo, nombre_combo_snapshot, combo_numero_unidad, producto:producto!fk_detpedido_producto(n_producto)';
+  'id_detallepedido, id_pedido, id_producto, cantidad, precio_unitario, descuento, sub_total, nota_cocina, estado_preparacion, es_cortesia, f_solicitud, f_atencion, f_entrega_mozo, id_usuario_entrega, id_cliente, id_cuenta, estado, id_pedido_combo, id_combo, nombre_combo_snapshot, combo_numero_unidad, producto:producto!fk_detpedido_producto(n_producto)';
 
 const SELECT_PEDIDO_COCINA = `${SELECT_PEDIDO}, detalle_pedido(${SELECT_DETALLE})`;
 
@@ -111,7 +112,14 @@ function lanzarErrorComanda(error: { message: string }, fallback: string): never
     'CIERRE_MESA_NO_DISPONIBLE',
     'CUENTA_NO_SOLICITADA',
     'CUENTA_NO_DISPONIBLE',
+    'PARTICIPANTE_RETIRADO',
+    'TIENE_CONSUMO',
     'PLATOS_PENDIENTES',
+    'ASIGNACION_INVALIDA',
+    'ASIGNACION_DUPLICADA',
+    'ASIGNACION_INCOMPLETA',
+    'CONSUMO_NO_ENCONTRADO',
+    'CONSUMO_YA_COBRADO',
     'RESERVA_REQUIERE_ID',
     'RESERVA_NOT_FOUND',
     'RESERVA_MESA_NO_COINCIDE',
@@ -155,6 +163,7 @@ function mapDetalle(row: DetalleRow): DetallePedido {
     fechaAtencion: row.f_atencion,
     fechaEntregaMozo: row.f_entrega_mozo,
     clienteId: row.id_cliente,
+    cuentaId: row.id_cuenta == null ? null : Number(row.id_cuenta),
     estadoRegistro: (row.estado ?? 'A') as DetallePedido['estadoRegistro'],
     pedidoComboId: row.id_pedido_combo ?? null,
     comboId: row.id_combo ?? null,
@@ -207,7 +216,7 @@ async function adjuntarDetallesYCombos(pedidos: Pedido[]): Promise<void> {
       .order('f_solicitud', { ascending: true }),
     supabase
       .from('pedido_combo')
-      .select('id_pedido_combo, id_pedido, id_cliente, nombre_combo, cantidad, precio_unitario, subtotal')
+      .select('id_pedido_combo, id_pedido, id_cliente, id_cuenta, nombre_combo, cantidad, precio_unitario, subtotal')
       .in('id_pedido', pedidoIds)
       .eq('estado', 'A'),
   ]);
@@ -230,6 +239,7 @@ async function adjuntarDetallesYCombos(pedidos: Pedido[]): Promise<void> {
     id_pedido_combo: number;
     id_pedido: number;
     id_cliente: number | null;
+    id_cuenta: number | null;
     nombre_combo: string;
     cantidad: number | string;
     precio_unitario: number | string;
@@ -243,6 +253,7 @@ async function adjuntarDetallesYCombos(pedidos: Pedido[]): Promise<void> {
       precioUnitario: Number(row.precio_unitario),
       subTotal: Number(row.subtotal),
       clienteId: row.id_cliente,
+      cuentaId: row.id_cuenta == null ? null : Number(row.id_cuenta),
     });
     combosPorPedido.set(row.id_pedido, combos);
   }
@@ -897,6 +908,30 @@ export async function clienteParticipa(pedidoId: number, clienteId: number): Pro
   return data != null;
 }
 
+export async function presenciaParticipante(pedidoId: number, clienteId: number): Promise<boolean> {
+  const { data, error } = await supabase
+    .from('pedido_participante')
+    .select('fecha_salida')
+    .eq('id_pedido', pedidoId)
+    .eq('id_cliente', clienteId)
+    .maybeSingle();
+  if (error) {
+    throw new Error(`DB_GET_FAIL: ${error.message}`);
+  }
+  return data != null && (data as { fecha_salida: string | null }).fecha_salida === null;
+}
+
+export async function participanteTieneConsumo(pedidoId: number, clienteId: number): Promise<boolean> {
+  const { data, error } = await supabase.rpc('fn_participante_tiene_consumo', {
+    p_pedido: pedidoId,
+    p_cliente: clienteId,
+  });
+  if (error) {
+    throw new Error(`DB_GET_FAIL: ${error.message}`);
+  }
+  return data === true;
+}
+
 export async function registrarParticipanteMesa(
   pedidoId: number,
   clienteId: number,
@@ -923,6 +958,16 @@ export async function registrarParticipanteMesa(
   };
 }
 
+export async function retirarParticipanteMesa(pedidoId: number, clienteId: number): Promise<void> {
+  const { error } = await supabase.rpc('fn_retirar_participante_mesa', {
+    p_pedido: pedidoId,
+    p_cliente: clienteId,
+  });
+  if (error) {
+    lanzarErrorComanda(error, 'DB_RETIRAR_PARTICIPANTE_FAIL');
+  }
+}
+
 export async function listarParticipantesPedido(pedidoId: number): Promise<ParticipantePedido[]> {
   const participantes = await listarParticipantesPedidos([pedidoId]);
   return participantes.get(pedidoId) ?? [];
@@ -937,7 +982,7 @@ export async function listarParticipantesPedidos(
   }
   const { data, error } = await supabase
     .from('pedido_participante')
-    .select('id_pedido, id_cliente, es_organizador, cliente:cliente(es_comensal_temporal, persona(nombre, ap_paterno, ap_materno))')
+    .select('id_pedido, id_cliente, es_organizador, pedido_finalizado, fecha_salida, cliente:cliente(es_comensal_temporal, persona(nombre, ap_paterno, ap_materno))')
     .in('id_pedido', pedidoIds)
     .order('id_cliente', { ascending: true });
   if (error) {
@@ -950,6 +995,8 @@ export async function listarParticipantesPedidos(
     id_pedido: number;
     id_cliente: number;
     es_organizador: boolean;
+    pedido_finalizado: boolean;
+    fecha_salida?: string | null;
     cliente: {
       es_comensal_temporal?: boolean;
       persona: { nombre: string; ap_paterno: string | null; ap_materno: string | null } | null;
@@ -968,6 +1015,8 @@ export async function listarParticipantesPedidos(
         : `Cliente ${row.id_cliente}`,
       esOrganizador: row.es_organizador,
       esComensalTemporal: cliente?.es_comensal_temporal === true,
+      pedidoFinalizado: row.pedido_finalizado === true,
+      presente: row.fecha_salida === null || row.fecha_salida === undefined,
     });
   }
   return result;
@@ -1138,6 +1187,57 @@ export async function pedirCuentaParticipante(pedidoId: number, clienteId: numbe
   }
 }
 
+export async function solicitarCuentaCaja(pedidoId: number, clienteId: number): Promise<void> {
+  const { error } = await supabase.rpc('fn_solicitar_cuenta_caja', {
+    p_pedido: pedidoId,
+    p_cliente: clienteId,
+  });
+  if (error) {
+    lanzarErrorComanda(error, 'DB_SOLICITAR_CUENTA_CAJA_FAIL');
+  }
+}
+
+export async function asignarConsumosCaja(
+  pedidoId: number,
+  asignaciones: {
+    clienteId: number | null;
+    detalleUnidades: { id: number; cantidad: number }[];
+    comboIds: number[];
+  }[],
+): Promise<void> {
+  const { error } = await supabase.rpc('fn_asignar_consumos_caja_unidades_parcial', {
+    p_pedido: pedidoId,
+    p_asignaciones: asignaciones,
+  });
+  if (error) {
+    lanzarErrorComanda(error, 'DB_ASIGNAR_CONSUMOS_FAIL');
+  }
+}
+
+export async function finalizarPedidoParticipante(pedidoId: number, clienteId: number): Promise<void> {
+  const { error } = await supabase.rpc('fn_finalizar_pedido_participante', {
+    p_pedido: pedidoId,
+    p_cliente: clienteId,
+  });
+  if (error) {
+    lanzarErrorComanda(error, 'DB_FINALIZAR_PEDIDO_FAIL');
+  }
+}
+
+export async function finalizarParticipantesCaja(
+  pedidoId: number,
+  clienteId?: number,
+): Promise<number> {
+  const { data, error } = await supabase.rpc('fn_finalizar_pedidos_mesa_caja', {
+    p_pedido: pedidoId,
+    p_cliente: clienteId ?? null,
+  });
+  if (error) {
+    lanzarErrorComanda(error, 'DB_FINALIZAR_PEDIDOS_CAJA_FAIL');
+  }
+  return Number(data ?? 0);
+}
+
 export async function pedidosAbiertosPorMesa(mesaId: number): Promise<Pedido[]> {
   const { data, error } = await supabase
     .from('pedido')
@@ -1187,7 +1287,7 @@ export async function listarPedidosCocina(): Promise<Pedido[]> {
   );
 }
 
-/** Pedidos de salón que solicitaron la cuenta y están listos para Caja. */
+/** Pedidos de mesas activas con consumos por cobrar o cuentas solicitadas. */
 export async function listarPedidosPorCobrar(): Promise<Pedido[]> {
   const pedidos = await listarPedidosCocina();
   const mesaIds = Array.from(
@@ -1205,18 +1305,29 @@ export async function listarPedidosPorCobrar(): Promise<Pedido[]> {
     throw new Error(`DB_LIST_FAIL: ${error.message}`);
   }
 
-  const mesasPorCobrar = new Set(
+  const estadosMesa = new Map(
     ((data ?? []) as unknown as {
       id_mesa: number;
       estado_mesa: { descripcion: string } | { descripcion: string }[] | null;
-    }[])
-      .filter((mesa) => {
-        const estado = Array.isArray(mesa.estado_mesa)
-          ? mesa.estado_mesa[0]?.descripcion
-          : mesa.estado_mesa?.descripcion;
-        return estado === 'POR COBRAR';
-      })
-      .map((mesa) => Number(mesa.id_mesa)),
+    }[]).map((mesa) => {
+      const estado = Array.isArray(mesa.estado_mesa)
+        ? mesa.estado_mesa[0]?.descripcion
+        : mesa.estado_mesa?.descripcion;
+      return [Number(mesa.id_mesa), estado?.trim().toUpperCase() ?? ''];
+    }),
+  );
+  const mesasActivas = new Set(
+    [...estadosMesa]
+      .filter(([, estado]) => estado === 'OCUPADA' || estado === 'POR COBRAR')
+      .map(([mesaId]) => mesaId),
+  );
+  const mesasPorCobrar = new Set(
+    [...estadosMesa]
+      .filter(([, estado]) => estado === 'POR COBRAR')
+      .map(([mesaId]) => mesaId),
+  );
+  const participantesPorPedido = await listarParticipantesPedidos(
+    pedidos.map((pedido) => pedido.id),
   );
 
   const { data: cuentasSolicitadas, error: cuentasError } = await supabase
@@ -1237,21 +1348,26 @@ export async function listarPedidosPorCobrar(): Promise<Pedido[]> {
 
   const pendientes = pedidos.filter((pedido) =>
     pedido.mesaId != null &&
-    (mesasPorCobrar.has(pedido.mesaId) || (solicitadasPorPedido.get(pedido.id)?.size ?? 0) > 0),
+    mesasActivas.has(pedido.mesaId) &&
+    (
+      mesasPorCobrar.has(pedido.mesaId) ||
+      (solicitadasPorPedido.get(pedido.id)?.size ?? 0) > 0 ||
+      (pedido.canalOrigen === 'QR' &&
+        (participantesPorPedido.get(pedido.id) ?? []).some((participante) => participante.presente)) ||
+      (pedido.modoPagoMesa === 'POR_CONSUMO' &&
+        (pedido.detalles ?? []).some((detalle) => detalle.estadoRegistro === 'A'))
+    ),
   );
   if (pendientes.length === 0) {
     return [];
   }
 
   const pedidoIds = pendientes.map((pedido) => pedido.id);
-  const [porPedido, { data: combosData, error: combosError }] = await Promise.all([
-    listarParticipantesPedidos(pedidoIds),
-    supabase
-      .from('pedido_combo')
-      .select('id_pedido_combo, id_pedido, id_cliente, nombre_combo, cantidad, precio_unitario, subtotal')
-      .in('id_pedido', pedidoIds)
-      .eq('estado', 'A'),
-  ]);
+  const { data: combosData, error: combosError } = await supabase
+    .from('pedido_combo')
+    .select('id_pedido_combo, id_pedido, id_cliente, id_cuenta, nombre_combo, cantidad, precio_unitario, subtotal')
+    .in('id_pedido', pedidoIds)
+    .eq('estado', 'A');
   if (combosError) {
     throw new Error(`DB_LIST_FAIL: ${combosError.message}`);
   }
@@ -1261,6 +1377,7 @@ export async function listarPedidosPorCobrar(): Promise<Pedido[]> {
     id_pedido_combo: number;
     id_pedido: number;
     id_cliente: number | null;
+    id_cuenta: number | null;
     nombre_combo: string;
     cantidad: number | string;
     precio_unitario: number | string;
@@ -1274,13 +1391,48 @@ export async function listarPedidosPorCobrar(): Promise<Pedido[]> {
       precioUnitario: Number(combo.precio_unitario),
       subTotal: Number(combo.subtotal),
       clienteId: combo.id_cliente == null ? null : Number(combo.id_cliente),
+      cuentaId: combo.id_cuenta == null ? null : Number(combo.id_cuenta),
     });
     combosPorPedido.set(combo.id_pedido, combos);
   }
 
+  const cuentaIds = Array.from(new Set([
+    ...pendientes.flatMap((pedido) => (pedido.detalles ?? [])
+      .flatMap((detalle) => detalle.cuentaId == null ? [] : [detalle.cuentaId])),
+    ...Array.from(combosPorPedido.values()).flatMap((combos) =>
+      combos.flatMap((combo) => combo.cuentaId == null ? [] : [combo.cuentaId])),
+  ]));
+  const clientePorCuenta = new Map<number, number>();
+  if (cuentaIds.length > 0) {
+    const { data: cuentas, error: cuentasLookupError } = await supabase
+      .from('cuenta_participante')
+      .select('id, id_cliente')
+      .in('id', cuentaIds);
+    if (cuentasLookupError) {
+      throw new Error(`DB_LIST_FAIL: ${cuentasLookupError.message}`);
+    }
+    for (const cuenta of (cuentas ?? []) as { id: number; id_cliente: number }[]) {
+      clientePorCuenta.set(Number(cuenta.id), Number(cuenta.id_cliente));
+    }
+  }
+
   const conSaldos = await Promise.all(pendientes.map(async (pedido) => {
-    const participantes = distribuirConsumoPedido(pedido, porPedido.get(pedido.id) ?? []);
-    const combos = combosPorPedido.get(pedido.id) ?? [];
+    pedido.detalles = (pedido.detalles ?? []).map((detalle) => ({
+      ...detalle,
+      cuentaClienteId: detalle.cuentaId == null
+        ? null
+        : clientePorCuenta.get(detalle.cuentaId) ?? null,
+    }));
+    const participantes = distribuirConsumoPedido(
+      pedido,
+      participantesPorPedido.get(pedido.id) ?? [],
+    );
+    const combos = (combosPorPedido.get(pedido.id) ?? []).map((combo) => ({
+      ...combo,
+      cuentaClienteId: combo.cuentaId == null
+        ? null
+        : clientePorCuenta.get(combo.cuentaId) ?? null,
+    }));
     if (pedido.modoPagoMesa !== 'POR_CONSUMO') {
       return { ...pedido, participantes, combos };
     }
@@ -1292,13 +1444,16 @@ export async function listarPedidosPorCobrar(): Promise<Pedido[]> {
       participante,
       saldo: await saldoParticipante(pedido.id, participante.clienteId),
     })));
-    const abiertas = cuentas
-      .filter(({ saldo }) => saldo?.estadoCuenta === 'ABIERTA' && saldo.saldoPendiente > 0)
-      .filter(({ participante }) => seSolicitoTodaLaMesa || solicitadas?.has(participante.clienteId) === true)
-      .map(({ participante, saldo }) => ({
+    const abiertas = cuentas.map(({ participante, saldo }) => ({
         ...participante,
-        consumoEstimado: saldo?.saldoPendiente ?? 0,
-        cuentaSolicitada: seSolicitoTodaLaMesa || solicitadas?.has(participante.clienteId) === true,
+        consumoEstimado: saldo?.estadoCuenta === 'PAGADA'
+          ? 0
+          : saldo?.saldoPendiente ?? participante.consumoEstimado ?? 0,
+        cuentaPagada: saldo?.estadoCuenta === 'PAGADA',
+        idVenta: saldo?.idVenta ?? null,
+        cuentaSolicitada: seSolicitoTodaLaMesa ||
+          solicitadas?.has(participante.clienteId) === true ||
+          saldo?.cuentaSolicitada === true,
       }));
     return {
       ...pedido,
@@ -1307,7 +1462,36 @@ export async function listarPedidosPorCobrar(): Promise<Pedido[]> {
       combos,
     };
   }));
-  return conSaldos.filter((pedido) =>
-    pedido.modoPagoMesa !== 'POR_CONSUMO' || (pedido.participantes?.length ?? 0) > 0,
-  );
+  return conSaldos.filter((pedido) => {
+    if (pedido.modoPagoMesa !== 'POR_CONSUMO') return true;
+
+    const hayParticipantePresente = (pedido.participantes ?? []).some(
+      (participante) => participante.presente,
+    );
+    const clientesPagados = new Set(
+      (pedido.participantes ?? [])
+        .filter((participante) => participante.cuentaPagada)
+        .map((participante) => participante.clienteId),
+    );
+    const saldoPendiente = (pedido.participantes ?? []).some(
+      (participante) => !participante.cuentaPagada && participante.consumoEstimado > 0,
+    );
+    const platosPendientes = (pedido.detalles ?? []).some((detalle) => {
+      const importe = Number(detalle.subTotal || detalle.cantidad * detalle.precioUnitario);
+      const clienteId = detalle.cuentaClienteId ?? detalle.clienteId;
+      return detalle.estadoRegistro === 'A'
+        && detalle.estadoPreparacion !== 'A'
+        && detalle.esCortesia !== 'S'
+        && !detalle.pedidoComboId
+        && importe > 0
+        && (clienteId == null || !clientesPagados.has(clienteId));
+    });
+    const combosPendientes = (pedido.combos ?? []).some((combo) => {
+      const clienteId = combo.cuentaClienteId ?? combo.clienteId;
+      return combo.subTotal > 0
+        && (clienteId == null || !clientesPagados.has(clienteId));
+    });
+
+    return hayParticipantePresente || saldoPendiente || platosPendientes || combosPendientes;
+  });
 }

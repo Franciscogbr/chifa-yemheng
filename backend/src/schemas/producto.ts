@@ -12,18 +12,25 @@ export const productoQuerySchema = z.object({
   estado: estadoSchema.optional(),
   disponible: z.enum(['S', 'N']).optional(),
   tipo: tipoSchema.optional(),
+}).superRefine((query, context) => {
+  if (query.clasificacion && query.tipo !== 'I') {
+    context.addIssue({
+      code: 'custom',
+      path: ['clasificacion'],
+      message: 'La clasificación solo se filtra para Insumos.',
+    });
+  }
 });
 
-export const productoCreateSchema = z.object({
+const productoFieldsSchema = z.object({
   nombre: z.string().min(1).max(50),
   categoriaId: z.number().int().positive(),
   unidadId: z.number().int().positive(),
   tipo: tipoSchema.default('P'),
-  clasificacion: z.string().max(30).optional(),
+  clasificacion: z.string().max(30).nullable().optional(),
   precio: z.number().min(0),
   costo: z.number().min(0).default(0),
   stock: z.number().min(0).default(0),
-  stockMin: z.number().min(0).default(0),
   controlaStock: z.boolean().default(false),
   tiempo: z.number().int().min(0).optional(),
   disponible: z.boolean().default(true),
@@ -33,13 +40,37 @@ export const productoCreateSchema = z.object({
   estado: estadoSchema.default('A'),
 });
 
-export const productoUpdateSchema = productoCreateSchema.partial().omit({
+function validarCamposPorTipo(
+  producto: { tipo?: 'P' | 'B' | 'I'; clasificacion?: string | null; tiempo?: number },
+  context: z.RefinementCtx,
+): void {
+  if (producto.tipo && producto.tipo !== 'I' && producto.clasificacion) {
+    context.addIssue({
+      code: 'custom',
+      path: ['clasificacion'],
+      message: 'La clasificación solo aplica a Insumos.',
+    });
+  }
+  if (producto.tipo && producto.tipo !== 'P' && producto.tiempo && producto.tiempo > 0) {
+    context.addIssue({
+      code: 'custom',
+      path: ['tiempo'],
+      message: 'El tiempo de cocción solo aplica a Preparados.',
+    });
+  }
+}
+
+export const productoCreateSchema = productoFieldsSchema.superRefine(validarCamposPorTipo);
+
+const productoUpdateFieldsSchema = productoFieldsSchema.partial().omit({
   categoriaId: true,
   unidadId: true,
 }).extend({
   categoriaId: z.number().int().positive().optional(),
   unidadId: z.number().int().positive().optional(),
 });
+
+export const productoUpdateSchema = productoUpdateFieldsSchema.superRefine(validarCamposPorTipo);
 
 export const productoEstadoSchema = z.object({
   estado: estadoSchema,

@@ -1,25 +1,36 @@
 import { useEffect, useState } from 'react';
 import { NumericInput } from './numeric-input';
 import { motion } from 'framer-motion';
-import { ArrowRight, Minus, Plus, CalendarCheck, CalendarDays, ClipboardCheck, Clock3, Coins, MessageSquareText, UsersRound, X } from 'lucide-react';
+import { ArrowRight, Minus, Plus, CalendarCheck, CalendarDays, Check, ClipboardCheck, Clock3, Coins, Loader2, MapPin, MessageSquareText, Pencil, UsersRound, X } from 'lucide-react';
 import { fmtDate, fmtPEN, errText } from '../lib/format';
 import { API_URL } from '../lib/api-url';
 import { Txt } from './Icon';
 import type { Reserva } from '../types/db';
 
-const SIT: Record<string, [string, string]> = { P: ['Pendiente', 'warn'], C: ['Confirmada', 'ok'], A: ['Atendida', 'ok'], X: ['Cancelada', 'bad'], N: ['Ausente', 'bad'] };
+const SIT: Record<string, [string, string]> = { P: ['Pendiente de llegada', 'warn'], C: ['Confirmada · espera llegada', 'ok'], A: ['Atendida', 'ok'], X: ['Cancelada', 'bad'], N: ['Ausente', 'bad'] };
+
+interface MesaReservaOption {
+  mesaId: number;
+  numero: string;
+  capacidad: number;
+  ambiente: string;
+  disponible: boolean;
+  razon?: string;
+}
 
 export function ReservaCard({
   r,
   nombre,
   onContinuar,
   onCancelar,
+  onEditar,
   busy = false,
 }: {
   r: Reserva;
   nombre?: string;
   onContinuar?: (reserva: Reserva) => void;
   onCancelar?: (reserva: Reserva) => void;
+  onEditar?: (reserva: Reserva) => void;
   busy?: boolean;
 }) {
   const finalizada = r.pedido_cerrado === true;
@@ -28,9 +39,14 @@ export function ReservaCard({
     : SIT[String(r.situacion)] ?? [String(r.situacion ?? '-'), 'warn'];
   const puedeContinuar =
     !finalizada &&
-    (r.pedido_id != null || (r.situacion === 'A' && r.id_mesa != null && r.canal_atencion !== 'MOZO')) &&
+    String(r.situacion) === 'A' &&
+    (r.pedido_id != null || (
+      r.id_mesa != null
+      && r.canal_atencion !== 'MOZO'
+    )) &&
     onContinuar;
   const puedeCancelar = !r.pedido_id && ['P', 'C', 'A'].includes(String(r.situacion)) && onCancelar;
+  const puedeEditar = !r.pedido_id && ['P', 'C'].includes(String(r.situacion)) && onEditar;
   return (
     <motion.div className="y-panel y-rcard" initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }}>
       <div className="y-avatar">{(nombre ?? r.cliente_nombre ?? 'R').charAt(0).toUpperCase()}</div>
@@ -49,7 +65,12 @@ export function ReservaCard({
             <span className="y-chip" role="status">Solicitud al mozo enviada</span>
           )}
         </span>
-        {(puedeContinuar || puedeCancelar) && (
+        {!finalizada && ['P', 'C'].includes(String(r.situacion)) && (
+          <p style={{ color: 'var(--muted)', fontSize: 12, margin: '8px 0 0' }}>
+            Al llegar, avisa al equipo para que registre tu llegada y puedas continuar.
+          </p>
+        )}
+        {(puedeContinuar || puedeCancelar || puedeEditar) && (
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 10 }}>
             {puedeContinuar && (
               <button
@@ -61,7 +82,18 @@ export function ReservaCard({
                 {r.pedido_id ? <ClipboardCheck size={15} /> : <ArrowRight size={15} />}
                 {r.pedido_id
                   ? 'Ver seguimiento'
-                  : 'Escanear QR'}
+                  : 'Activar reserva'}
+              </button>
+            )}
+            {puedeEditar && (
+              <button
+                type="button"
+                className="y-btn line sm"
+                disabled={busy}
+                onClick={() => onEditar(r)}
+              >
+                <Pencil size={15} />
+                Editar reserva
               </button>
             )}
             {puedeCancelar && (
@@ -92,6 +124,9 @@ export function ReservaForm({ onDone, baseUrl, token }: { onDone: () => void; ba
   const [disponibilidad, setDisponibilidad] = useState<boolean | null>(null);
   const [consultandoDisponibilidad, setConsultandoDisponibilidad] = useState(false);
   const [errorDisponibilidad, setErrorDisponibilidad] = useState<string | null>(null);
+  const [mesasReserva, setMesasReserva] = useState<MesaReservaOption[]>([]);
+  const [mesaSeleccionadaId, setMesaSeleccionadaId] = useState<number | null>(null);
+  const [modalMesasAbierto, setModalMesasAbierto] = useState(false);
   const [adelanto, setAdelanto] = useState(0);
   const [obs, setObs] = useState('');
   const [msg, setMsg] = useState('');
@@ -100,6 +135,8 @@ export function ReservaForm({ onDone, baseUrl, token }: { onDone: () => void; ba
 
   const hoy = new Date();
   const fechaMinima = `${hoy.getFullYear()}-${String(hoy.getMonth() + 1).padStart(2, '0')}-${String(hoy.getDate()).padStart(2, '0')}`;
+  const buscandoDisponibilidad =
+    (capacidadMaxima === null && errorCapacidad === null) || consultandoDisponibilidad;
 
   useEffect(() => {
     const controller = new AbortController();
@@ -138,6 +175,9 @@ export function ReservaForm({ onDone, baseUrl, token }: { onDone: () => void; ba
       setDisponibilidad(null);
       setConsultandoDisponibilidad(false);
       setErrorDisponibilidad(null);
+      setMesasReserva([]);
+      setMesaSeleccionadaId(null);
+      setModalMesasAbierto(false);
       return;
     }
 
@@ -158,14 +198,23 @@ export function ReservaForm({ onDone, baseUrl, token }: { onDone: () => void; ba
       .then(async (response) => {
         const body = await response.json().catch(() => ({})) as {
           disponible?: boolean;
+          mesas?: MesaReservaOption[];
           error?: string;
         };
         if (!response.ok) throw new Error(body.error ?? 'No se pudo verificar la disponibilidad.');
         setDisponibilidad(body.disponible === true);
+        setMesasReserva(body.mesas ?? []);
+        setMesaSeleccionadaId((actual) =>
+          actual != null && body.mesas?.some((mesa) => mesa.mesaId === actual && mesa.disponible)
+            ? actual
+            : null,
+        );
       })
       .catch((error: unknown) => {
         if (controller.signal.aborted) return;
         const codigo = error instanceof Error ? error.message : '';
+        setMesasReserva([]);
+        setMesaSeleccionadaId(null);
         const mensajes: Record<string, string> = {
           FECHA_HORA_INVALIDAS: 'Ingresa una fecha y hora válidas.',
           RESERVA_FECHA_PASADA: 'La fecha y hora deben ser futuras.',
@@ -201,6 +250,26 @@ export function ReservaForm({ onDone, baseUrl, token }: { onDone: () => void; ba
       setMsg(`El máximo permitido es ${capacidadMaxima} personas.`);
       return;
     }
+    if (errorDisponibilidad || consultandoDisponibilidad || disponibilidad !== true) {
+      setMsg(
+        errorDisponibilidad
+          ? 'No se pudo confirmar la disponibilidad. Inténtalo nuevamente.'
+          : consultandoDisponibilidad
+            ? 'Espera a que termine la consulta de disponibilidad.'
+            : 'No hay mesas disponibles para ese horario.',
+      );
+      return;
+    }
+    if (mesaSeleccionadaId == null) {
+      setModalMesasAbierto(true);
+      setMsg('Elige una mesa disponible para continuar con la solicitud.');
+      return;
+    }
+    if (!mesasReserva.some((mesa) => mesa.mesaId === mesaSeleccionadaId && mesa.disponible)) {
+      setMesaSeleccionadaId(null);
+      setMsg('La mesa elegida ya no está disponible. Selecciona otra mesa.');
+      return;
+    }
     if (baseUrl && !token) { setMsg('Tu sesión venció. Inicia sesión nuevamente para solicitar una reserva.'); return; }
     setBusy(true); setMsg('');
     try {
@@ -208,6 +277,7 @@ export function ReservaForm({ onDone, baseUrl, token }: { onDone: () => void; ba
         fecha,
         hora,
         comensales: personas,
+        mesaId: mesaSeleccionadaId,
         adelanto,
         observacion: obs || undefined,
       });
@@ -229,6 +299,9 @@ export function ReservaForm({ onDone, baseUrl, token }: { onDone: () => void; ba
           FECHA_HORA_INVALIDAS: 'Ingresa una fecha y hora válidas.',
           RESERVA_FECHA_PASADA: 'La fecha y hora deben ser futuras.',
           CAPACIDAD_SUPERIOR_A_MESA_MAXIMA: 'La cantidad de personas supera la capacidad de la mesa más grande.',
+          SIN_MESAS_DISPONIBLES: 'No hay mesas disponibles para ese horario. Elige otra fecha u hora.',
+          MESA_NO_DISPONIBLE: 'La mesa elegida dejó de estar disponible. Elige otra mesa o horario.',
+          MESA_NO_SELECCIONADA: 'Elige una mesa para continuar con la solicitud.',
           DB_CREATE_FAIL: data.details ?? 'No se pudo guardar la solicitud de reserva.',
         };
         throw new Error(messages[data.error ?? ''] ?? data.error ?? 'No se pudo registrar la reserva.');
@@ -242,7 +315,9 @@ export function ReservaForm({ onDone, baseUrl, token }: { onDone: () => void; ba
     <motion.div className="y-panel" initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} style={{ padding: 28, textAlign: 'center' }}>
       <motion.div initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ type: 'spring', stiffness: 260, damping: 12 }} style={{ color: '#4ade80', display: 'grid', placeItems: 'center' }}><CalendarCheck size={48} /></motion.div>
       <b style={{ display: 'block', margin: '10px 0 4px' }}>Reserva registrada</b>
-      <p style={{ color: 'var(--muted)', fontSize: 13, margin: 0 }}>Queda como pendiente y sin mesa. Te avisaremos cuando el personal la confirme.</p>
+      <p style={{ color: 'var(--muted)', fontSize: 13, margin: 0 }}>
+        Tu reserva quedó confirmada para la Mesa {mesasReserva.find((mesa) => mesa.mesaId === mesaSeleccionadaId)?.numero ?? mesaSeleccionadaId}. Al llegar, el equipo registrará tu llegada.
+      </p>
     </motion.div>
   );
   return (
@@ -260,50 +335,69 @@ export function ReservaForm({ onDone, baseUrl, token }: { onDone: () => void; ba
           <label htmlFor="reserva-fecha">Fecha de visita</label>
           <div className="y-reserva-field__control">
             <CalendarDays size={18} aria-hidden="true" />
-            <input id="reserva-fecha" type="date" className="input" value={fecha} min={fechaMinima} required onChange={(e) => { setDisponibilidad(null); setErrorDisponibilidad(null); setFecha(e.target.value); }} />
+            <input id="reserva-fecha" type="date" className="input" value={fecha} min={fechaMinima} required onChange={(e) => { setDisponibilidad(null); setErrorDisponibilidad(null); setMesaSeleccionadaId(null); setMesasReserva([]); setModalMesasAbierto(false); setFecha(e.target.value); }} />
           </div>
         </div>
         <div className="y-reserva-field">
           <label htmlFor="reserva-hora">Hora aproximada</label>
           <div className="y-reserva-field__control">
             <Clock3 size={18} aria-hidden="true" />
-            <input id="reserva-hora" type="time" className="input" value={hora} required onChange={(e) => { setDisponibilidad(null); setErrorDisponibilidad(null); setHora(e.target.value); }} />
+            <input id="reserva-hora" type="time" className="input" value={hora} required onChange={(e) => { setDisponibilidad(null); setErrorDisponibilidad(null); setMesaSeleccionadaId(null); setMesasReserva([]); setModalMesasAbierto(false); setHora(e.target.value); }} />
           </div>
         </div>
         <div className="y-reserva-field">
           <label id="reserva-personas-label">Personas</label>
           <div className="y-reserva-quantity" role="group" aria-labelledby="reserva-personas-label">
             <UsersRound size={18} aria-hidden="true" />
-            <button type="button" onClick={() => { setDisponibilidad(null); setErrorDisponibilidad(null); setPersonas((value) => Math.max(1, value - 1)); }} aria-label="Restar una persona" disabled={personas <= 1}>
+            <button type="button" onClick={() => { setDisponibilidad(null); setErrorDisponibilidad(null); setMesaSeleccionadaId(null); setMesasReserva([]); setModalMesasAbierto(false); setPersonas((value) => Math.max(1, value - 1)); }} aria-label="Restar una persona" disabled={personas <= 1}>
               <Minus size={15} />
             </button>
             <output aria-live="polite">{personas}</output>
-            <button type="button" onClick={() => { setDisponibilidad(null); setErrorDisponibilidad(null); setPersonas((value) => Math.min(capacidadMaxima ?? value, value + 1)); }} aria-label="Agregar una persona" disabled={capacidadMaxima === null || capacidadMaxima === 0 || personas >= capacidadMaxima}>
+            <button type="button" onClick={() => { setDisponibilidad(null); setErrorDisponibilidad(null); setMesaSeleccionadaId(null); setMesasReserva([]); setModalMesasAbierto(false); setPersonas((value) => Math.min(capacidadMaxima ?? value, value + 1)); }} aria-label="Agregar una persona" disabled={capacidadMaxima === null || capacidadMaxima === 0 || personas >= capacidadMaxima}>
               <Plus size={15} />
             </button>
             <span>{personas === 1 ? 'persona' : 'personas'}</span>
           </div>
-          <p className="y-reserva-form__note" role="status" aria-live="polite">
-            {errorCapacidad
-              ? errorCapacidad
-              : capacidadMaxima === null
-                ? 'Consultando la capacidad de las mesas…'
-                : capacidadMaxima === 0
-                  ? 'No hay mesas activas para reservar.'
-                  : `Máximo ${capacidadMaxima} personas, según la mesa activa más grande.`}
-          </p>
+          {errorCapacidad && (
+            <p className="y-reserva-form__note" role="alert">{errorCapacidad}</p>
+          )}
+          {capacidadMaxima === 0 && !errorCapacidad && (
+            <p className="y-reserva-form__note" role="status">No hay mesas activas para reservar.</p>
+          )}
+          {errorDisponibilidad && (
+            <p className="y-reserva-form__note" role="alert">{errorDisponibilidad}</p>
+          )}
           {fecha && hora && (
-            <p className="y-reserva-form__note" role="status" aria-live="polite">
-              {errorDisponibilidad
-                ? errorDisponibilidad
-                : consultandoDisponibilidad
-                  ? 'Consultando disponibilidad…'
-                  : disponibilidad === true
-                    ? 'Hay una mesa compatible disponible. La solicitud quedará pendiente de confirmación.'
-                    : disponibilidad === false
-                      ? 'No aparece una mesa disponible para ese horario; puedes enviar la solicitud y el equipo confirmará si puede atenderla.'
-                      : ''}
-            </p>
+            <div className="mt-3">
+              <button
+                type="button"
+                className="y-btn red sm"
+                onClick={() => setModalMesasAbierto(true)}
+                disabled={
+                  busy
+                  || capacidadMaxima === 0
+                  || buscandoDisponibilidad
+                  || disponibilidad !== true
+                  || mesasReserva.length === 0
+                }
+              >
+                {buscandoDisponibilidad ? (
+                  <>
+                    <Loader2 size={16} className="animate-spin" aria-hidden="true" />
+                    Buscando mesas…
+                  </>
+                ) : (
+                  <>
+                    <MapPin size={16} aria-hidden="true" />
+                    {disponibilidad === false
+                      ? 'Sin mesas disponibles'
+                      : mesaSeleccionadaId == null
+                        ? 'Elegir mesa'
+                        : `Mesa ${mesasReserva.find((mesa) => mesa.mesaId === mesaSeleccionadaId)?.numero ?? mesaSeleccionadaId} elegida · Cambiar`}
+                  </>
+                )}
+              </button>
+            </div>
           )}
         </div>
         <div className="y-reserva-field">
@@ -328,12 +422,98 @@ export function ReservaForm({ onDone, baseUrl, token }: { onDone: () => void; ba
       <button
         className="y-btn red y-reserva-submit"
         type="submit"
-        disabled={busy || capacidadMaxima === null || capacidadMaxima === 0}
+        disabled={
+          busy
+          || capacidadMaxima === null
+          || capacidadMaxima === 0
+          || consultandoDisponibilidad
+          || disponibilidad !== true
+          || mesaSeleccionadaId === null
+          || errorDisponibilidad !== null
+        }
       >
         {busy ? 'Enviando solicitud…' : 'Solicitar reserva'}
         {!busy && <CalendarCheck size={18} />}
       </button>
       {msg && <p className="y-reserva-form__message" role="alert"><Txt>{msg}</Txt></p>}
+      {modalMesasAbierto && (
+        <div
+          className="fixed inset-0 z-[70] flex items-center justify-center bg-black/55 p-4 backdrop-blur-[2px]"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setModalMesasAbierto(false);
+          }}
+        >
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="elegir-mesa-reserva-title"
+            className="max-h-[85vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-5 shadow-2xl"
+          >
+            <div className="mb-4 flex items-start justify-between gap-3">
+              <div>
+                <h3 id="elegir-mesa-reserva-title" className="text-xl font-bold text-[#7F1518]">Elige tu mesa</h3>
+                <p className="mt-1 text-sm text-gray-600">
+                  Mesas para {personas} {personas === 1 ? 'persona' : 'personas'} el {fecha} a las {hora}.
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label="Cerrar selección de mesa"
+                onClick={() => setModalMesasAbierto(false)}
+                className="rounded-lg p-2 text-gray-500 hover:bg-gray-100"
+              >
+                <X size={18} />
+              </button>
+            </div>
+            {mesasReserva.length === 0 ? (
+              <p className="rounded-xl bg-amber-50 p-4 text-sm text-amber-900">
+                No hay mesas disponibles para este horario y cantidad de personas. Prueba otro horario.
+              </p>
+            ) : (
+              <>
+                <div className="mb-4 flex flex-wrap gap-3 text-xs text-gray-600" aria-label="Disponibilidad de mesas">
+                  <span><b className="mr-1 inline-block h-2.5 w-2.5 rounded-full bg-emerald-500" />Disponible</span>
+                  <span><b className="mr-1 inline-block h-2.5 w-2.5 rounded-full bg-gray-400" />No disponible</span>
+                </div>
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                  {mesasReserva.map((mesa) => {
+                    const seleccionada = mesaSeleccionadaId === mesa.mesaId;
+                    return (
+                      <button
+                        key={mesa.mesaId}
+                        type="button"
+                        disabled={!mesa.disponible}
+                        aria-pressed={seleccionada}
+                        onClick={() => {
+                          setMesaSeleccionadaId(mesa.mesaId);
+                          setMsg('');
+                          setModalMesasAbierto(false);
+                        }}
+                        className={`rounded-xl border p-4 text-left transition ${
+                          !mesa.disponible
+                            ? 'cursor-not-allowed border-gray-200 bg-gray-100 text-gray-500'
+                            : seleccionada
+                              ? 'border-[#7F1518] bg-red-50 ring-2 ring-[#7F1518]/20'
+                              : 'border-emerald-300 bg-emerald-50 hover:border-emerald-500 hover:bg-emerald-100'
+                        }`}
+                      >
+                        <span className="flex items-center justify-between gap-2">
+                          <strong className="text-base text-gray-900">Mesa {mesa.numero}</strong>
+                          {seleccionada && <Check size={17} className="text-[#7F1518]" />}
+                        </span>
+                        <span className="mt-1 block text-xs">{mesa.capacidad} personas{mesa.ambiente ? ` · ${mesa.ambiente}` : ''}</span>
+                        <span className={`mt-2 block text-xs font-semibold ${mesa.disponible ? 'text-emerald-700' : 'text-gray-500'}`}>
+                          {mesa.disponible ? (seleccionada ? 'Seleccionada' : 'Elegir') : mesa.razon ?? 'No disponible'}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </>
+            )}
+          </section>
+        </div>
+      )}
     </form>
   );
 }

@@ -6,7 +6,6 @@ import type {
   MesasResumen,
   PedidosResumen,
   PuntoDia,
-  StockItem,
   VentaReciente,
   VentasHoy,
 } from '../models/dashboard.js';
@@ -168,31 +167,6 @@ async function ultimasVentas(): Promise<VentaReciente[]> {
   }
 }
 
-async function stockBajo(): Promise<StockItem[]> {
-  try {
-    const { data, error } = await supabase
-      .from('producto')
-      .select('n_producto, stock_actual, stock_minimo')
-      .eq('controla_stock', 'S')
-      .eq('estado', 'A')
-      .limit(50);
-    if (error || !data) {
-      return [];
-    }
-    const rows = data as { n_producto: string; stock_actual: number; stock_minimo: number }[];
-    return rows
-      .filter((r) => Number(r.stock_actual ?? 0) <= Number(r.stock_minimo ?? 0))
-      .slice(0, 5)
-      .map((r) => ({
-        producto: r.n_producto,
-        actual: `${r.stock_actual}`,
-        minimo: `Mín: ${r.stock_minimo}`,
-      }));
-  } catch {
-    return [];
-  }
-}
-
 /** Ventas por día últimos 14 días (incluye hoy). Días sin venta van en 0. */
 async function ventasPorDia(): Promise<PuntoDia[]> {
   const dias = 14;
@@ -279,7 +253,7 @@ async function donaPlatos(): Promise<DonaItem[]> {
 }
 
 export async function resumenDashboard(): Promise<DashboardResumen> {
-  const [ventasHoyR, pedidosR, mesasR, reservasR, actividadR, ventasR, stockR, diaR, donaR] =
+  const [ventasHoyR, pedidosR, mesasR, reservasR, actividadR, ventasR, diaR, donaR] =
     await Promise.all([
       ventasHoy(),
       pedidos(),
@@ -287,7 +261,6 @@ export async function resumenDashboard(): Promise<DashboardResumen> {
       reservasPendientes(),
       actividad(),
       ultimasVentas(),
-      stockBajo(),
       ventasPorDia(),
       donaPlatos(),
     ]);
@@ -298,7 +271,6 @@ export async function resumenDashboard(): Promise<DashboardResumen> {
     reservasPendientes: reservasR,
     actividad: actividadR,
     ultimasVentas: ventasR,
-    stockBajo: stockR,
     ventasDia: diaR,
     donaPlatos: donaR,
   };

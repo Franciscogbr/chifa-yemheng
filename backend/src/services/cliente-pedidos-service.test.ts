@@ -12,13 +12,17 @@ const mocks = vi.hoisted(() => ({
   elegirCanalReservaCliente: vi.fn(),
   recalcularPedido: vi.fn(),
   comprobantesClienteService: vi.fn(),
-  buscarComprobanteMesaClienteService: vi.fn(),
+  listarComprobantesMesaClienteService: vi.fn(),
   clienteTieneCuentaVentaService: vi.fn(),
   getComprobanteService: vi.fn(),
   pedidosAbiertosPorMesa: vi.fn(),
   obtenerEstadoMesa: vi.fn(),
   clienteParticipa: vi.fn(),
+  presenciaParticipante: vi.fn(),
+  participanteTieneConsumo: vi.fn(),
   pedirCuentaParticipante: vi.fn(),
+  retirarParticipanteMesa: vi.fn(),
+  finalizarPedidoParticipante: vi.fn(),
   hayCajaAbiertaService: vi.fn(),
   registrarParticipanteMesa: vi.fn(),
   listarParticipantesPedido: vi.fn(),
@@ -41,7 +45,11 @@ vi.mock('../repositories/pedidos-repository.js', () => ({
   recalcularPedido: mocks.recalcularPedido,
   obtenerEstadoMesa: mocks.obtenerEstadoMesa,
   clienteParticipa: mocks.clienteParticipa,
+  presenciaParticipante: mocks.presenciaParticipante,
+  participanteTieneConsumo: mocks.participanteTieneConsumo,
   pedirCuentaParticipante: mocks.pedirCuentaParticipante,
+  retirarParticipanteMesa: mocks.retirarParticipanteMesa,
+  finalizarPedidoParticipante: mocks.finalizarPedidoParticipante,
   saldoParticipante: vi.fn(),
   registrarParticipanteMesa: mocks.registrarParticipanteMesa,
   listarParticipantesPedido: mocks.listarParticipantesPedido,
@@ -54,7 +62,7 @@ vi.mock('../utils/pedido-consumo.js', () => ({
 }));
 
 vi.mock('./caja-service.js', () => ({
-  buscarComprobanteMesaClienteService: mocks.buscarComprobanteMesaClienteService,
+  listarComprobantesMesaClienteService: mocks.listarComprobantesMesaClienteService,
   clienteTieneCuentaVentaService: mocks.clienteTieneCuentaVentaService,
   getComprobanteService: mocks.getComprobanteService,
   comprobantesClienteService: mocks.comprobantesClienteService,
@@ -71,6 +79,8 @@ import {
   getClienteComprobanteService,
   historialComprasClienteService,
   pedirCuentaClienteService,
+  finalizarPedidoClienteService,
+  retirarseMesaClienteService,
   unirseComandaReservaQrService,
 } from './cliente-pedidos-service.js';
 import type { Pedido } from '../models/pedido.js';
@@ -156,6 +166,42 @@ describe('abrirPedidoTandaService', () => {
     vi.clearAllMocks();
   });
 
+  describe('retirarseMesaClienteService', () => {
+    beforeEach(() => {
+      vi.clearAllMocks();
+    });
+
+    it('retira al participante de la comanda activa y audita la salida', async () => {
+      mocks.pedidosAbiertosPorMesa.mockResolvedValue([{ id: 45 }]);
+      mocks.clienteParticipa.mockResolvedValue(true);
+      mocks.obtenerPedido.mockResolvedValue(pedidoAbierto);
+      mocks.retirarParticipanteMesa.mockResolvedValue(undefined);
+
+      await expect(retirarseMesaClienteService(3, 20)).resolves.toEqual({
+        ok: true,
+        pedidoId: 45,
+        participanteRetirado: true,
+      });
+
+      expect(mocks.retirarParticipanteMesa).toHaveBeenCalledWith(45, 20);
+      expect(mocks.auditar).toHaveBeenCalledWith(
+        1,
+        'RETIRAR_PARTICIPANTE_MESA',
+        45,
+        'Mesa 3, participante 20 se retiró sin consumo',
+      );
+    });
+
+    it('no intenta retirar si ya no existe una comanda activa', async () => {
+      mocks.pedidosAbiertosPorMesa.mockResolvedValue([]);
+
+      await expect(retirarseMesaClienteService(3, 20)).rejects.toMatchObject({
+        code: 'NO_COMANDA_ACTIVA',
+      });
+      expect(mocks.retirarParticipanteMesa).not.toHaveBeenCalled();
+    });
+  });
+
   describe('elegirAtencionClienteService', () => {
     beforeEach(() => {
       vi.clearAllMocks();
@@ -231,20 +277,27 @@ describe('abrirPedidoTandaService', () => {
 
       it('no busca comprobantes por mesa si la visita no tiene pedido asociado', async () => {
         await expect(comprobanteMesaClienteService(42, 3)).resolves.toBeNull();
-        expect(mocks.buscarComprobanteMesaClienteService).not.toHaveBeenCalled();
+        expect(mocks.listarComprobantesMesaClienteService).not.toHaveBeenCalled();
       });
 
-      it('autoriza al cliente participante y busca la venta por pedido aunque Caja la haya emitido a otro cliente', async () => {
-        const comprobante = { idVenta: 31, total: 45.5 };
+      it('autoriza al participante y devuelve todas sus boletas emitidas en el pedido', async () => {
+        const comprobantes = [
+          { idVenta: 32, total: 12, fecha: '2026-11-29T20:00:00Z', tipoDocumento: '03', serie: 'B001', numero: '32', anulada: false },
+          { idVenta: 31, total: 33.5, fecha: '2026-11-29T19:00:00Z', tipoDocumento: '03', serie: 'B001', numero: '31', anulada: false },
+        ];
         mocks.obtenerPedido.mockResolvedValue(pedidoAbierto);
         mocks.clienteParticipa.mockResolvedValue(true);
-        mocks.buscarComprobanteMesaClienteService.mockResolvedValue(comprobante);
+        mocks.listarComprobantesMesaClienteService.mockResolvedValue(comprobantes);
 
-        await expect(comprobanteMesaClienteService(42, 3, 45)).resolves.toEqual(comprobante);
+        await expect(comprobanteMesaClienteService(42, 3, 45)).resolves.toEqual({
+          idVenta: 32,
+          total: 12,
+          comprobantes,
+        });
 
         expect(mocks.obtenerPedido).toHaveBeenCalledWith(45);
         expect(mocks.clienteParticipa).toHaveBeenCalledWith(45, 42);
-        expect(mocks.buscarComprobanteMesaClienteService).toHaveBeenCalledWith(42, 3, 45);
+        expect(mocks.listarComprobantesMesaClienteService).toHaveBeenCalledWith(42, 45);
       });
 
       it('no busca la venta si el cliente no participa en el pedido', async () => {
@@ -254,7 +307,7 @@ describe('abrirPedidoTandaService', () => {
         await expect(comprobanteMesaClienteService(42, 3, 45)).rejects.toMatchObject({
           code: 'NO_PARTICIPANTE',
         });
-        expect(mocks.buscarComprobanteMesaClienteService).not.toHaveBeenCalled();
+        expect(mocks.listarComprobantesMesaClienteService).not.toHaveBeenCalled();
       });
     });
 
@@ -430,6 +483,31 @@ describe('pedirCuentaClienteService', () => {
     expect(mocks.actualizarModoPagoMesa).not.toHaveBeenCalled();
   });
 
+  it('does not rejoin a participant who has already left the QR table', async () => {
+    const participanteRetirado = {
+      clienteId: 20,
+      nombre: 'Cliente 20',
+      esOrganizador: true,
+      presente: false,
+    };
+    mocks.pedidosAbiertosPorMesa.mockResolvedValue([pedidoAbierto]);
+    mocks.obtenerPedido.mockResolvedValue({
+      ...pedidoAbierto,
+      modoPagoMesa: 'POR_CONSUMO',
+    });
+    mocks.obtenerEstadoMesa.mockResolvedValue({ id: 2, descripcion: 'OCUPADA' });
+    mocks.listarParticipantesPedido.mockResolvedValue([participanteRetirado]);
+    mocks.distribuirConsumoPedido.mockReturnValue([
+      { ...participanteRetirado, consumoEstimado: 0 },
+    ]);
+
+    await expect(comandaActivaClienteService(3, 20)).resolves.toMatchObject({
+      participantes: [{ clienteId: 20, presente: false }],
+    });
+
+    expect(mocks.registrarParticipanteMesa).not.toHaveBeenCalled();
+  });
+
   it('requests only this participant’s bill even while another participant has a pending dish', async () => {
     mocks.pedidosAbiertosPorMesa.mockResolvedValue([pedidoAbierto]);
     mocks.obtenerPedido.mockResolvedValue({
@@ -484,5 +562,20 @@ describe('pedirCuentaClienteService', () => {
     });
 
     expect(mocks.pedirCuentaParticipante).toHaveBeenCalledWith(pedidoAbierto.id, 20);
+  });
+
+  it('lets a participant finish ordering without creating a payment request', async () => {
+    mocks.pedidosAbiertosPorMesa.mockResolvedValue([pedidoAbierto]);
+    mocks.obtenerPedido.mockResolvedValue(pedidoAbierto);
+    mocks.clienteParticipa.mockResolvedValue(true);
+
+    await expect(finalizarPedidoClienteService(3, 21)).resolves.toEqual({
+      ok: true,
+      pedidoId: pedidoAbierto.id,
+      pedidoFinalizado: true,
+    });
+
+    expect(mocks.finalizarPedidoParticipante).toHaveBeenCalledWith(pedidoAbierto.id, 21);
+    expect(mocks.pedirCuentaParticipante).not.toHaveBeenCalled();
   });
 });

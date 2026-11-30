@@ -54,11 +54,13 @@ INSERT INTO UNIDAD_MEDIDA (N_Unidad, Abreviatura, Codigo_SUNAT) VALUES
 ON CONFLICT (N_Unidad) DO NOTHING;
 
 /* ---------- CATEGORIA_PRODUCTO (+3 carta chifa) ---------- */
-INSERT INTO CATEGORIA_PRODUCTO (N_CategoriaProducto, Descripcion, Area_Despacho, Orden_Carta) VALUES
- ('SOPAS ORIENTALES','Sopa wantán, min pao, sopa de pollo oriental','COCINA',9),
- ('PLATOS CHIFA','Chaufa, tallarines y saltados orientales','COCINA',10),
- ('BEBIDAS ORIENTALES','Té jazmín y bebidas asiáticas','BARRA',11)
-ON CONFLICT (N_CategoriaProducto) DO NOTHING;
+INSERT INTO CATEGORIA_PRODUCTO (N_CategoriaProducto, Tipo_Producto, Descripcion, Area_Despacho, Orden_Carta) VALUES
+ ('SOPAS ORIENTALES','P','Sopa wantán, min pao, sopa de pollo oriental','COCINA',9),
+ ('PLATOS CHIFA','P','Chaufa, tallarines y saltados orientales','COCINA',10),
+ ('BEBIDAS ORIENTALES','B','Té jazmín y bebidas asiáticas','BARRA',11)
+ON CONFLICT (N_CategoriaProducto) DO UPDATE
+SET Tipo_Producto = EXCLUDED.Tipo_Producto
+WHERE CATEGORIA_PRODUCTO.Tipo_Producto IS NULL;
 
 /* ---------- CAJA (+1 delivery) ---------- */
 INSERT INTO CAJA (N_Caja, Descripcion, Ubicacion, Serie_Terminal, Moneda, Monto_Base) VALUES

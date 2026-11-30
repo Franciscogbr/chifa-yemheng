@@ -178,12 +178,6 @@ export default function MesaQrPage() {
             );
             if (!reservaPropia) {
               await unirseComanda();
-            } else if (reservaPropia.situacion === 'C') {
-              setMesaId('');
-              limpiarModoCliente();
-              limpiarQrValidado();
-              setMensajeMesaReservada('El personal debe registrar tu llegada antes de continuar. Luego vuelve a escanear el QR.');
-              setMesaReservada(true);
             } else if (reservaPropia.canal_atencion === 'QR' && reservaPropia.pedido_id) {
               await unirseComanda();
             } else {
@@ -208,6 +202,8 @@ export default function MesaQrPage() {
                 setMensajeMesaReservada(
                   atencionBody.error === 'RESERVA_CANAL_YA_ELEGIDO'
                     ? 'Esta reserva ya tiene otro canal de atención seleccionado. Continúa desde Mis reservas o consulta al personal.'
+                    : atencionBody.error === 'MESA_OCUPADA'
+                      ? 'La mesa asignada está ocupada. Continúa desde Mis reservas para elegir otra mesa.'
                     : 'No se pudo continuar con esta reserva. Consulta a nuestro personal.',
                 );
                 setMesaReservada(true);

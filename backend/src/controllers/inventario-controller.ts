@@ -40,6 +40,10 @@ export async function postMovimiento(req: Request, res: Response): Promise<void>
       res.status(409).json({ error: 'STOCK_RESERVADO' });
       return;
     }
+    if (msg.includes('STOCK_NO_CONTROLADO')) {
+      res.status(422).json({ error: 'STOCK_NO_CONTROLADO' });
+      return;
+    }
     res.status(500).json({ error: 'INTERNAL_ERROR', detalle: msg });
   }
 }
@@ -58,15 +62,6 @@ export async function getStock(req: Request, res: Response): Promise<void> {
     return;
   }
   res.json(await getStockInsumosService(parsed.data));
-}
-export async function getStockBajo(req: Request, res: Response): Promise<void> {
-  const parsed = stockQuerySchema.safeParse(req.query);
-  if (!parsed.success) {
-    res.status(400).json({ error: 'VALIDATION_ERROR', details: parsed.error.flatten() });
-    return;
-  }
-  const stock = await getStockInsumosService({ ...parsed.data, soloBajoStock: true });
-  res.json(stock);
 }
 export async function getCostoReceta(req: Request, res: Response): Promise<void> {
   const parsed = recetaCostoQuerySchema.safeParse(req.query);
@@ -149,6 +144,10 @@ export async function patchReceta(req: Request, res: Response): Promise<void> {
     }
     if (msg.includes('INSUMO_INVALIDO')) {
       res.status(422).json({ error: 'INSUMO_INVALIDO' });
+      return;
+    }
+    if (msg.includes('RECETA_SIN_INSUMOS_ACTIVOS')) {
+      res.status(422).json({ error: 'RECETA_SIN_INSUMOS_ACTIVOS' });
       return;
     }
     res.status(500).json({ error: 'INTERNAL_ERROR', detalle: msg });

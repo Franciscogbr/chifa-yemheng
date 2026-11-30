@@ -38,8 +38,8 @@ MOZO
 ```text
 RES_VER
 RES_CREAR
-RES_CONFIRMAR
 RES_ANULAR
+RES_ATENDER
 RES_REPROGRAMAR
 ```
 
@@ -52,7 +52,7 @@ Administrar las reservas del restaurante.
 Permite:
 
 - Registrar reservas.
-- Confirmar reservas online.
+- Registrar la llegada de los clientes.
 - Asignar mesas.
 - Reprogramar reservas.
 - Anular reservas.
@@ -152,7 +152,7 @@ Reserva confirmada cuyo titular no registró su llegada dentro del margen de tol
 
 # Configuración de tolerancia
 
-El personal administrativo puede definir una tolerancia de llegada de 0 a 60 minutos. El valor se guarda como copia en cada reserva al confirmarla, por lo que cambiar la configuración no altera las reservas confirmadas anteriormente. Si vence el margen sin registrar la llegada, la reserva pasa a Ausente.
+El personal administrativo puede definir una tolerancia de llegada de 0 a 60 minutos. El valor se guarda como copia al crear cada reserva, por lo que cambiar la configuración no altera las reservas existentes. Si vence el margen sin registrar la llegada, la reserva pasa a Ausente.
 
 ---
 
@@ -191,7 +191,7 @@ Cantidad total
 Mostrar:
 
 ```text
-Cantidad pendiente de confirmar
+Cantidad pendiente de registrar llegada
 ```
 
 ---
@@ -327,7 +327,7 @@ Estado
 | Mesa | Mesa asignada |
 | Estado | Estado actual |
 | Origen | Web, QR, Presencial |
-| Acciones | Ver, Confirmar, Reprogramar |
+| Acciones | Registrar llegada, Anular, Reprogramar |
 
 ---
 
@@ -473,14 +473,6 @@ Registrar reserva.
 
 ---
 
-## Confirmar
-
-```text
-P -> C
-```
-
----
-
 ## Atender
 
 ```text
@@ -554,12 +546,12 @@ dos veces para el mismo horario.
 ## VU-RES-007
 
 ```text
-Confirmar una reserva cambia su estado a C.
+La reserva se crea confirmada (`C`); solo el personal puede registrar su llegada (`A`).
 ```
 
 ---
 
-Los cambios realizados desde la administración (confirmar, atender o cancelar) se reflejan en la cuenta del cliente mediante actualización periódica de sus reservas. El historial muestra el estado actual y también se actualiza al volver a la pestaña.
+Los cambios realizados desde la administración (registrar llegada o cancelar) se reflejan en la cuenta del cliente mediante actualización periódica de sus reservas. El historial muestra el estado actual y también se actualiza al volver a la pestaña.
 
 ---
 
@@ -630,10 +622,10 @@ RES_VER
 RES_CREAR
 ```
 
-### Confirmar
+### Registrar llegada
 
 ```text
-RES_CONFIRMAR
+RES_ATENDER
 ```
 
 ### Anular
@@ -666,14 +658,6 @@ GET /api/reservas/{id}
 
 ```http
 POST /api/reservas
-```
-
----
-
-## Confirmar
-
-```http
-PATCH /api/reservas/{id}/confirmar
 ```
 
 ---
@@ -723,7 +707,7 @@ Registrar:
 ```text
 Crear reserva
 
-Confirmar reserva
+Registrar llegada
 
 Asignar mesa
 

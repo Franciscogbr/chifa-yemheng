@@ -241,6 +241,7 @@ describe('obtenerAtencionReservaCliente', () => {
       estado: 'ESPERANDO_MOZO',
       pedidoId: null,
     });
+
     expect(reservaQuery.eq).toHaveBeenNthCalledWith(1, 'id_reserva', 17);
     expect(reservaQuery.eq).toHaveBeenNthCalledWith(2, 'id_cliente', 42);
   });
@@ -434,7 +435,7 @@ describe('elección desde el QR de una mesa reservada', () => {
     return query;
   }
 
-  it('no registra la llegada desde el QR si el empleado aún no atendió la reserva', async () => {
+  it('no permite activar por QR una reserva antes de que el empleado registre su llegada', async () => {
     const query = reservaMesaQuery({
       id_reserva: 17,
       situacion: 'C',
@@ -449,26 +450,18 @@ describe('elección desde el QR de una mesa reservada', () => {
     expect(mocks.rpc).not.toHaveBeenCalled();
   });
 
-  it('permite elegir canal desde el QR solo después de la llegada registrada', async () => {
+  it('no registra la llegada desde el canal de mozo si el empleado aún no atendió la reserva', async () => {
     const query = reservaMesaQuery({
       id_reserva: 17,
-      situacion: 'A',
-      f_llegada: '2026-11-13T16:00:00',
+      situacion: 'C',
+      f_llegada: null,
     });
     mocks.from.mockReturnValueOnce(query);
-    mocks.from.mockReturnValueOnce(pedidoReservaQuery(null));
-    mocks.rpc.mockResolvedValueOnce({
-      data: [{ id_reserva: 17, id_mesa: 9 }],
-      error: null,
-    });
 
-    await expect(elegirCanalReservaClientePorMesa(9, 42, 'QR')).resolves.toBe(17);
-    expect(mocks.rpc).toHaveBeenCalledWith('fn_elegir_canal_reserva_cliente', {
-      p_reserva: 17,
-      p_cliente: 42,
-      p_mesa: 9,
-      p_canal: 'QR',
-    });
+    await expect(elegirCanalReservaClientePorMesa(9, 42, 'MOZO'))
+      .rejects.toMatchObject({ code: 'RESERVA_NO_ATENDIDA' });
+
+    expect(mocks.rpc).not.toHaveBeenCalled();
   });
 
   it('ignora una reserva cuyo último pedido ya fue facturado', async () => {
@@ -513,6 +506,86 @@ describe('configurarModoPagoMesa (S4)', () => {
   });
 
   describe('listarPedidosPorCobrar con combos', () => {
+    it('excluye de caja pedidos de mesas que ya están libres', async () => {
+      const pedido = {
+        id_pedido: 14,
+        numero_pedido: 'PED-014',
+        id_cliente: null,
+        id_mesa: 4,
+        id_tipopedido: 1,
+        canal_origen: 'QR',
+        modo_pago_mesa: 'POR_CONSUMO',
+        id_estadopedido: 1,
+        id_usuario: 2,
+        id_empleado: null,
+        f_pedido: '2026-11-29T12:00:00',
+        f_cierre: null,
+        n_comensales: 1,
+        subtotal: 20,
+        descuento: 0,
+        servicio: 0,
+        igv: 0,
+        total: 20,
+        facturado: 'N',
+        anulado: 'N',
+        motivo_anulacion: null,
+        observacion: null,
+        estado: 'A',
+        tipo_pedido: { n_tipopedido: 'Mesa' },
+        estado_pedido: { descripcion: 'ABIERTO' },
+        mesa: { numero: '04' },
+        detalle_pedido: [{
+          id_detallepedido: 18,
+          id_pedido: 14,
+          id_producto: 3,
+          cantidad: 1,
+          precio_unitario: 20,
+          descuento: 0,
+          sub_total: 20,
+          nota_cocina: null,
+          estado_preparacion: 'L',
+          es_cortesia: 'N',
+          f_solicitud: '2026-11-29T12:00:00',
+          f_atencion: null,
+          f_entrega_mozo: null,
+          id_usuario_entrega: null,
+          id_cliente: 7,
+          id_cuenta: 9,
+          estado: 'A',
+          id_pedido_combo: null,
+          id_combo: null,
+          nombre_combo_snapshot: null,
+          combo_numero_unidad: null,
+          producto: { n_producto: 'Chaufa' },
+        }],
+      };
+      const rows: Record<string, unknown[]> = {
+        pedido: [pedido],
+        pedido_delivery: [],
+        mesa: [{ id_mesa: 4, estado_mesa: { descripcion: 'LIBRE' } }],
+        cuenta_participante: [],
+      };
+      mocks.from.mockImplementation((table: string) => {
+        const query = {
+          select: vi.fn(),
+          eq: vi.fn(),
+          in: vi.fn(),
+          not: vi.fn(),
+          order: vi.fn(),
+          then: (resolve: (value: unknown) => unknown, reject?: (reason: unknown) => unknown) =>
+            Promise.resolve({ data: rows[table] ?? [], error: null }).then(resolve, reject),
+        };
+        query.select.mockReturnValue(query);
+        query.eq.mockReturnValue(query);
+        query.in.mockReturnValue(query);
+        query.not.mockReturnValue(query);
+        query.order.mockReturnValue(query);
+        return query;
+      });
+
+      await expect(listarPedidosPorCobrar()).resolves.toEqual([]);
+    });
+
     it('incluye nombre, cantidad y precio promocional de cada combo activo', async () => {
       const rows: Record<string, unknown[]> = {
         pedido: [{
@@ -606,6 +679,8 @@ describe('configurarModoPagoMesa (S4)', () => {
         precioUnitario: 18.5,
         subTotal: 37,
         clienteId: 7,
+        cuentaId: null,
+        cuentaClienteId: null,
       }]);
     });
 
@@ -691,8 +766,8 @@ describe('configurarModoPagoMesa (S4)', () => {
       const pedidos = await listarPedidosPorCobrar();
 
       expect(pedidos).toHaveLength(1);
-      expect(pedidos[0]?.total).toBe(12);
-      expect(pedidos[0]?.participantes?.map(({ clienteId }) => clienteId)).toEqual([101]);
+      expect(pedidos[0]?.total).toBe(30);
+      expect(pedidos[0]?.participantes?.map(({ clienteId }) => clienteId)).toEqual([101, 102]);
     });
   });
 
@@ -716,5 +791,96 @@ describe('configurarModoPagoMesa (S4)', () => {
     await expect(
       configurarModoPagoMesa(9, 2, 'CUENTA_UNICA'),
     ).rejects.toMatchObject({ code: 'NO_ES_ORGANIZADOR' });
+  });
+});
+
+describe('presencia en Caja', () => {
+  it('incluye una comanda QR activa aunque su participante todavía no tenga consumo', async () => {
+    const crearConsulta = (result: { data: unknown[]; error: null }) => {
+      const query = {
+        select: vi.fn(),
+        eq: vi.fn(),
+        in: vi.fn(),
+        not: vi.fn(),
+        order: vi.fn(),
+        then: (resolve: (value: typeof result) => unknown, reject?: (reason: unknown) => unknown) =>
+          Promise.resolve(result).then(resolve, reject),
+      };
+      query.select.mockReturnValue(query);
+      query.eq.mockReturnValue(query);
+      query.in.mockReturnValue(query);
+      query.not.mockReturnValue(query);
+      query.order.mockReturnValue(query);
+      return query;
+    };
+    const consultas = {
+      pedido: crearConsulta({
+        data: [{
+          id_pedido: 71,
+          numero_pedido: 'PED-071',
+          id_cliente: 8,
+          id_mesa: 4,
+          id_tipopedido: 1,
+          canal_origen: 'QR',
+          modo_pago_mesa: 'POR_CONSUMO',
+          id_estadopedido: 1,
+          id_usuario: 1,
+          id_empleado: null,
+          f_pedido: '2026-11-30T12:00:00',
+          f_cierre: null,
+          n_comensales: 1,
+          subtotal: 0,
+          descuento: 0,
+          servicio: 0,
+          igv: 0,
+          total: 0,
+          facturado: 'N',
+          anulado: 'N',
+          motivo_anulacion: null,
+          observacion: null,
+          estado: 'A',
+          tipo_pedido: { n_tipopedido: 'Mesa' },
+          estado_pedido: { descripcion: 'ABIERTO' },
+          mesa: { numero: '4' },
+          detalle_pedido: [],
+        }],
+        error: null,
+      }),
+      pedido_delivery: crearConsulta({ data: [], error: null }),
+      mesa: crearConsulta({
+        data: [{ id_mesa: 4, estado_mesa: { descripcion: 'OCUPADA' } }],
+        error: null,
+      }),
+      cuenta_participante: crearConsulta({ data: [], error: null }),
+      pedido_participante: crearConsulta({
+        data: [{
+          id_pedido: 71,
+          id_cliente: 8,
+          es_organizador: true,
+          pedido_finalizado: false,
+          fecha_salida: null,
+          cliente: {
+            es_comensal_temporal: false,
+            persona: { nombre: 'Ana', ap_paterno: 'Li', ap_materno: null },
+          },
+        }],
+        error: null,
+      }),
+      pedido_combo: crearConsulta({ data: [], error: null }),
+    };
+    mocks.from.mockImplementation((table: string) => consultas[table as keyof typeof consultas]);
+    mocks.rpc.mockResolvedValue({ data: null, error: null });
+
+    const pedidos = await listarPedidosPorCobrar();
+
+    expect(pedidos).toHaveLength(1);
+    expect(pedidos[0]?.participantes).toEqual([
+      expect.objectContaining({
+        clienteId: 8,
+        presente: true,
+        consumoEstimado: 0,
+        cuentaPagada: false,
+      }),
+    ]);
   });
 });

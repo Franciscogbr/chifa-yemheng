@@ -128,11 +128,12 @@ export function RecetasPage() {
 
   const handleGuardarReceta = async () => {
     setModalError(null);
-    if (!productoId || seleccionados.length === 0) {
+    const insumosActivos = seleccionados.filter((insumo) => insumo.activo);
+    if (!productoId || insumosActivos.length === 0) {
       setModalError('Selecciona un producto y al menos un insumo.');
       return;
     }
-    if (seleccionados.some((insumo) =>
+    if (insumosActivos.some((insumo) =>
       !Number.isFinite(insumo.cantidad)
       || insumo.cantidad <= 0
       || insumo.cantidad > 9_999_999.999
@@ -144,7 +145,7 @@ export function RecetasPage() {
 
     setGuardando(true);
     try {
-      const composicion = seleccionados.map(({ id, cantidad }) => ({ insumoId: id, cantidad }));
+      const composicion = insumosActivos.map(({ id, cantidad }) => ({ insumoId: id, cantidad }));
       if (recetaEditando !== null) {
         await reemplazarReceta(recetaEditando, composicion);
       } else {
@@ -176,7 +177,12 @@ export function RecetasPage() {
       await actualizarEstadoReceta(receta.productoId, receta.estado === 'A' ? 'I' : 'A');
       await cargar();
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'No se pudo actualizar el estado de la receta.');
+      const code = e instanceof Error ? e.message : '';
+      setError(
+        code.includes('RECETA_SIN_INSUMOS_ACTIVOS')
+          ? 'Activa al menos un insumo de la receta antes de activarla.'
+          : code || 'No se pudo actualizar el estado de la receta.',
+      );
     } finally {
       setGuardando(false);
     }
@@ -199,6 +205,7 @@ export function RecetasPage() {
     !seleccionados.some((seleccionado) => seleccionado.id === insumo.id)
     && insumo.nombre.toLocaleLowerCase().includes(busquedaInsumo.trim().toLocaleLowerCase()),
   );
+  const insumosSeleccionadosActivos = seleccionados.filter((insumo) => insumo.activo);
 
   const handleExportarExcel = async () => {
     if (recetas.length === 0) return;
@@ -248,7 +255,7 @@ export function RecetasPage() {
       body: recetas.map((receta) => [
         receta.producto,
         receta.insumos.map((insumo) => `${insumo.insumo}: ${insumo.cantidad} ${insumo.unidad}`).join('\n'),
-        receta.estado === 'A' ? 'Activa' : receta.estado === 'I' ? 'Inactiva' : 'Parcial',
+        receta.estado === 'A' ? 'Activa' : 'Inactiva',
       ]),
     });
     pdf.save(`recetas_${new Date().toISOString().slice(0, 10)}.pdf`);
@@ -357,14 +364,16 @@ export function RecetasPage() {
                 <tr key={receta.productoId} className="align-top hover:bg-[#FFFCFA]">
                   <td className="px-3 py-3">
                     <div className="font-semibold">{receta.producto}</div>
-                    <div className="text-xs text-[#333]/50">ID {receta.productoId} · {receta.insumos.length} insumos</div>
+                    <div className="text-xs text-[#333]/50">
+                      ID {receta.productoId} · {receta.insumos.filter((insumo) => insumo.estado === 'A').length} insumos activos
+                    </div>
                   </td>
-                  <td className="px-3 py-3">{receta.insumos.length}</td>
+                  <td className="px-3 py-3">{receta.insumos.filter((insumo) => insumo.estado === 'A').length}</td>
                   <td className="px-3 py-3">
                     <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${
-                      receta.estado === 'A' ? 'bg-green-100 text-green-800' : receta.estado === 'I' ? 'bg-gray-100 text-gray-700' : 'bg-amber-100 text-amber-800'
+                      receta.estado === 'A' ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-700'
                     }`}>
-                      {receta.estado === 'A' ? 'Activa' : receta.estado === 'I' ? 'Inactiva' : 'Parcial'}
+                      {receta.estado === 'A' ? 'Activa' : 'Inactiva'}
                     </span>
                   </td>
                   <td className="px-3 py-3">
@@ -486,10 +495,10 @@ export function RecetasPage() {
                     <h3 className="font-semibold text-[#7F1518]">Insumos seleccionados</h3>
                     <p className="text-xs text-[#333]/60">Indica cuánto de cada insumo requiere la receta.</p>
                   </div>
-                  <span className="text-xs text-[#333]/60">{seleccionados.length} seleccionados</span>
+                  <span className="text-xs text-[#333]/60">{insumosSeleccionadosActivos.length} seleccionados</span>
                 </div>
                 <div className="max-h-[56vh] min-h-40 overflow-y-auto rounded-lg border border-[#F0ECE8]">
-                  {seleccionados.length === 0 ? (
+                  {insumosSeleccionadosActivos.length === 0 ? (
                     <p className="p-4 text-sm text-[#333]/60">Agrega insumos desde la grilla de disponibles.</p>
                   ) : (
                     <table className="w-full table-fixed text-sm">
@@ -501,11 +510,10 @@ export function RecetasPage() {
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-[#F0ECE8]">
-                        {seleccionados.map((insumo) => (
+                        {insumosSeleccionadosActivos.map((insumo) => (
                           <tr key={insumo.id}>
                             <td className="px-3 py-2.5">
                               <span>{insumo.nombre}</span>
-                              {!insumo.activo && <span className="ml-2 rounded bg-amber-100 px-1.5 py-0.5 text-xs text-amber-800">Inactivo</span>}
                             </td>
                             <td className="px-3 py-2.5">
                               <div className="grid grid-cols-[6rem_2.5rem] items-center justify-end gap-2">

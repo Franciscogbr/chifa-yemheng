@@ -13,7 +13,7 @@ Dashboard de solo lectura (`/admin`, `features/admin/dashboard`) según
 - 4 KPIs: ventas del día, pedidos activos, mesas ocupadas, reservas pendientes.
 - Gráficos SVG inline data-driven (Opción A, sin librerías): línea 6 meses
   + dona top platos, con fallback estático.
-- Timeline de `AUDITORIA` (5 eventos) + tablas últimas ventas + stock bajo.
+- Timeline de `AUDITORIA` (5 eventos) + tabla de últimas ventas.
 - Responsive: KPIs 4→2→1, gráficos apilados, tablas scroll/cards.
 - Roles ADMIN/GERENTE/SUPERVISOR (`DASHBOARD_VER`).
 

@@ -32,12 +32,6 @@ export interface VentaReciente {
   estado: string;
 }
 
-export interface StockItem {
-  producto: string;
-  actual: string;
-  minimo: string;
-}
-
 export interface PuntoDia {
   dia: string;
   total: number;
@@ -56,7 +50,6 @@ export interface DashboardResumen {
   reservasPendientes: number;
   actividad: ActividadItem[];
   ultimasVentas: VentaReciente[];
-  stockBajo: StockItem[];
   ventasDia: PuntoDia[];
   donaPlatos: DonaItem[];
 }

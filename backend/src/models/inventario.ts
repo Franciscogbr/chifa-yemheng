@@ -35,7 +35,7 @@ export interface Receta {
 export interface RecetaGrupo {
   productoId: number;
   producto: string;
-  estado: 'A' | 'I' | 'M';
+  estado: 'A' | 'I';
   insumos: {
     id: number;
     insumoId: number;
@@ -52,10 +52,9 @@ export interface StockInsumo {
   tipoProducto: string;
   categoriaId: number | null;
   stockActual: number;
-  stockMinimo: number;
+  controlaStock: boolean;
   unidadId: number | null;
   unidadMedida: string | null;
-  estadoBajoStock: boolean;
 }
 
 export interface RecetaCostoDetalle {
@@ -74,7 +73,7 @@ export interface RecetaCostoResultado {
   detalles: RecetaCostoDetalle[];
 }
 
-export type InventarioErrorCode = 'NOT_FOUND' | 'PRODUCTO_INVALIDO' | 'INSUMO_INVALIDO' | 'STOCK_INSUFICIENTE' | 'STOCK_RESERVADO' | 'RECETA_DUPLICADA' | 'VALIDATION_ERROR';
+export type InventarioErrorCode = 'NOT_FOUND' | 'PRODUCTO_INVALIDO' | 'INSUMO_INVALIDO' | 'RECETA_SIN_INSUMOS_ACTIVOS' | 'STOCK_INSUFICIENTE' | 'STOCK_RESERVADO' | 'STOCK_NO_CONTROLADO' | 'RECETA_DUPLICADA' | 'VALIDATION_ERROR';
 
 export class InventarioError extends Error {
   readonly code: InventarioErrorCode;

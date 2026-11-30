@@ -8,6 +8,7 @@ interface CategoriaRow {
   n_categoriaproducto: string;
   descripcion: string | null;
   area_despacho: string;
+  tipo_producto: string | null;
   f_creacion: string;
   estado: string;
 }
@@ -18,6 +19,7 @@ function mapRow(row: CategoriaRow, productosAsociados: number): Categoria {
     nombre: row.n_categoriaproducto,
     descripcion: row.descripcion,
     area: (row.area_despacho ?? 'COCINA') as Categoria['area'],
+    tipoProducto: (row.tipo_producto ?? null) as Categoria['tipoProducto'],
     estado: (row.estado ?? 'A') as Categoria['estado'],
     productosAsociados,
     fCreacion: row.f_creacion,
@@ -42,7 +44,7 @@ export async function listarCategorias(q: CategoriaQuery): Promise<CategoriaList
   let query = supabase
     .from('categoria_producto')
     .select(
-      'id_categoriaproducto, n_categoriaproducto, descripcion, area_despacho, f_creacion, estado',
+      'id_categoriaproducto, n_categoriaproducto, descripcion, area_despacho, tipo_producto, f_creacion, estado',
       { count: 'exact' },
     )
     .order('n_categoriaproducto', { ascending: true })
@@ -53,6 +55,9 @@ export async function listarCategorias(q: CategoriaQuery): Promise<CategoriaList
   }
   if (q.estado) {
     query = query.eq('estado', q.estado);
+  }
+  if (q.tipo) {
+    query = query.eq('tipo_producto', q.tipo);
   }
 
   const { data, error, count } = await query;
@@ -71,7 +76,7 @@ export async function obtenerCategoria(id: number): Promise<Categoria | null> {
   const { data, error } = await supabase
     .from('categoria_producto')
     .select(
-      'id_categoriaproducto, n_categoriaproducto, descripcion, area_despacho, f_creacion, estado',
+      'id_categoriaproducto, n_categoriaproducto, descripcion, area_despacho, tipo_producto, f_creacion, estado',
     )
     .eq('id_categoriaproducto', id)
     .maybeSingle();
@@ -111,11 +116,12 @@ export async function crearCategoria(
       n_categoriaproducto: input.nombre,
       descripcion: input.descripcion ?? '',
       area_despacho: input.area,
+      tipo_producto: input.tipoProducto,
       estado: input.estado,
       ...createAudit(usucre, pc),
     })
     .select(
-      'id_categoriaproducto, n_categoriaproducto, descripcion, area_despacho, f_creacion, estado',
+      'id_categoriaproducto, n_categoriaproducto, descripcion, area_despacho, tipo_producto, f_creacion, estado',
     )
     .single();
   if (error) {
@@ -141,6 +147,9 @@ export async function actualizarCategoria(
   if (input.area !== undefined) {
     patch['area_despacho'] = input.area;
   }
+  if (input.tipoProducto !== undefined) {
+    patch['tipo_producto'] = input.tipoProducto;
+  }
   if (input.estado !== undefined) {
     patch['estado'] = input.estado;
   }
@@ -149,7 +158,7 @@ export async function actualizarCategoria(
     .update(patch)
     .eq('id_categoriaproducto', id)
     .select(
-      'id_categoriaproducto, n_categoriaproducto, descripcion, area_despacho, f_creacion, estado',
+      'id_categoriaproducto, n_categoriaproducto, descripcion, area_despacho, tipo_producto, f_creacion, estado',
     )
     .maybeSingle();
   if (error) {
@@ -160,6 +169,21 @@ export async function actualizarCategoria(
   }
   const row = data as CategoriaRow;
   return mapRow(row, await contarProductos(row.id_categoriaproducto));
+}
+
+export async function contarProductosTipoIncompatible(
+  idCategoria: number,
+  tipoProducto: Exclude<Categoria['tipoProducto'], null>,
+): Promise<number> {
+  const { count, error } = await supabase
+    .from('producto')
+    .select('id_producto', { count: 'exact', head: true })
+    .eq('id_categoriaproducto', idCategoria)
+    .neq('tipo_producto', tipoProducto);
+  if (error) {
+    throw new Error(`DB_COUNT_FAIL: ${error.message}`);
+  }
+  return count ?? 0;
 }
 
 export async function auditar(

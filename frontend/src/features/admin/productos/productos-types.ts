@@ -14,7 +14,6 @@ export interface Producto {
   unidadId: number;
   unidad: string;
   stock: number;
-  stockMin: number;
   controlaStock: boolean;
   tiempo: number | null;
   disponible: boolean;
@@ -40,7 +39,6 @@ export interface ProductoForm {
   precio: number;
   costo: number;
   stock: number;
-  stockMin: number;
   controlaStock: boolean;
   tiempo: number;
   disponible: boolean;
@@ -54,25 +52,6 @@ export const TIPOS: { valor: TipoProducto; label: string }[] = [
   { valor: 'P', label: 'Preparado' },
   { valor: 'B', label: 'Bebida' },
   { valor: 'I', label: 'Insumo' },
-];
-
-export const CLASIFICACIONES: { valor: string; label: string }[] = [
-  { valor: 'ABARROTES', label: 'Abarrotes' },
-  { valor: 'CARNES', label: 'Carnes' },
-  { valor: 'VEGETALES', label: 'Vegetales' },
-  { valor: 'MARISCOS', label: 'Mariscos' },
-  { valor: 'LACTEOS', label: 'Lácteos' },
-  { valor: 'BEBIDAS', label: 'Bebidas' },
-  { valor: 'LICORES', label: 'Licores' },
-  { valor: 'POSTRES', label: 'Postres' },
-  { valor: 'PLATOS', label: 'Platos' },
-  { valor: 'SOPAS', label: 'Sopas' },
-  { valor: 'CHIFA', label: 'Chifa' },
-  { valor: 'COMBOS', label: 'Combos' },
-  { valor: 'ENTRADAS', label: 'Entradas' },
-  { valor: 'ESPECIAS', label: 'Especias' },
-  { valor: 'ALMACEN', label: 'Almacén' },
-  { valor: 'GENERAL', label: 'General' },
 ];
 
 /** Solo el Preparado lleva cocción; Bebida e Insumo no aplican. */

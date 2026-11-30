@@ -28,8 +28,13 @@ export type EstadoPreparacion = 'P' | 'L' | 'A';
 export interface TicketLinea {
   id: number;
   clienteId?: number | null;
+  cuentaId?: number | null;
+  cuentaClienteId?: number | null;
   producto: string;
   cantidad: number;
+  precioUnitario: number;
+  subTotal: number;
+  descuento: number;
   notaCocina: string | null;
   estadoPreparacion: EstadoPreparacion;
   fechaSolicitud: string | null;
@@ -45,6 +50,8 @@ export interface TicketLinea {
 export interface TicketCombo {
   id: number;
   clienteId?: number | null;
+  cuentaId?: number | null;
+  cuentaClienteId?: number | null;
   nombre: string;
   cantidad: number;
   precioUnitario: number;
@@ -56,6 +63,7 @@ export type CanalOrigenPedido = 'QR' | 'WEB' | 'PRESENCIAL';
 export interface Ticket {
   id: number;
   numero: string;
+  clienteId?: number | null;
   mesaId: number | null;
   mesaNumero: string | null;
   canalOrigen: CanalOrigenPedido;
@@ -70,7 +78,11 @@ export interface Ticket {
     esOrganizador: boolean;
     consumoEstimado: number;
     esComensalTemporal?: boolean;
+    presente?: boolean;
     cuentaSolicitada?: boolean;
+    pedidoFinalizado?: boolean;
+    cuentaPagada?: boolean;
+    idVenta?: number | null;
   }[];
   anulado: 'S' | 'N';
   facturado: 'S' | 'N';
@@ -340,6 +352,35 @@ export function listarCajaPendientes(): Promise<Ticket[]> {
   return fetch(`${BASE}/caja/pendientes`, { headers: headers() }).then(lanzar<Ticket[]>);
 }
 
+export function finalizarPedidoCaja(
+  pedidoId: number,
+  clienteId?: number,
+): Promise<{ pedidoId: number; finalizados: number }> {
+  return fetch(`${BASE}/caja/pedidos/finalizar`, {
+    method: 'POST',
+    headers: headers(),
+    body: JSON.stringify({
+      pedidoId,
+      ...(clienteId == null ? {} : { clienteId }),
+    }),
+  }).then(lanzar<{ pedidoId: number; finalizados: number }>);
+}
+
+export function asignarConsumosCaja(input: {
+  pedidoId: number;
+  asignaciones: {
+    clienteId: number | null;
+    detalleUnidades: { id: number; cantidad: number }[];
+    comboIds: number[];
+  }[];
+}): Promise<{ pedidoId: number }> {
+  return fetch(`${BASE}/caja/pedidos/asignar-consumos`, {
+    method: 'POST',
+    headers: headers(),
+    body: JSON.stringify(input),
+  }).then(lanzar<{ pedidoId: number }>);
+}
+
 export function aperturarCaja(cajaId: number, montoInicial: number, observacion = ''): Promise<{ id: number; mensaje: string }> {
   return fetch(`${BASE}/caja/turno`, {
     method: 'POST',
@@ -375,8 +416,13 @@ export function registrarCobroParticipante(input: {
   pedidoId: number;
   clienteId: number;
   cajaId: number;
-  tipoDocumento: '03';
+  tipoDocumento: '03' | '01';
   participanteNombre: string;
+  empresa?: {
+    ruc: string;
+    razonSocial: string;
+    direccionFiscal: string;
+  };
   pagos: {
     metodoPagoId: number;
     monto: number;
@@ -623,6 +669,17 @@ export function listarComprobantesCajaTurno(
   limit: number,
 ): Promise<ComprobanteHistorialPagina> {
   return fetch(`${BASE}/caja/turno/${aperturaId}/comprobantes?offset=${offset}&limit=${limit}`, { headers: headers() })
+    .then(lanzar<ComprobanteHistorialPagina>);
+}
+
+export function listarComprobantesCajaDia(
+  cajaId: number,
+  fecha: string,
+  offset = 0,
+  limit = 100,
+): Promise<ComprobanteHistorialPagina> {
+  const params = new URLSearchParams({ fecha, offset: String(offset), limit: String(limit) });
+  return fetch(`${BASE}/caja/comprobantes-dia/${cajaId}?${params}`, { headers: headers() })
     .then(lanzar<ComprobanteHistorialPagina>);
 }
 

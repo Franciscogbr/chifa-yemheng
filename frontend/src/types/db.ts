@@ -5,6 +5,7 @@ export interface Categoria {
   n_categoriaproducto: string;
   descripcion?: string | null;
   area_despacho?: string | null;
+  tipo_producto?: 'P' | 'B' | 'I' | null;
   estado?: string | null;
 }
 
@@ -14,11 +15,11 @@ export interface Producto {
   n_producto: string;
   detalle?: string | null;
   precio: number;
+  clasificacion?: string | null;
   tipo_producto?: string | null;
   tiempo_preparacion?: number | null;
   controla_stock?: string | null;
   stock_actual?: number | null;
-  stock_minimo?: number | null;
   disponible?: string | null;
   imagen?: string | null;
   estado?: string | null;

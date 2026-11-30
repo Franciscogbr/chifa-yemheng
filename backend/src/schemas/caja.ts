@@ -53,10 +53,10 @@ export const cobroParticipanteSchema = z
     participanteDocumento: z.string().regex(/^[0-9]{8}$/).optional(),
     participanteNombre: z.string().max(120).optional(),
     empresa: z.object({
-      id: z.number().int().positive(),
+      id: z.number().int().positive().optional(),
       ruc: z.string().regex(/^[0-9]{11}$/),
       razonSocial: z.string().min(3).max(150),
-      direccionFiscal: z.string().min(5).max(200),
+      direccionFiscal: z.string().max(200).default(''),
     }).optional(),
     pagos: z.array(z.object({
       metodoPagoId: z.number().int().positive(),
@@ -74,6 +74,30 @@ export const cobroParticipanteSchema = z
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['empresa'], message: 'EMPRESA_REQUERIDA_FACTURA' });
     }
   });
+
+export const finalizarPedidoCajaSchema = z.object({
+  pedidoId: z.number().int().positive(),
+  clienteId: z.number().int().positive().optional(),
+});
+
+export const asignarConsumosCajaSchema = z.object({
+  pedidoId: z.number().int().positive(),
+  asignaciones: z.array(z.object({
+    clienteId: z.number().int().positive().nullable(),
+    detalleUnidades: z.array(z.object({
+      id: z.number().int().positive(),
+      cantidad: z.number().int().positive(),
+    })).default([]),
+    comboIds: z.array(z.number().int().positive()).default([]),
+  }).refine((item) => item.detalleUnidades.length + item.comboIds.length > 0, {
+    message: 'ASIGNACION_INVALIDA',
+  })).min(1),
+}).superRefine((data, ctx) => {
+  const comboIds = data.asignaciones.flatMap((item) => item.comboIds);
+  if (new Set(comboIds).size !== comboIds.length) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'ASIGNACION_DUPLICADA' });
+  }
+});
 
 export type CobroParticipanteInput = z.infer<typeof cobroParticipanteSchema>;
 

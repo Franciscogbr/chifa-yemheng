@@ -6,6 +6,8 @@ const mocks = vi.hoisted(() => ({
   verify: vi.fn(),
   capacidadMaximaMesaActiva: vi.fn(),
   disponibilidad: vi.fn(),
+  obtenerConfiguracion: vi.fn(),
+  registrarAdelanto: vi.fn(),
 }));
 
 vi.mock('../../config/supabase.js', () => ({
@@ -19,9 +21,15 @@ vi.mock('jsonwebtoken', () => ({
 vi.mock('../../services/reservas-service.js', () => ({
   capacidadMaximaMesaActivaService: mocks.capacidadMaximaMesaActiva,
   disponibilidadService: mocks.disponibilidad,
+  obtenerConfiguracionReservasService: mocks.obtenerConfiguracion,
+  registrarAdelantoReservaService: mocks.registrarAdelanto,
 }));
 
-import { getMisReservasCli, postClienteReserva } from '../cliente-reservas-controller.js';
+import {
+  getClienteReservaDisponibilidad,
+  getMisReservasCli,
+  postClienteReserva,
+} from '../cliente-reservas-controller.js';
 
 function queryResult(result: { data: unknown; error: { message: string } | null }) {
   const query: Record<string, any> = {};
@@ -97,9 +105,40 @@ describe('postClienteReserva', () => {
     mocks.verify.mockReturnValue({ sub: 42, rol: 'CLIENTE', email: 'cliente@test.local' });
     mocks.capacidadMaximaMesaActiva.mockResolvedValue(8);
     mocks.disponibilidad.mockResolvedValue([]);
+    mocks.obtenerConfiguracion.mockResolvedValue({ toleranciaLlegadaMinutos: 20 });
+    mocks.registrarAdelanto.mockResolvedValue(undefined);
   });
 
-  it('accepts a future reservation request even when no table is currently available', async () => {
+  it('rejects a reservation request when no suitable table is available', async () => {
+    const clienteQuery = {
+      select: vi.fn().mockReturnThis(),
+      eq: vi.fn().mockReturnThis(),
+      maybeSingle: vi.fn().mockResolvedValue({ data: { id_cliente: 42 }, error: null }),
+    };
+    const reservaQuery = { insert: vi.fn() };
+    mocks.from.mockImplementation((table: string) => (table === 'cliente' ? clienteQuery : reservaQuery));
+
+    const response = makeResponse();
+    await postClienteReserva(makeRequest({
+      fecha: '2099-12-31',
+      hora: '23:30',
+      comensales: 2,
+      mesaId: 7,
+      adelanto: 0,
+    }), response);
+
+    expect(mocks.disponibilidad).toHaveBeenCalledWith({
+      fecha: '2099-12-31',
+      hora: '23:30',
+      comensales: 2,
+    });
+    expect(reservaQuery.insert).not.toHaveBeenCalled();
+    expect(response.status).toHaveBeenCalledWith(409);
+    expect(response.json).toHaveBeenCalledWith({ error: 'MESA_NO_DISPONIBLE' });
+  });
+
+  it('creates an automatically confirmed reservation with the current arrival tolerance', async () => {
+    mocks.disponibilidad.mockResolvedValue([{ mesaId: 7, disponible: true }]);
     const clienteQuery = {
       select: vi.fn().mockReturnThis(),
       eq: vi.fn().mockReturnThis(),
@@ -108,7 +147,7 @@ describe('postClienteReserva', () => {
     const reservaQuery = {
       insert: vi.fn().mockReturnThis(),
       select: vi.fn().mockReturnThis(),
-      single: vi.fn().mockResolvedValue({ data: { id_reserva: 91, situacion: 'P' }, error: null }),
+      single: vi.fn().mockResolvedValue({ data: { id_reserva: 91, situacion: 'C' }, error: null }),
     };
     mocks.from.mockImplementation((table: string) => (table === 'cliente' ? clienteQuery : reservaQuery));
 
@@ -117,15 +156,56 @@ describe('postClienteReserva', () => {
       fecha: '2099-12-31',
       hora: '23:30',
       comensales: 2,
+      mesaId: 7,
       adelanto: 0,
     }), response);
 
-    expect(mocks.disponibilidad).not.toHaveBeenCalled();
     expect(reservaQuery.insert).toHaveBeenCalledWith(expect.objectContaining({
-      id_mesa: null,
+      id_mesa: 7,
       f_reserva: '2099-12-31T23:30:00',
-      situacion: 'P',
+      situacion: 'C',
+      tolerancia_llegada_minutos: 20,
     }));
+    expect(mocks.registrarAdelanto).toHaveBeenCalledWith(0, 'cliente@test.local', expect.any(String));
     expect(response.status).toHaveBeenCalledWith(201);
+  });
+
+  it('requires the customer to choose a table before creating the reservation', async () => {
+    const clienteQuery = {
+      select: vi.fn().mockReturnThis(),
+      eq: vi.fn().mockReturnThis(),
+      maybeSingle: vi.fn().mockResolvedValue({ data: { id_cliente: 42 }, error: null }),
+    };
+    const reservaQuery = { insert: vi.fn() };
+    mocks.from.mockImplementation((table: string) => (table === 'cliente' ? clienteQuery : reservaQuery));
+
+    const response = makeResponse();
+    await postClienteReserva(makeRequest({
+      fecha: '2099-12-31',
+      hora: '23:30',
+      comensales: 2,
+    }), response);
+
+    expect(mocks.disponibilidad).not.toHaveBeenCalled();
+    expect(reservaQuery.insert).not.toHaveBeenCalled();
+    expect(response.status).toHaveBeenCalledWith(400);
+    expect(response.json).toHaveBeenCalledWith({ error: 'MESA_NO_SELECCIONADA' });
+  });
+
+  it('returns the table options with availability for the customer selection modal', async () => {
+    const mesas = [{ mesaId: 7, numero: '7', capacidad: 4, ambiente: 'Salón', disponible: true }];
+    mocks.disponibilidad.mockResolvedValue(mesas);
+    const response = makeResponse();
+    const request = {
+      query: { fecha: '2099-12-31', hora: '23:30', comensales: '2' },
+    } as unknown as Request;
+
+    await getClienteReservaDisponibilidad(request, response);
+
+    expect(response.json).toHaveBeenCalledWith({
+      capacidadMaxima: 8,
+      disponible: true,
+      mesas,
+    });
   });
 });

@@ -3,14 +3,26 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   cobrarParticipanteAtomic: vi.fn(),
   turnoAbiertoDeCaja: vi.fn(),
+  solicitarCuentaCaja: vi.fn(),
+  finalizarParticipantesCaja: vi.fn(),
+  obtenerPedido: vi.fn(),
+  obtenerOCrearEmpresaFactura: vi.fn(),
 }));
 
 vi.mock('../../repositories/caja-repository.js', () => ({
   cobrarParticipanteAtomic: mocks.cobrarParticipanteAtomic,
   turnoAbiertoDeCaja: mocks.turnoAbiertoDeCaja,
+  obtenerOCrearEmpresaFactura: mocks.obtenerOCrearEmpresaFactura,
 }));
 
-import { cobrarParticipanteService } from '../caja-service.js';
+vi.mock('../../repositories/pedidos-repository.js', () => ({
+  listarPedidosPorCobrar: vi.fn(),
+  obtenerPedido: mocks.obtenerPedido,
+  finalizarParticipantesCaja: mocks.finalizarParticipantesCaja,
+  solicitarCuentaCaja: mocks.solicitarCuentaCaja,
+}));
+
+import { cobrarParticipanteService, finalizarPedidoCajaService } from '../caja-service.js';
 
 const PAGOS = [
   { metodoPagoId: 1, monto: 48.5, montoRecibido: 50, referencia: '', banco: '' },
@@ -19,6 +31,27 @@ const PAGOS = [
 describe('cobrarParticipanteService (S3)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  describe('finalizarPedidoCajaService', () => {
+    beforeEach(() => {
+      vi.clearAllMocks();
+    });
+
+    it('finalizes one participant through the database operation', async () => {
+      mocks.obtenerPedido.mockResolvedValue({
+        mesaId: 4,
+        anulado: 'N',
+        facturado: 'N',
+      });
+      mocks.finalizarParticipantesCaja.mockResolvedValue(1);
+
+      await expect(finalizarPedidoCajaService(14, 8)).resolves.toEqual({
+        pedidoId: 14,
+        finalizados: 1,
+      });
+      expect(mocks.finalizarParticipantesCaja).toHaveBeenCalledWith(14, 8);
+    });
   });
 
   it('rechaza cuando no hay turno de caja abierto', async () => {
@@ -42,6 +75,7 @@ describe('cobrarParticipanteService (S3)', () => {
 
   it('cobra la cuenta individual via RPC atomico y mapea la respuesta', async () => {
     mocks.turnoAbiertoDeCaja.mockResolvedValue({ id: 21 });
+    mocks.solicitarCuentaCaja.mockResolvedValue(undefined);
     mocks.cobrarParticipanteAtomic.mockResolvedValue({
       idCuenta: 77,
       idVenta: 9002,
@@ -74,6 +108,7 @@ describe('cobrarParticipanteService (S3)', () => {
       documento: '08765432',
       nombreDoc: 'Ana García',
     });
+    expect(mocks.solicitarCuentaCaja).toHaveBeenCalledWith(14, 8);
     expect(result).toEqual({
       idCuenta: 77,
       idVenta: 9002,
@@ -87,6 +122,8 @@ describe('cobrarParticipanteService (S3)', () => {
 
   it('propaga la liquidacion de mesa del RPC (ultimo participante)', async () => {
     mocks.turnoAbiertoDeCaja.mockResolvedValue({ id: 21 });
+    mocks.solicitarCuentaCaja.mockResolvedValue(undefined);
+    mocks.obtenerOCrearEmpresaFactura.mockResolvedValue(12);
     mocks.cobrarParticipanteAtomic.mockResolvedValue({
       idCuenta: 78,
       idVenta: 9003,
@@ -104,6 +141,11 @@ describe('cobrarParticipanteService (S3)', () => {
       cajaId: 2,
       tipoDocumento: '01',
       empresaId: 12,
+      empresa: {
+        ruc: '20123456789',
+        razonSocial: 'Empresa SAC',
+        direccionFiscal: 'Av. Peru 123',
+      },
       pagos: [{ metodoPagoId: 2, monto: 31.2, montoRecibido: null, referencia: 'TR-1', banco: 'BCP' }],
     });
 
@@ -116,5 +158,11 @@ describe('cobrarParticipanteService (S3)', () => {
       }),
     );
     expect(result.mesaLiquidada).toBe(true);
+    expect(mocks.obtenerOCrearEmpresaFactura).toHaveBeenCalledWith({
+      ruc: '20123456789',
+      razonSocial: 'Empresa SAC',
+      direccion: 'Av. Peru 123',
+      usuarioId: 3,
+    });
   });
 });

@@ -58,15 +58,13 @@ export const recetaEstadoSchema = z.object({
 
 export const stockQuerySchema = z.object({
   productoId: z.coerce.number().int().positive().optional(),
-  soloBajoStock: z.enum(['true', 'false']).transform((value) => value === 'true').optional(),
+  incluirSinControl: z.enum(['true', 'false']).transform((value) => value === 'true').optional().default(false),
   nombre: z.string().max(100).optional(),
   categoriaId: z.coerce.number().int().positive().optional(),
   unidadId: z.coerce.number().int().positive().optional(),
-  stockMinimoDesde: z.coerce.number().min(0).optional(),
-  stockMinimoHasta: z.coerce.number().min(0).optional(),
   stockActualDesde: z.coerce.number().min(0).optional(),
   stockActualHasta: z.coerce.number().min(0).optional(),
-  ordenarPor: z.enum(['nombre', 'stock_actual', 'stock_minimo']).optional().default('nombre'),
+  ordenarPor: z.enum(['nombre', 'stock_actual']).optional().default('nombre'),
   ordenDireccion: z.enum(['asc', 'desc']).optional().default('asc'),
 });
 

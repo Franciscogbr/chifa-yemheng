@@ -11,6 +11,7 @@ import {
   anularReserva,
   atenderReserva,
   capacidadMaximaMesaActiva,
+  crearReserva,
   listarReservas,
   obtenerConfiguracionReservas,
   verificarDisponibilidad,
@@ -136,10 +137,78 @@ describe('configuración de reservas', () => {
   });
 });
 
+describe('crearReserva', () => {
+  it('creates a confirmed reservation with the configured arrival tolerance', async () => {
+    const reservasDisponibilidad = queryResult({ data: [], error: null });
+    const mesasDisponibilidad = queryResult({
+      data: [{
+        id_mesa: 7,
+        numero: '7',
+        capacidad: 4,
+        estado: 'A',
+        id_estadomesa: 1,
+        ambiente: null,
+      }],
+      error: null,
+    });
+    const configuracionQuery = queryResult({
+      data: { tolerancia_llegada_minutos: 20 },
+      error: null,
+    });
+    const reservaInsert = {
+      insert: vi.fn().mockReturnThis(),
+      select: vi.fn().mockReturnThis(),
+      single: vi.fn().mockResolvedValue({
+        data: {
+          id_reserva: 91,
+          id_cliente: 42,
+          cliente: null,
+          id_mesa: 7,
+          mesa: { numero: '7' },
+          f_reserva: '2099-12-31T23:30:00',
+          n_personas: 2,
+          observacion: null,
+          situacion: 'C',
+          adelanto: 0,
+          feccre: '2026-11-30T12:00:00',
+          tolerancia_llegada_minutos: 20,
+        },
+        error: null,
+      }),
+    };
+    mocks.from
+      .mockReturnValueOnce(reservasDisponibilidad)
+      .mockReturnValueOnce(mesasDisponibilidad)
+      .mockReturnValueOnce(configuracionQuery)
+      .mockReturnValueOnce(reservaInsert);
+
+    await expect(crearReserva({
+      clienteId: 42,
+      mesaId: 7,
+      origen: 'PERSONAL',
+      fecha: '2099-12-31',
+      hora: '23:30',
+      comensales: 2,
+      adelanto: 0,
+    }, 3, 'admin')).resolves.toMatchObject({
+      id: 91,
+      estado: 'C',
+      toleranciaLlegadaMinutos: 20,
+    });
+
+    expect(reservaInsert.insert).toHaveBeenCalledWith(expect.objectContaining({
+      id_mesa: 7,
+      situacion: 'C',
+      tolerancia_llegada_minutos: 20,
+    }));
+  });
+});
+
 describe('verificarDisponibilidad', () => {
   it('marks only the matching table occupied at the requested time', async () => {
     const reservas = queryResult({
       data: [{
+        id_reserva: 31,
         id_mesa: 4,
         f_reserva: '2026-11-20T18:00:00',
         n_personas: 2,
@@ -147,14 +216,16 @@ describe('verificarDisponibilidad', () => {
       }],
       error: null,
     });
+    const pedidos = queryResult({ data: [], error: null });
     const mesas = queryResult({
       data: [
-        { id_mesa: 4, capacidad: 4, estado: 'A', id_estadomesa: 1 },
-        { id_mesa: 5, capacidad: 6, estado: 'A', id_estadomesa: 1 },
+        { id_mesa: 4, numero: '4', capacidad: 4, estado: 'A', id_estadomesa: 1, ambiente: null },
+        { id_mesa: 5, numero: '5', capacidad: 6, estado: 'A', id_estadomesa: 1, ambiente: null },
       ],
       error: null,
     });
-    mocks.from.mockImplementation((table: string) => table === 'reserva' ? reservas : mesas);
+    mocks.from.mockImplementation((table: string) =>
+      table === 'reserva' ? reservas : table === 'pedido' ? pedidos : mesas);
 
     await expect(verificarDisponibilidad({
       fecha: '2026-11-20',
@@ -164,6 +235,32 @@ describe('verificarDisponibilidad', () => {
       { mesaId: 4, disponible: false },
       { mesaId: 5, disponible: true },
     ]);
+  });
+
+  it('respects the 135-minute table-protection interval', async () => {
+    const reservas = queryResult({
+      data: [{
+        id_reserva: 31,
+        id_mesa: 4,
+        f_reserva: '2026-11-20T17:46:00',
+        n_personas: 2,
+        situacion: 'C',
+      }],
+      error: null,
+    });
+    const pedidos = queryResult({ data: [], error: null });
+    const mesas = queryResult({
+      data: [{ id_mesa: 4, numero: '4', capacidad: 4, estado: 'A', id_estadomesa: 1, ambiente: null }],
+      error: null,
+    });
+    mocks.from.mockImplementation((table: string) =>
+      table === 'reserva' ? reservas : table === 'pedido' ? pedidos : mesas);
+
+    await expect(verificarDisponibilidad({
+      fecha: '2026-11-20',
+      hora: '20:00',
+      comensales: 2,
+    })).resolves.toMatchObject([{ mesaId: 4, disponible: false }]);
   });
 });
 

@@ -46,39 +46,39 @@ FROM (VALUES
   ('PLATOS CHIFA','PORCION','Aeropuerto','Chaufa con tallarín y tortilla',32.00,11.00,'P',18),
   ('ENTRADAS','PORCION','Wantán Frito','8 unidades con salsa de tamarindo',12.00,3.50,'P',10),
   ('ENTRADAS','PORCION','Enrollado Primavera','2 unidades con salsa agridulce',13.00,4.00,'P',10),
-  ('BEBIDAS ORIENTALES','TAZA','Té Jazmín','Taza de té de jazmín',6.00,1.50,'B',3),
-  ('BEBIDAS ORIENTALES','TAZA','Té Verde','Taza de té verde',6.00,1.50,'B',3),
-  ('BEBIDAS FRIAS','BOTELLA','Inca Kola 1LT','Botella familiar',10.00,5.50,'B',1),
-  ('BEBIDAS FRIAS','BOTELLA','Agua Mineral 625ml','Botella personal',4.00,2.00,'B',1)
+  ('BEBIDAS ORIENTALES','TAZA','Té Jazmín','Taza de té de jazmín',6.00,1.50,'B',NULL),
+  ('BEBIDAS ORIENTALES','TAZA','Té Verde','Taza de té verde',6.00,1.50,'B',NULL),
+  ('BEBIDAS FRIAS','BOTELLA','Inca Kola 1LT','Botella familiar',10.00,5.50,'B',NULL),
+  ('BEBIDAS FRIAS','BOTELLA','Agua Mineral 625ml','Botella personal',4.00,2.00,'B',NULL)
 ) AS v(Categoria, Unidad, N_Producto, Detalle, Precio, Costo, Tipo, Tiempo)
   INNER JOIN CATEGORIA_PRODUCTO c ON c.N_CategoriaProducto = v.Categoria
   INNER JOIN UNIDAD_MEDIDA u ON u.N_Unidad = v.Unidad
 WHERE NOT EXISTS (SELECT 1 FROM PRODUCTO p WHERE p.N_Producto = v.N_Producto);
 
 /* Stock para embotellados nuevos */
-UPDATE PRODUCTO SET Controla_Stock = 'S', Stock_Actual = 24, Stock_Minimo = 6
+UPDATE PRODUCTO SET Controla_Stock = 'S', Stock_Actual = 24
 WHERE Codigo IN ('BEF004','BEF005') AND Controla_Stock = 'N';
 
 /* ---------- PRODUCTO: insumos de almacén (+12) ---------- */
 INSERT INTO PRODUCTO (ID_CategoriaProducto, ID_Unidad, Codigo, N_Producto, Detalle,
                       Precio, Costo, Tipo_Producto, Controla_Stock,
-                      Stock_Actual, Stock_Minimo)
+                      Stock_Actual)
 SELECT c.ID_CategoriaProducto, u.ID_Unidad, v.Codigo, v.N_Producto, v.Detalle,
-       0, v.Costo, 'I', 'S', v.Stock, v.Minimo
+       0, v.Costo, 'I', 'S', v.Stock
 FROM (VALUES
-  ('KILOGRAMO','INS001','Arroz Grano Largo','Saco de arroz superior',4.50,50,10),
-  ('KILOGRAMO','INS002','Pollo Entero','Pollo fresco eviscerado',9.00,30,5),
-  ('LITRO','INS003','Sillao','Sillao superior por litro',12.00,10,2),
-  ('KILOGRAMO','INS004','Kion','Kion fresco',8.00,5,1),
-  ('LITRO','INS005','Aceite Vegetal','Aceite para wok',7.00,20,4),
-  ('UNIDAD','INS006','Huevo','Huevo pardo',0.50,200,30),
-  ('KILOGRAMO','INS007','Masa Wantán','Láminas para wantán y min pao',10.00,8,2),
-  ('KILOGRAMO','INS008','Fideo Tallarín','Tallarín grueso oriental',6.00,15,3),
-  ('KILOGRAMO','INS009','Verduras Chinas','Col china, cebolla china y holantao',5.00,12,2),
-  ('KILOGRAMO','INS010','Carne de Res','Lomo fino',24.00,15,3),
-  ('KILOGRAMO','INS011','Carne de Chancho','Pierna de chancho',16.00,12,2),
-  ('KILOGRAMO','INS012','Azúcar','Azúcar rubia',3.50,25,5)
-) AS v(Unidad, Codigo, N_Producto, Detalle, Costo, Stock, Minimo)
+  ('KILOGRAMO','INS001','Arroz Grano Largo','Saco de arroz superior',4.50,50),
+  ('KILOGRAMO','INS002','Pollo Entero','Pollo fresco eviscerado',9.00,30),
+  ('LITRO','INS003','Sillao','Sillao superior por litro',12.00,10),
+  ('KILOGRAMO','INS004','Kion','Kion fresco',8.00,5),
+  ('LITRO','INS005','Aceite Vegetal','Aceite para wok',7.00,20),
+  ('UNIDAD','INS006','Huevo','Huevo pardo',0.50,200),
+  ('KILOGRAMO','INS007','Masa Wantán','Láminas para wantán y min pao',10.00,8),
+  ('KILOGRAMO','INS008','Fideo Tallarín','Tallarín grueso oriental',6.00,15),
+  ('KILOGRAMO','INS009','Verduras Chinas','Col china, cebolla china y holantao',5.00,12),
+  ('KILOGRAMO','INS010','Carne de Res','Lomo fino',24.00,15),
+  ('KILOGRAMO','INS011','Carne de Chancho','Pierna de chancho',16.00,12),
+  ('KILOGRAMO','INS012','Azúcar','Azúcar rubia',3.50,25)
+) AS v(Unidad, Codigo, N_Producto, Detalle, Costo, Stock)
   INNER JOIN CATEGORIA_PRODUCTO c ON c.N_CategoriaProducto = 'INSUMOS'
   INNER JOIN UNIDAD_MEDIDA u ON u.N_Unidad = v.Unidad
 ON CONFLICT (Codigo) DO NOTHING;

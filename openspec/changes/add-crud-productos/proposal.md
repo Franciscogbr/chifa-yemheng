@@ -13,7 +13,7 @@ según `openspec/docs/screens/productos.md` + plantilla
 - Tabla: Foto, Nombre+Código, Categoría, Precio, Stock, Cocción,
   En Carta (Disponible), Estado, Acciones (ver/editar/toggle).
 - Modal: Nombre* (50), Categoría* (selector API CRUD 1),
-  Tipo P/B/I, Precio* (≥0), Unidad* (selector), Stock, Stock mín,
+  Tipo P/B/I, Precio* (≥0), Unidad* (selector), Stock,
   Controla stock, Tiempo min, Disponible switch, Imagen (URL v1),
   Detalle (150), Costo, Marca, Afecto IGV. Sin botón Eliminar.
 - Filtros: buscar, categoría, estado, disponibilidad. Paginación 20/50/100.

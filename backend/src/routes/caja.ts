@@ -7,6 +7,8 @@ import {
   getCierresCerrados,
   getCajaReporteDiferencias,
   getCajaPendientes,
+  postCajaFinalizarPedido,
+  postCajaAsignarConsumos,
   getCierresPendientes,
   patchCajaIncidencia,
   postCajaArqueo,
@@ -21,6 +23,7 @@ import {
   getCajaMovimientosTurno,
   getCajaMovimientosResumen,
   getCajaComprobantesTurno,
+  getCajaComprobantesDia,
 } from '../controllers/caja-controller.js';
 import { authGuard } from '../middlewares/auth-guard.js';
 import { requirePermisos } from '../middlewares/permission-guard.js';
@@ -39,6 +42,16 @@ cajaRouter.get(
   '/pendientes',
   requirePermisos('CAJ_APERTURAR', 'CAJA_APERTURA', 'VEN_COBRAR', 'PED_VER', 'PED_REGISTRAR', 'CAJ_VALIDAR_CIERRE'),
   getCajaPendientes,
+);
+cajaRouter.post(
+  '/pedidos/finalizar',
+  requirePermisos('VEN_COBRAR', 'PED_REGISTRAR'),
+  postCajaFinalizarPedido,
+);
+cajaRouter.post(
+  '/pedidos/asignar-consumos',
+  requirePermisos('VEN_COBRAR', 'PED_REGISTRAR'),
+  postCajaAsignarConsumos,
 );
 cajaRouter.get(
   '/cierres/pendientes',
@@ -126,6 +139,11 @@ cajaRouter.get(
   requirePermisos('CAJ_VALIDAR_CIERRE', 'VEN_COBRAR', 'CAJ_APERTURAR', 'CAJA_APERTURA'),
   requireTurnoPropio(aperturaDeParam),
   getCajaComprobantesTurno,
+);
+cajaRouter.get(
+  '/comprobantes-dia/:cajaId',
+  requirePermisos('CAJ_VALIDAR_CIERRE', 'VEN_COBRAR', 'CAJ_APERTURAR', 'CAJA_APERTURA'),
+  getCajaComprobantesDia,
 );
 cajaRouter.get(
   '/turno/:aperturaId/movimientos-resumen',

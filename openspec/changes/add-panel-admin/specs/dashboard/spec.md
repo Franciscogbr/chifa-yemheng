@@ -13,7 +13,6 @@
   "reservasPendientes": 5,
   "actividad": [{ "texto": "...", "detalle": "...", "hace": "...", "icono": "...", "tono": "..." }],
   "ultimasVentas": [{ "comprobante": "B003-01492", "cliente": "...", "fecha": "...", "total": 284.0, "estado": "Completada" }],
-  "stockBajo": [{ "producto": "...", "actual": "4 botellas", "minimo": "Mín: 15 botellas" }],
   "linea6Meses": [{ "mes": "Ene", "total": 92000 }],
   "donaPlatos": [{ "nombre": "Chaufa Especial", "pct": 25, "color": "#83000f" }]
 }

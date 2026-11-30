@@ -11,6 +11,7 @@ import {
   getCajaIncidencias,
   patchCajaIncidencia,
   postCajaMovimiento,
+  getCajaComprobantesDia,
   getCajaMovimientosResumen,
 } from '../../../../controllers/caja-controller.js';
 import * as cajaService from '../../../../services/caja-service.js';
@@ -196,6 +197,20 @@ describe('Caja blanca - caja-controller', () => {
       mockReq.params = { aperturaId: 'abc' };
       await getCajaMovimientosResumen(mockReq, mockRes);
       expect(mockRes.status).toHaveBeenCalledWith(400);
+    });
+  });
+
+  describe('getCajaComprobantesDia', () => {
+    it('rechaza una fecha calendario imposible sin consultar el servicio', async () => {
+      mockReq.params = { cajaId: '1' };
+      mockReq.query = { fecha: '2026-99-99' };
+      const listar = vi.spyOn(cajaService, 'comprobantesCajaDiaService');
+
+      await getCajaComprobantesDia(mockReq, mockRes);
+
+      expect(mockRes.status).toHaveBeenCalledWith(400);
+      expect(mockRes.body.error).toBe('VALIDATION_ERROR');
+      expect(listar).not.toHaveBeenCalled();
     });
   });
 });

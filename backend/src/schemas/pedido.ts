@@ -53,11 +53,14 @@ export const preparacionUpdateSchema = z.object({
 
 export const comandaQuerySchema = z.object({
   mesaId: z.coerce.number().int().positive(),
+  pedidoId: z.coerce.number().int().positive().optional(),
 });
 
 export const cuentaSchema = z.object({
   mesaId: z.number().int().positive(),
 });
+
+export const finalizarPedidoSchema = cuentaSchema;
 
 export const detalleTandaSchema = z.object({
   producto: z.number().int().positive(),

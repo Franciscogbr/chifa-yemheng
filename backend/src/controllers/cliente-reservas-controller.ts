@@ -7,13 +7,17 @@ import { disponibilidadQuerySchema } from '../schemas/reservas.js';
 import {
   capacidadMaximaMesaActivaService,
   disponibilidadService,
+  obtenerConfiguracionReservasService,
+  registrarAdelantoReservaService,
 } from '../services/reservas-service.js';
 import { validarFechaHoraReserva } from '../utils/reserva-validation.js';
 import { getPc } from '../utils/auditoria.js';
 import {
   cancelarReservaCliente,
   ClienteReservaError,
+  listarMesasReservaCliente,
   obtenerContinuacionReservaCliente,
+  reprogramarReservaCliente,
 } from '../repositories/cliente-reservas-repository.js';
 
 const AUTOSERVICIO_USUARIO_ID = 1;
@@ -56,10 +60,11 @@ export async function postClienteReserva(req: Request, res: Response): Promise<v
   const pc = getPc(req);
 
   // Validar campos del body
-  const { fecha, hora, comensales, observacion, adelanto } = req.body as {
+  const { fecha, hora, comensales, mesaId, observacion, adelanto } = req.body as {
     fecha?: string;
     hora?: string;
     comensales?: number;
+    mesaId?: number;
     observacion?: string;
     adelanto?: number;
   };
@@ -74,15 +79,21 @@ export async function postClienteReserva(req: Request, res: Response): Promise<v
   }
   if (
     (comensales !== undefined && (!Number.isInteger(comensales) || comensales < 1)) ||
+    (mesaId !== undefined && (!Number.isInteger(mesaId) || mesaId < 1)) ||
     (adelanto !== undefined && (typeof adelanto !== 'number' || !Number.isFinite(adelanto) || adelanto < 0)) ||
     (observacion !== undefined && (typeof observacion !== 'string' || observacion.length > 200))
   ) {
     res.status(400).json({ error: 'DATOS_RESERVA_INVALIDOS' });
     return;
   }
+  if (mesaId === undefined) {
+    res.status(400).json({ error: 'MESA_NO_SELECCIONADA' });
+    return;
+  }
 
   const numeroComensales = comensales ?? 2;
   let capacidadMaxima: number;
+  let toleranciaLlegadaMinutos: number;
   try {
     capacidadMaxima = await capacidadMaximaMesaActivaService();
     if (capacidadMaxima === 0 || numeroComensales > capacidadMaxima) {
@@ -92,9 +103,28 @@ export async function postClienteReserva(req: Request, res: Response): Promise<v
       });
       return;
     }
+    const mesasDisponibles = await disponibilidadService({
+      fecha,
+      hora,
+      comensales: numeroComensales,
+    });
+    const mesaElegida = mesasDisponibles.find((mesa) => mesa.mesaId === mesaId);
+    if (!mesaElegida?.disponible) {
+      res.status(409).json({ error: 'MESA_NO_DISPONIBLE' });
+      return;
+    }
   } catch (error) {
     res.status(500).json({
       error: 'DB_RESERVA_DISPONIBILIDAD_FAIL',
+      details: error instanceof Error ? error.message : 'Error inesperado',
+    });
+    return;
+  }
+  try {
+    ({ toleranciaLlegadaMinutos } = await obtenerConfiguracionReservasService());
+  } catch (error) {
+    res.status(500).json({
+      error: 'DB_RESERVA_CONFIG_FAIL',
       details: error instanceof Error ? error.message : 'Error inesperado',
     });
     return;
@@ -104,14 +134,15 @@ export async function postClienteReserva(req: Request, res: Response): Promise<v
     .from('reserva')
     .insert({
       id_cliente: clienteId,
-      id_mesa: null,
+      id_mesa: mesaId,
       id_usuario: AUTOSERVICIO_USUARIO_ID,
       f_reserva: `${fecha}T${hora}:00`,
       n_personas: numeroComensales,
       adelanto: adelanto ?? 0,
+      tolerancia_llegada_minutos: toleranciaLlegadaMinutos,
       observacion: observacion ?? null,
       origen: 'WEB',
-      situacion: 'P',
+      situacion: 'C',
       usucre: email,
       pccre: pc,
       feccre: new Date().toISOString(),
@@ -122,6 +153,7 @@ export async function postClienteReserva(req: Request, res: Response): Promise<v
     .select()
     .single();
   if (error) { res.status(500).json({ error: 'DB_CREATE_FAIL', details: error.message }); return; }
+  await registrarAdelantoReservaService(adelanto ?? 0, email, pc);
   res.status(201).json(data as Reserva);
 }
 
@@ -170,6 +202,7 @@ export async function getClienteReservaDisponibilidad(
     res.json({
       capacidadMaxima,
       disponible: mesas.some((mesa) => mesa.disponible),
+      mesas,
     });
   } catch (error) {
     res.status(500).json({
@@ -281,6 +314,25 @@ export async function getContinuacionReservaCliente(req: Request, res: Response)
   }
 }
 
+export async function getMesasReservaCliente(req: Request, res: Response): Promise<void> {
+  const reservaId = Number(req.params['id']);
+  const clienteId = clienteIdDesdeRequest(req);
+  if (!Number.isSafeInteger(reservaId) || reservaId <= 0) {
+    res.status(400).json({ error: 'VALIDATION_ERROR' });
+    return;
+  }
+  if (clienteId == null) {
+    res.status(401).json({ error: 'CREDENCIALES_INVALIDAS' });
+    return;
+  }
+
+  try {
+    res.json(await listarMesasReservaCliente(reservaId, clienteId));
+  } catch (error) {
+    enviarErrorReservaCliente(res, error);
+  }
+}
+
 export async function deleteClienteReserva(req: Request, res: Response): Promise<void> {
   const reservaId = Number(req.params['id']);
   const user = (req as Request & {
@@ -299,6 +351,65 @@ export async function deleteClienteReserva(req: Request, res: Response): Promise
     const reserva = await cancelarReservaCliente(
       reservaId,
       user.sub,
+      user.email || 'CLIENTE',
+      getPc(req),
+    );
+    res.json(reserva);
+  } catch (error) {
+    enviarErrorReservaCliente(res, error);
+  }
+}
+
+export async function patchClienteReserva(req: Request, res: Response): Promise<void> {
+  const reservaId = Number(req.params['id']);
+  const user = (req as Request & {
+    user?: { sub: number; email?: string };
+  }).user;
+  if (!Number.isSafeInteger(reservaId) || reservaId <= 0) {
+    res.status(400).json({ error: 'VALIDATION_ERROR' });
+    return;
+  }
+  if (!user) {
+    res.status(401).json({ error: 'CREDENCIALES_INVALIDAS' });
+    return;
+  }
+
+  const { fecha, hora, comensales, mesaId, observacion } = req.body as {
+    fecha?: string;
+    hora?: string;
+    comensales?: number;
+    mesaId?: number;
+    observacion?: string;
+  };
+
+  if (
+    (fecha !== undefined && typeof fecha !== 'string') ||
+    (hora !== undefined && typeof hora !== 'string') ||
+    (comensales !== undefined && (!Number.isInteger(comensales) || comensales < 1)) ||
+    (mesaId !== undefined && (!Number.isInteger(mesaId) || mesaId < 1)) ||
+    (observacion !== undefined && (typeof observacion !== 'string' || observacion.length > 200))
+  ) {
+    res.status(400).json({ error: 'DATOS_RESERVA_INVALIDOS' });
+    return;
+  }
+
+  if ((fecha && !hora) || (!fecha && hora)) {
+    res.status(400).json({ error: 'FECHA_HORA_INVALIDAS' });
+    return;
+  }
+  if (fecha && hora) {
+    const errorFechaHora = validarFechaHoraReserva(fecha, hora);
+    if (errorFechaHora) {
+      res.status(400).json({ error: errorFechaHora });
+      return;
+    }
+  }
+
+  try {
+    const reserva = await reprogramarReservaCliente(
+      reservaId,
+      user.sub,
+      { fecha, hora, comensales, mesaId, observacion },
       user.email || 'CLIENTE',
       getPc(req),
     );

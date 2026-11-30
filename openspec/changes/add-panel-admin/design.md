@@ -9,7 +9,6 @@
 | Reservas pendientes | `RESERVA` estado `P` | — |
 | Actividad reciente (5) | `AUDITORIA` últimas | — |
 | Últimas ventas (5) | `VENTA` + `CLIENTE` + comprobante | — |
-| Stock bajo | `PRODUCTO` (`Controla_Stock=S`, `Stock ≤ Mínimo`) | — |
 | Línea 6 meses | `VENTA` por mes | Valores estáticos plantilla si no hay historia |
 | Dona top platos | ventas por categoría | Valores estáticos plantilla si no hay historia |
 

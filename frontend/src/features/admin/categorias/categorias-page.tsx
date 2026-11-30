@@ -7,10 +7,18 @@ import {
   listarCategorias,
 } from './categorias-service';
 import type { AreaDespacho, Categoria, CategoriaForm } from './categorias-types';
+import { TIPOS } from '../productos/productos-types';
+import type { TipoProducto } from '../productos/productos-types';
 
 const LIMITE = 20;
 
-const VACIO: CategoriaForm = { nombre: '', descripcion: '', area: 'COCINA', estado: 'A' };
+const VACIO: CategoriaForm = {
+  nombre: '',
+  descripcion: '',
+  area: 'COCINA',
+  tipoProducto: '',
+  estado: 'A',
+};
 
 /** /admin/categorias — ABM de categorías (categorias.md). Responsive: tabla/cards/modal. */
 export function CategoriasPage() {
@@ -50,7 +58,7 @@ export function CategoriasPage() {
   const totalPaginas = Math.max(1, Math.ceil(total / LIMITE));
   const hayFiltros = busqueda !== '' || nombre !== '' || estado !== '';
   const activas = datos.filter((d) => d.estado === 'A').length;
-  const platos = datos.reduce((acc, d) => acc + d.productosAsociados, 0);
+  const productos = datos.reduce((acc, d) => acc + d.productosAsociados, 0);
 
   const abrirNuevo = () => {
     setForm({ ...VACIO });
@@ -63,6 +71,7 @@ export function CategoriasPage() {
       nombre: cat.nombre,
       descripcion: cat.descripcion ?? '',
       area: cat.area,
+      tipoProducto: cat.tipoProducto ?? '',
       estado: cat.estado,
     });
     setFormError(null);
@@ -76,6 +85,10 @@ export function CategoriasPage() {
     }
     if (form.nombre.trim().length > 50) {
       setFormError('El nombre admite máximo 50 caracteres (BD).');
+      return;
+    }
+    if (!form.tipoProducto) {
+      setFormError('Seleccione el tipo de producto que admite esta categoría.');
       return;
     }
     if ((form.descripcion ?? '').length > 100) {
@@ -97,7 +110,9 @@ export function CategoriasPage() {
       setFormError(
         codigo === 'YA_EXISTE'
           ? 'Ya existe una categoría con ese nombre.'
-          : 'No se pudo guardar. Reintente.',
+          : codigo === 'PRODUCTOS_TIPO_INCOMPATIBLE'
+            ? 'Mueva primero los productos asociados a una categoría de ese tipo.'
+            : 'No se pudo guardar. Reintente.',
       );
     } finally {
       setGuardando(false);
@@ -133,10 +148,10 @@ export function CategoriasPage() {
             <span className="font-bold text-[#A61E22]">Categorías</span>
           </nav>
           <h1 className="mt-1 font-[Newsreader] text-3xl font-medium text-[#7F1518]">
-            Gestión de Categorías de Carta
+            Gestión de Categorías de Productos
           </h1>
           <p className="mt-1 max-w-2xl text-sm text-[#333333]/70">
-            Taxonomía gastronómica para carta física, carta digital QR y comandas KDS.
+            Define el tipo de producto y el área de despacho de cada categoría.
           </p>
         </div>
         <button
@@ -151,12 +166,12 @@ export function CategoriasPage() {
       {/* KPIs */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Kpi titulo="Total Categorías" valor={String(total)} detalle="Estructura canónica" icono="category" />
-        <Kpi titulo="Categorías Activas" valor={String(activas)} detalle="En carta digital y salón" icono="menu_book" />
-        <Kpi titulo="Platos Vinculados" valor={String(platos)} detalle="Recetas registradas" icono="restaurant" />
+        <Kpi titulo="Categorías Activas" valor={String(activas)} detalle="Seleccionables por tipo" icono="menu_book" />
+        <Kpi titulo="Productos Vinculados" valor={String(productos)} detalle="Preparados, bebidas e insumos" icono="restaurant" />
         <Kpi
           titulo="Inactivas"
           valor={String(datos.filter((d) => d.estado === 'I').length)}
-          detalle="Ocultas en carta"
+          detalle="No seleccionables"
           icono="visibility_off"
         />
       </div>
@@ -245,6 +260,7 @@ export function CategoriasPage() {
                     <th className="px-6 py-3">Categoría</th>
                     <th className="px-6 py-3">Descripción</th>
                     <th className="px-6 py-3 text-center">Área</th>
+                    <th className="px-6 py-3 text-center">Tipo de producto</th>
                     <th className="px-6 py-3 text-center">Productos</th>
                     <th className="px-6 py-3 text-center">Estado</th>
                     <th className="w-56 px-6 py-3 text-right">Acciones</th>
@@ -268,7 +284,10 @@ export function CategoriasPage() {
                         </span>
                       </td>
                       <td className="px-6 py-4 text-center">
-                        <span className="font-bold">{cat.productosAsociados} platos</span>
+                        {TIPOS.find((tipo) => tipo.valor === cat.tipoProducto)?.label ?? 'Sin asignar'}
+                      </td>
+                      <td className="px-6 py-4 text-center">
+                        <span className="font-bold">{cat.productosAsociados} productos</span>
                       </td>
                       <td className="px-6 py-4 text-center">
                         <Badge estado={cat.estado} />
@@ -328,14 +347,15 @@ export function CategoriasPage() {
                   <div>
                     <h3 className="font-bold text-[#7F1518]">{cat.nombre}</h3>
                     <p className="text-xs text-[#333333]/50">
-                      ID {cat.id} · {cat.area}
+                      ID {cat.id} · {cat.area} ·{' '}
+                      {TIPOS.find((tipo) => tipo.valor === cat.tipoProducto)?.label ?? 'Sin tipo'}
                     </p>
                   </div>
                   <Badge estado={cat.estado} />
                 </div>
                 <p className="mt-2 line-clamp-2 text-sm text-[#333333]/70">{cat.descripcion || '—'}</p>
                 <div className="mt-3 flex items-center justify-between">
-                  <span className="text-sm font-bold">{cat.productosAsociados} platos</span>
+                  <span className="text-sm font-bold">{cat.productosAsociados} productos</span>
                   <div className="flex items-center gap-2">
                     <button
                       onClick={() => abrirEditar(cat)}
@@ -402,7 +422,25 @@ export function CategoriasPage() {
                   >
                     <option value="COCINA">COCINA</option>
                     <option value="BARRA">BARRA</option>
-                    <option value="CAJA">CAJA</option>
+                  </select>
+                </label>
+                <label className="flex flex-col gap-1.5">
+                  <span className="text-[11px] font-bold tracking-wider uppercase opacity-60">
+                    Tipo de producto <span className="text-[#A61E22]">*</span>
+                  </span>
+                  <select
+                    value={form.tipoProducto}
+                    onChange={(e) =>
+                      setForm({ ...form, tipoProducto: e.target.value as TipoProducto | '' })
+                    }
+                    className="rounded-lg bg-[#F5F5F5] px-3.5 py-2.5 text-sm outline-none"
+                  >
+                    <option value="">Seleccione…</option>
+                    {TIPOS.map((tipo) => (
+                      <option key={tipo.valor} value={tipo.valor}>
+                        {tipo.label}
+                      </option>
+                    ))}
                   </select>
                 </label>
               </div>
@@ -468,8 +506,8 @@ export function CategoriasPage() {
           <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
             <h3 className="text-lg font-bold text-[#7F1518]">Confirmar desactivación</h3>
             <p className="mt-2 text-sm text-[#333333]/70">
-              <strong>{confirmar.nombre}</strong> tiene <strong>{confirmar.productosAsociados} platos</strong>{' '}
-              asociados. Se ocultarán de la carta y la botonera hasta reactivarla. ¿Continuar?
+              <strong>{confirmar.nombre}</strong> tiene <strong>{confirmar.productosAsociados} productos</strong>{' '}
+              asociados. No podrán seleccionarse en esa categoría mientras esté inactiva. ¿Continuar?
             </p>
             <div className="mt-4 flex justify-end gap-3">
               <button

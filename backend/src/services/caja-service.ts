@@ -3,6 +3,7 @@ import type { Pedido } from '../models/pedido.js';
 import {
   abrirCaja,
   cobrarAtomicMixto,
+  obtenerOCrearEmpresaFactura,
   rechazarCierreCaja,
   solicitarCierreArqueo,
   listarIncidencias,
@@ -24,14 +25,22 @@ import {
   getComprobante, type ComprobanteData,
   clienteTieneCuentaVenta,
   buscarComprobanteMesaCliente,
+  listarComprobantesMesaCliente,
   listarComprobantesCliente,
   listarComprobantesTurno,
+  listarComprobantesCajaDia,
   type ComprobanteHistorialPagina,
   type CierrePendiente,
   hayCajaAbierta,
 } from '../repositories/caja-repository.js';
 export type { ComprobanteData };
-import { listarPedidosPorCobrar, obtenerPedido } from '../repositories/pedidos-repository.js';
+import {
+  asignarConsumosCaja as repoAsignarConsumosCaja,
+  finalizarParticipantesCaja,
+  listarPedidosPorCobrar,
+  obtenerPedido,
+  solicitarCuentaCaja,
+} from '../repositories/pedidos-repository.js';
 
 export async function maestrosCajaService(): Promise<CajaResponse> {
   const [cajas, metodosPago, conceptos] = await Promise.all([listarCajas(), listarMetodosPago(), listarConceptosCaja()]);
@@ -49,6 +58,34 @@ function esConceptoCobro(nombre: string): boolean {
 
 export async function pendientesCajaService(): Promise<Pedido[]> {
   return listarPedidosPorCobrar();
+}
+
+export async function finalizarPedidoCajaService(
+  pedidoId: number,
+  clienteId?: number,
+): Promise<{ pedidoId: number; finalizados: number }> {
+  const pedido = await obtenerPedido(pedidoId);
+  if (!pedido || pedido.mesaId == null || pedido.anulado === 'S' || pedido.facturado === 'S') {
+    throw new Error('PEDIDO_NO_COBRABLE');
+  }
+  const finalizados = await finalizarParticipantesCaja(pedidoId, clienteId);
+  return { pedidoId, finalizados };
+}
+
+export async function asignarConsumosCajaService(args: {
+  pedidoId: number;
+  asignaciones: {
+    clienteId: number | null;
+    detalleUnidades: { id: number; cantidad: number }[];
+    comboIds: number[];
+  }[];
+}): Promise<{ pedidoId: number }> {
+  const pedido = await obtenerPedido(args.pedidoId);
+  if (!pedido || pedido.mesaId == null || pedido.anulado === 'S' || pedido.facturado === 'S') {
+    throw new Error('PEDIDO_NO_COBRABLE');
+  }
+  await repoAsignarConsumosCaja(args.pedidoId, args.asignaciones);
+  return { pedidoId: args.pedidoId };
 }
 
 export async function hayCajaAbiertaService(): Promise<boolean> {
@@ -245,6 +282,11 @@ export async function cobrarParticipanteService(args: {
   participanteDocumento?: string;
   participanteNombre?: string;
   empresaId?: number;
+  empresa?: {
+    ruc: string;
+    razonSocial: string;
+    direccionFiscal: string;
+  };
   pagos: {
     metodoPagoId: number;
     monto: number;
@@ -265,6 +307,15 @@ export async function cobrarParticipanteService(args: {
   if (!apertura) {
     throw new Error('NO_CAJA_ABIERTA');
   }
+  await solicitarCuentaCaja(args.pedidoId, args.clienteId);
+  const empresaId = args.tipoDocumento === '01' && args.empresa
+    ? await obtenerOCrearEmpresaFactura({
+      ruc: args.empresa.ruc,
+      razonSocial: args.empresa.razonSocial,
+      direccion: args.empresa.direccionFiscal,
+      usuarioId: args.usuarioId,
+    })
+    : args.empresaId ?? null;
   return cobrarParticipanteAtomic({
     pedidoId: args.pedidoId,
     clienteId: args.clienteId,
@@ -272,7 +323,7 @@ export async function cobrarParticipanteService(args: {
     aperturaId: apertura.id,
     tipoDocumento: args.tipoDocumento,
     pagos: args.pagos,
-    empresaId: args.empresaId ?? null,
+    empresaId,
     documento: args.participanteDocumento ?? null,
     nombreDoc: args.participanteNombre ?? null,
   });
@@ -302,12 +353,29 @@ export function buscarComprobanteMesaClienteService(
   return buscarComprobanteMesaCliente(clienteId, mesaId, pedidoId);
 }
 
+export function listarComprobantesMesaClienteService(
+  clienteId: number,
+  pedidoId: number,
+) {
+  return listarComprobantesMesaCliente(clienteId, pedidoId);
+}
+
 export function comprobantesTurnoService(
   aperturaId: number,
   offset: number,
   limit: number,
 ): Promise<ComprobanteHistorialPagina> {
   return listarComprobantesTurno(aperturaId, offset, limit);
+}
+
+export function comprobantesCajaDiaService(
+  cajaId: number,
+  usuarioId: number,
+  fecha: string,
+  offset: number,
+  limit: number,
+): Promise<ComprobanteHistorialPagina> {
+  return listarComprobantesCajaDia(cajaId, usuarioId, fecha, offset, limit);
 }
 
 export async function registrarMovimientoCajaService(args: {

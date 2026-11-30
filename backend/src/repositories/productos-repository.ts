@@ -15,7 +15,6 @@ interface ProductoRow {
   id_unidad: number;
   unidad_medida: { n_unidad: string } | null;
   stock_actual: number;
-  stock_minimo: number;
   controla_stock: string;
   tiempo_preparacion: number | null;
   disponible: string;
@@ -26,7 +25,7 @@ interface ProductoRow {
 }
 
 const SELECT =
-  'id_producto, n_producto, id_categoriaproducto, categoria_producto(n_categoriaproducto), clasificacion, tipo_producto, precio, costo, id_unidad, unidad_medida(n_unidad), stock_actual, stock_minimo, controla_stock, tiempo_preparacion, disponible, imagen, detalle, afecto_igv, estado';
+  'id_producto, n_producto, id_categoriaproducto, categoria_producto(n_categoriaproducto), clasificacion, tipo_producto, precio, costo, id_unidad, unidad_medida(n_unidad), stock_actual, controla_stock, tiempo_preparacion, disponible, imagen, detalle, afecto_igv, estado';
 
 function mapRow(row: ProductoRow): Producto {
   return {
@@ -41,7 +40,6 @@ function mapRow(row: ProductoRow): Producto {
     unidadId: row.id_unidad,
     unidad: row.unidad_medida?.n_unidad ?? '',
     stock: Number(row.stock_actual ?? 0),
-    stockMin: Number(row.stock_minimo ?? 0),
     controlaStock: row.controla_stock === 'S',
     tiempo: row.tiempo_preparacion,
     disponible: row.disponible !== 'N',
@@ -110,17 +108,40 @@ export async function obtenerProducto(id: number): Promise<Producto | null> {
   return mapRow(data as unknown as ProductoRow);
 }
 
-export async function categoriaActiva(id: number): Promise<boolean> {
+export async function categoriaActivaParaTipo(
+  id: number,
+  tipo: Producto['tipo'],
+): Promise<boolean> {
   const { data, error } = await supabase
     .from('categoria_producto')
-    .select('estado')
+    .select('estado, tipo_producto')
     .eq('id_categoriaproducto', id)
     .maybeSingle();
   if (error) {
     throw new Error(`DB_CAT_FAIL: ${error.message}`);
   }
-  const row = data as { estado: string } | null;
-  return !!row && row.estado === 'A';
+  const row = data as { estado: string; tipo_producto: string | null } | null;
+  return !!row && row.estado === 'A' && row.tipo_producto === tipo;
+}
+
+export async function listarClasificacionesInsumos(): Promise<string[]> {
+  const { data, error } = await supabase
+    .from('producto')
+    .select('clasificacion')
+    .eq('tipo_producto', 'I')
+    .not('clasificacion', 'is', null)
+    .neq('clasificacion', '')
+    .order('clasificacion', { ascending: true })
+    .limit(1000);
+  if (error) {
+    throw new Error(`DB_CLASSIFICATION_LIST_FAIL: ${error.message}`);
+  }
+  const values = (data ?? []).flatMap((row) =>
+    typeof row.clasificacion === 'string' && row.clasificacion.length > 0
+      ? [row.clasificacion]
+      : [],
+  );
+  return [...new Set(values)];
 }
 
 export async function crearProducto(input: ProductoCreate, usucre: string, pc = ''): Promise<Producto> {
@@ -131,14 +152,13 @@ export async function crearProducto(input: ProductoCreate, usucre: string, pc = 
       id_categoriaproducto: input.categoriaId,
       id_unidad: input.unidadId,
       tipo_producto: input.tipo,
-      clasificacion: input.clasificacion || null,
-      precio: input.precio,
+      clasificacion: input.tipo === 'I' ? input.clasificacion || null : null,
+      precio: input.tipo === 'I' ? 0 : input.precio,
       costo: input.costo,
-      stock_actual: input.stock,
-      stock_minimo: input.stockMin,
-      controla_stock: sn(input.controlaStock),
-      tiempo_preparacion: input.tiempo ?? null,
-      disponible: sn(input.disponible),
+      stock_actual: input.tipo !== 'P' && input.controlaStock ? input.stock : 0,
+      controla_stock: sn(input.tipo !== 'P' && input.controlaStock),
+      tiempo_preparacion: input.tipo === 'P' ? input.tiempo ?? null : null,
+      disponible: sn(input.tipo !== 'I' && input.disponible),
       imagen: input.imagen || null,
       detalle: input.detalle || null,
       afecto_igv: sn(input.afectoIgv),
@@ -171,30 +191,44 @@ export async function actualizarProducto(
   }
   if (input.tipo !== undefined) {
     patch['tipo_producto'] = input.tipo;
+    if (input.tipo === 'I') {
+      patch['precio'] = 0;
+      patch['disponible'] = 'N';
+      patch['tiempo_preparacion'] = null;
+    } else {
+      patch['clasificacion'] = null;
+      if (input.tipo !== 'P') {
+        patch['tiempo_preparacion'] = null;
+      }
+    }
+    if (input.tipo === 'P') {
+      patch['controla_stock'] = 'N';
+    }
   }
   if (input.clasificacion !== undefined) {
-    patch['clasificacion'] = input.clasificacion ?? null;
+    if (input.tipo === undefined || input.tipo === 'I') {
+      patch['clasificacion'] = input.clasificacion ?? null;
+    }
   }
   if (input.precio !== undefined) {
-    patch['precio'] = input.precio;
+    patch['precio'] = input.tipo === 'I' ? 0 : input.precio;
   }
   if (input.costo !== undefined) {
     patch['costo'] = input.costo;
   }
   if (input.stock !== undefined) {
-    patch['stock_actual'] = input.stock;
-  }
-  if (input.stockMin !== undefined) {
-    patch['stock_minimo'] = input.stockMin;
+    if (input.tipo !== 'P' && input.controlaStock !== false) {
+      patch['stock_actual'] = input.stock;
+    }
   }
   if (input.controlaStock !== undefined) {
-    patch['controla_stock'] = sn(input.controlaStock);
+    patch['controla_stock'] = sn(input.tipo === 'P' ? false : input.controlaStock);
   }
   if (input.tiempo !== undefined) {
-    patch['tiempo_preparacion'] = input.tiempo;
+    patch['tiempo_preparacion'] = input.tipo === 'P' || input.tipo === undefined ? input.tiempo : null;
   }
   if (input.disponible !== undefined) {
-    patch['disponible'] = sn(input.disponible);
+    patch['disponible'] = sn(input.tipo === 'I' ? false : input.disponible);
   }
   if (input.imagen !== undefined) {
     patch['imagen'] = input.imagen || null;

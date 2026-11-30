@@ -6,10 +6,12 @@ const producto = (
   tipo_producto: string,
   stock_actual: number,
   controla_stock = 'S',
+  estado_receta: string | null = tipo_producto === 'I' ? null : 'A',
 ) => ({
   id_producto,
   tipo_producto,
   estado: 'A',
+  estado_receta,
   disponible: 'S',
   controla_stock,
   stock_actual,
@@ -42,6 +44,17 @@ describe('calcularUnidadesDisponiblesCombo', () => {
       [{ idProducto: 10, cantidad: 1 }],
       [producto(10, 'P', 0)],
       [],
+      [],
+    );
+
+    expect(unidades).toBe(0);
+  });
+
+  it('does not use a disabled recipe when calculating combo availability', () => {
+    const unidades = calcularUnidadesDisponiblesCombo(
+      [{ idProducto: 10, cantidad: 1 }],
+      [producto(10, 'P', 0, 'N', 'I'), producto(20, 'I', 10)],
+      [{ id_producto: 10, id_insumo: 20, cantidad: 1 }],
       [],
     );
 

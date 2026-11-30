@@ -6,6 +6,7 @@ import { useClienteAuth } from '../features/cliente/auth/cliente-auth-context';
 import { limpiarModoCliente, limpiarQrValidado, useModoCliente } from '../features/cliente/auth/cliente-mode';
 import { useCart } from '../contexts/CartContext';
 import Logo from '../components/Logo';
+import { API_URL } from '../lib/api-url';
 import {
   limpiarVisitaSesion,
   leerVisitaSesion,
@@ -16,7 +17,7 @@ import {
 const cls = ({ isActive }: { isActive: boolean }) => (isActive ? 'active' : '');
 
 export default function ClientLayout() {
-  const { cliente, logoutCliente } = useClienteAuth();
+  const { cliente, token, logoutCliente } = useClienteAuth();
   const { mesaId, setMesaId, clear } = useCart();
   const modo = useModoCliente();
   const nav = useNavigate();
@@ -24,6 +25,7 @@ export default function ClientLayout() {
   const reduceMotion = useReducedMotion();
   const [moreOpen, setMoreOpen] = useState(false);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
+  const [presenceError, setPresenceError] = useState<string | null>(null);
   const [visita, setVisita] = useState<VisitaSesion | null>(
     () => cliente?.id == null ? null : leerVisitaSesion(cliente.id),
   );
@@ -58,8 +60,14 @@ export default function ClientLayout() {
     cliente &&
     visita?.clienteId === cliente.id &&
     visita.estado === 'ACTIVA' &&
-    visita.cuentaSolicitada,
+    (visita.cuentaSolicitada || visita.pedidoFinalizado),
   );
+  const visitaPagada = Boolean(
+    cliente &&
+    visita?.clienteId === cliente.id &&
+    visita.estado === 'PAGADA',
+  );
+  const visitaRestringida = visitaEnCurso || visitaPagada;
   const rutaBoleta = boletaActiva && visita?.ventaId != null
     ? `/cliente/comprobante/${visita.ventaId}`
     : '/cliente/mi-consumo';
@@ -67,7 +75,7 @@ export default function ClientLayout() {
     pathname === '/cliente/perfil' ||
     pathname === '/cliente/compras' ||
     pathname.startsWith('/cliente/comprobante/') ||
-    pathname.startsWith('/cliente/mesa/');
+    (visitaPagada && pathname.startsWith('/cliente/mesa/'));
 
   useEffect(() => {
     setMoreOpen(false);
@@ -90,6 +98,104 @@ export default function ClientLayout() {
     };
   }, [cliente?.id]);
 
+  useEffect(() => {
+    const mesaNumero = Number(mesaId);
+    if (
+      !cliente?.id ||
+      !token ||
+      modo !== 'local' ||
+      !Number.isSafeInteger(mesaNumero) ||
+      mesaNumero <= 0 ||
+      visita?.estado === 'PAGADA'
+    ) {
+      setPresenceError(null);
+      return;
+    }
+
+    const clienteId = cliente.id;
+    let cancelado = false;
+    let terminado = false;
+    let enCurso = false;
+    const finalizarEnMiConsumo = () => {
+      if (terminado || cancelado) return;
+      terminado = true;
+      setPresenceError(null);
+      nav('/cliente/mi-consumo', { replace: true });
+    };
+
+    const revisarPresencia = async () => {
+      if (cancelado || terminado || enCurso) return;
+      enCurso = true;
+      try {
+        const visitaGuardada = leerVisitaSesion(clienteId);
+        const pedidoIdVisita = visitaGuardada?.mesaId === mesaId
+          ? visitaGuardada.pedidoId
+          : null;
+        const pedidoIdQuery = pedidoIdVisita == null ? '' : `&pedidoId=${pedidoIdVisita}`;
+        const response = await fetch(
+          `${API_URL}/cliente/pedidos/comanda?mesaId=${mesaNumero}${pedidoIdQuery}`,
+          { headers: { Authorization: `Bearer ${token}` } },
+        );
+        const body = await response.json() as {
+          error?: string;
+          participantes?: { clienteId: number; presente?: boolean }[];
+        };
+        if (cancelado) return;
+        if (response.status === 401) {
+          void logoutCliente();
+          return;
+        }
+        if (!response.ok) {
+          if (body.error === 'PARTICIPANTE_RETIRADO') {
+            finalizarEnMiConsumo();
+            return;
+          }
+          throw new Error(body.error ?? 'No se pudo confirmar la presencia en la mesa.');
+        }
+
+        const yo = body.participantes?.find((participante) => participante.clienteId === clienteId);
+        if (yo?.presente === false) {
+          finalizarEnMiConsumo();
+          return;
+        }
+
+        if (!yo && pedidoIdVisita != null) {
+          const cuentaResponse = await fetch(
+            `${API_URL}/cliente/pedidos/${pedidoIdVisita}/mi-cuenta`,
+            { headers: { Authorization: `Bearer ${token}` } },
+          );
+          if (cancelado) return;
+          if (cuentaResponse.status === 401) {
+            void logoutCliente();
+            return;
+          }
+          if (!cuentaResponse.ok) {
+            throw new Error('No se pudo confirmar el estado de tu cuenta.');
+          }
+          const cuenta = await cuentaResponse.json() as { presente?: boolean };
+          if (cuenta.presente === false) {
+            finalizarEnMiConsumo();
+            return;
+          }
+        }
+        setPresenceError(null);
+      } catch {
+        if (!cancelado) {
+          setPresenceError('No se pudo confirmar tu presencia en la mesa. Revisa tu conexión.');
+        }
+      } finally {
+        enCurso = false;
+      }
+    };
+
+    void revisarPresencia();
+    const timer = window.setInterval(() => void revisarPresencia(), 30_000);
+    return () => {
+      cancelado = true;
+      window.clearInterval(timer);
+    };
+  }, [cliente?.id, logoutCliente, mesaId, modo, nav, token, visita?.estado]);
+
   return (
     <div className="y-shell y-client-shell">
       {!isLoginPage && (
@@ -97,8 +203,8 @@ export default function ClientLayout() {
           <a href="#contenido" className="skip">Saltar al contenido</a>
           <header className="y-header">
             <div className="in">
-              <Link to={visitaEnCurso ? '/cliente/mi-consumo' : irAlInicio}><Logo /></Link>
-              {!visitaEnCurso && !selectorInicial && !enLanding && (
+              <Link to={visitaRestringida ? '/cliente/mi-consumo' : irAlInicio}><Logo /></Link>
+              {!visitaRestringida && !selectorInicial && !enLanding && (
                 <nav className="y-nav y-nav--client" aria-label="Navegación principal">
                   <NavLink to={irAlInicio} end className={cls}>Inicio</NavLink>
                   {(!cliente || modo === 'local') && <NavLink to="/cliente/menu" className={cls}>Carta</NavLink>}
@@ -115,7 +221,7 @@ export default function ClientLayout() {
                 </nav>
               )}
               <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
-                {modo && (
+                {modo && !visitaRestringida && (
                   <button
                     type="button"
                     className="y-client-mode-switch"
@@ -181,7 +287,12 @@ export default function ClientLayout() {
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: reduceMotion ? 0 : 0.18, ease: 'easeOut' }}
       >
-        {visitaEnCurso && !rutaPermitidaDuranteVisita
+        {presenceError && (
+          <div className="y-banner" role="alert" style={{ margin: '12px 16px' }}>
+            {presenceError}
+          </div>
+        )}
+        {visitaRestringida && !rutaPermitidaDuranteVisita
           ? <Navigate to="/cliente/mi-consumo" replace />
           : <Outlet />}
       </motion.main>
@@ -197,7 +308,7 @@ export default function ClientLayout() {
           </NavLink>
         </nav>
       )}
-      {!isLoginPage && !visitaEnCurso && !selectorInicial && !enLanding && (
+      {!isLoginPage && !visitaRestringida && !selectorInicial && !enLanding && (
         <nav className="y-bnav">
         <NavLink to={irAlInicio} end className={cls}><House size={20} /><span>Inicio</span></NavLink>
         {(!cliente || modo === 'local') && <NavLink to="/cliente/menu" className={cls}><BookOpen size={20} /><span>Carta</span></NavLink>}

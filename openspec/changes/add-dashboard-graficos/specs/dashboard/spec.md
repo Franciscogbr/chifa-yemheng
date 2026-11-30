@@ -5,10 +5,10 @@
   días sin venta en `0`). Reemplaza a `linea6Meses` y `ventasHora`.
 - `donaPlatos` top5 real 30d por cantidad; `[]` si vacío.
 - Sin fallbacks inventados: en vacío/error `ventasHoy {0,0}`, `pedidos {0,0,0,0}`,
-  `mesas {0,0}`, `reservas 0`, `actividad []`, `ultimasVentas []`, `stockBajo []`.
+  `mesas {0,0}`, `reservas 0`, `actividad []`, `ultimasVentas []`.
 - Regla global `openspec/config.yaml`: prohibido hardcodear datos de negocio;
   UI muestra estados vacíos (`Sin ventas en el rango`, `Sin datos de platos`,
-  `Sin ventas registradas`, `Sin alertas de stock`).
+  `Sin ventas registradas`).
 
 ## Criterios
 1. Barras pedidos suman `activos`; gauge `% = ocupadas/total` (`0/0 → 0%`).

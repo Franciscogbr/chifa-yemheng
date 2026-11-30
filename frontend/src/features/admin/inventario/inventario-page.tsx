@@ -10,7 +10,8 @@ export function AdminInventarioPage() {
   const [error, setError] = useState<string | null>(null);
   const [filtroNombre, setFiltroNombre] = useState<string>('');
   const [filtroUnidadId, setFiltroUnidadId] = useState<number | null>(null);
-  const [filtroOrdenarPor, setFiltroOrdenarPor] = useState<'nombre' | 'stock_actual' | 'stock_minimo'>('nombre');
+  const [incluirSinControl, setIncluirSinControl] = useState(false);
+  const [filtroOrdenarPor, setFiltroOrdenarPor] = useState<'nombre' | 'stock_actual'>('nombre');
   const [filtroOrdenDireccion, setFiltroOrdenDireccion] = useState<'asc' | 'desc'>('asc');
   const [unidadesInsumo, setUnidadesInsumo] = useState<{ id: number; nombre: string }[]>([]);
 
@@ -21,6 +22,7 @@ export function AdminInventarioPage() {
       const res2 = await getStockInsumos({
         nombre: filtroNombre || undefined,
         unidadId: filtroUnidadId === null ? undefined : filtroUnidadId,
+        incluirSinControl,
         ordenarPor: filtroOrdenarPor,
         ordenDireccion: filtroOrdenDireccion,
       });
@@ -41,7 +43,7 @@ export function AdminInventarioPage() {
 
   useEffect(() => {
     void cargar();
-  }, [filtroNombre, filtroUnidadId, filtroOrdenarPor, filtroOrdenDireccion]);
+  }, [filtroNombre, filtroUnidadId, incluirSinControl, filtroOrdenarPor, filtroOrdenDireccion]);
 
   const handleExportarExcel = async () => {
     if (insumosTabla.length === 0) return;
@@ -53,18 +55,16 @@ export function AdminInventarioPage() {
       { header: 'Categoría', key: 'categoria', width: 20 },
       { header: 'Clasificación', key: 'clasificacion', width: 20 },
       { header: 'Stock Actual', key: 'stockActual', width: 15 },
-      { header: 'Stock Mínimo', key: 'stockMinimo', width: 15 },
       { header: 'Unidad', key: 'unidadMedida', width: 15 },
-      { header: 'Estado', key: 'estado', width: 10 },
+      { header: 'Control de stock', key: 'controlStock', width: 18 },
     ];
     const rows = insumosTabla.map((s) => ({
       producto: s.producto,
       categoria: s.categoria ?? '—',
       clasificacion: s.clasificacion ?? '—',
-      stockActual: s.stockActual,
-      stockMinimo: s.stockMinimo,
       unidadMedida: s.unidadMedida ?? '—',
-      estado: s.estadoBajoStock ? 'BAJO' : 'OK',
+      stockActual: s.controlaStock ? s.stockActual : '—',
+      controlStock: s.controlaStock ? 'CONTROLADO' : 'SIN CONTROL',
     }));
     sheet.addRows(rows);
     const buffer = await workbook.xlsx.writeBuffer();
@@ -92,15 +92,14 @@ export function AdminInventarioPage() {
     pdf.text(`Generado: ${new Date().toLocaleString()}`, 14, 25);
     autoTable(pdf, {
       startY: 35,
-      head: [['Insumo', 'Categoría', 'Clasificación', 'Stock Actual', 'Stock Mínimo', 'Unidad', 'Estado']],
+      head: [['Insumo', 'Categoría', 'Clasificación', 'Stock Actual', 'Unidad', 'Control de stock']],
       body: insumosTabla.map((s) => [
         s.producto,
         s.categoria ?? '—',
         s.clasificacion ?? '—',
-        s.stockActual.toString(),
-        s.stockMinimo.toString(),
+        s.controlaStock ? s.stockActual.toString() : '—',
         s.unidadMedida ?? '—',
-        s.estadoBajoStock ? 'BAJO' : 'OK',
+        s.controlaStock ? 'CONTROLADO' : 'SIN CONTROL',
       ]),
     });
     pdf.save(`insumos_${new Date().toISOString().slice(0, 10)}.pdf`);
@@ -127,6 +126,15 @@ export function AdminInventarioPage() {
             <FileText size={16} /> PDF
           </button>
         </div>
+        <label className="mt-4 inline-flex cursor-pointer items-center gap-2 text-sm text-[#333]">
+          <input
+            type="checkbox"
+            checked={incluirSinControl}
+            onChange={(e) => setIncluirSinControl(e.target.checked)}
+            className="h-4 w-4 accent-[#A61E22]"
+          />
+          Mostrar también insumos sin control de stock
+        </label>
       </div>
 
       {error && <div className="mb-4 rounded-lg bg-red-100 p-3 text-sm text-red-700">{error} <button onClick={() => setError(null)} className="ml-2 underline">Cerrar</button></div>}
@@ -166,12 +174,11 @@ export function AdminInventarioPage() {
             <label className="text-xs font-bold uppercase opacity-60 block mb-1">Ordenar por:</label>
             <select
               value={filtroOrdenarPor}
-              onChange={(e) => setFiltroOrdenarPor(e.target.value as 'nombre' | 'stock_actual' | 'stock_minimo')}
+              onChange={(e) => setFiltroOrdenarPor(e.target.value as 'nombre' | 'stock_actual')}
               className="w-full rounded-lg bg-white border border-[#E8E1DB] px-3 py-2 text-sm focus:border-[#A61E22] focus:ring-1 focus:ring-[#A61E22] outline-none"
             >
               <option value="nombre">Nombre</option>
               <option value="stock_actual">Stock actual</option>
-              <option value="stock_minimo">Stock mínimo</option>
             </select>
           </div>
           <div className="min-w-0">
@@ -190,6 +197,7 @@ export function AdminInventarioPage() {
               onClick={() => {
                 setFiltroNombre('');
                 setFiltroUnidadId(null);
+                setIncluirSinControl(false);
                 setFiltroOrdenarPor('nombre');
                 setFiltroOrdenDireccion('asc');
               }}
@@ -204,7 +212,9 @@ export function AdminInventarioPage() {
       {cargando ? (
         <Loading text="Cargando inventario…" />
       ) : insumosTabla.length === 0 ? (
-        <div className="y-panel" style={{ padding: 24, textAlign: 'center' }}>No hay insumos registrados.</div>
+        <div className="y-panel" style={{ padding: 24, textAlign: 'center' }}>
+          {incluirSinControl ? 'No hay insumos que coincidan con los filtros.' : 'No hay insumos con control de stock.'}
+        </div>
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
@@ -214,14 +224,13 @@ export function AdminInventarioPage() {
                 <th className="px-3 py-2">Categoría</th>
                 <th className="px-3 py-2">Clasificación</th>
                 <th className="px-3 py-2 text-right">Stock Actual</th>
-                <th className="px-3 py-2 text-right">Stock Mínimo</th>
                 <th className="px-3 py-2">Unidad</th>
-                <th className="px-3 py-2">Estado</th>
+                <th className="px-3 py-2">Control de stock</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#F5F5F5]">
               {insumosTabla.map((s) => (
-                <tr key={s.idProducto} className={`hover:bg-[#F5F5F5] ${s.estadoBajoStock ? 'bg-red-50' : ''}`}>
+                <tr key={s.idProducto} className="hover:bg-[#F5F5F5]">
                   <td className="px-3 py-2">{s.producto}</td>
                   <td className="px-3 py-2">{s.categoria || '—'}</td>
                   <td className="px-3 py-2">
@@ -229,12 +238,13 @@ export function AdminInventarioPage() {
                       {s.clasificacion ? s.clasificacion.charAt(0).toUpperCase() + s.clasificacion.slice(1).toLowerCase() : '—'}
                     </span>
                   </td>
-                  <td className="px-3 py-2 text-right">{s.stockActual}</td>
-                  <td className="px-3 py-2 text-right">{s.stockMinimo}</td>
+                  <td className="px-3 py-2 text-right">{s.controlaStock ? s.stockActual : '—'}</td>
                   <td className="px-3 py-2">{s.unidadMedida || '—'}</td>
                   <td className="px-3 py-2">
-                    <span className={`px-2 py-0.5 rounded text-xs font-bold ${s.estadoBajoStock ? 'bg-red-100 text-red-700' : 'bg-green-100 text-green-700'}`}>
-                      {s.estadoBajoStock ? 'BAJO' : 'OK'}
+                    <span className={`px-2 py-0.5 rounded text-xs font-bold ${
+                      s.controlaStock ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-700'
+                    }`}>
+                      {s.controlaStock ? 'CONTROLADO' : 'SIN CONTROL'}
                     </span>
                   </td>
                 </tr>

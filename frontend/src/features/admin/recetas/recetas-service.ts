@@ -28,7 +28,7 @@ export interface Receta {
 export interface RecetaGrupo {
   productoId: number;
   producto: string;
-  estado: 'A' | 'I' | 'M';
+  estado: 'A' | 'I';
   insumos: Receta[];
 }
 

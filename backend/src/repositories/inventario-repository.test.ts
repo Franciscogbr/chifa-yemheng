@@ -19,7 +19,7 @@ vi.mock('../config/supabase.js', () => ({
 }));
 
 import { getStockInsumos } from './inventario-repository.js';
-import { guardarRecetaCompleta, listarMovimientos, listarRecetas } from './inventario-repository.js';
+import { actualizarEstadoReceta, guardarRecetaCompleta, listarMovimientos, listarRecetas } from './inventario-repository.js';
 import { movimientoQuerySchema, recetaCreateSchema, recetaQuerySchema, stockQuerySchema } from '../schemas/inventario.js';
 
 const rows = [
@@ -27,9 +27,9 @@ const rows = [
     id_producto: 1,
     n_producto: 'Arroz',
     tipo_producto: 'I',
+    controla_stock: 'S',
     id_categoriaproducto: 8,
     stock_actual: 2,
-    stock_minimo: 3,
     id_unidad: 4,
     unidad_medida: { n_unidad: 'kg' },
     categoria_producto: { n_categoriaproducto: 'Granos' },
@@ -38,9 +38,9 @@ const rows = [
     id_producto: 2,
     n_producto: 'Aceite',
     tipo_producto: 'I',
+    controla_stock: 'S',
     id_categoriaproducto: 9,
     stock_actual: 5,
-    stock_minimo: 3,
     id_unidad: 6,
     unidad_medida: { n_unidad: 'L' },
     categoria_producto: { n_categoriaproducto: 'Abarrotes' },
@@ -75,14 +75,36 @@ describe('getStockInsumos', () => {
     mocks.execute.mockResolvedValue({ data: rows, error: null, count: rows.length });
   });
 
-  it('filters low and available stock against each row minimum and returns real category/unit ids', async () => {
-    const lowStock = await getStockInsumos(stockQuerySchema.parse({ soloBajoStock: 'true' }));
-    const availableStock = await getStockInsumos(stockQuerySchema.parse({ soloBajoStock: 'false' }));
+  it('returns controlled stock without a minimum-threshold status', async () => {
+    const stock = await getStockInsumos(stockQuerySchema.parse({}));
 
-    expect(lowStock.map((item) => item.idProducto)).toEqual([1]);
-    expect(availableStock.map((item) => item.idProducto)).toEqual([2]);
-    expect(availableStock[0]).toMatchObject({ categoriaId: 9, unidadId: 6 });
-    expect(mocks.lte).not.toHaveBeenCalledWith('stock_actual', 'stock_minimo');
+    expect(stock.map((item) => item.idProducto)).toEqual([1, 2]);
+    expect(stock[1]).toMatchObject({
+      categoriaId: 9,
+      unidadId: 6,
+      controlaStock: true,
+      stockActual: 5,
+    });
+    expect(stock[1]).not.toHaveProperty('stockMinimo');
+    expect(mocks.eq).toHaveBeenCalledWith('controla_stock', 'S');
+    expect(mocks.select.mock.calls[0]?.[0]).not.toContain('stock_minimo');
+  });
+
+  it('includes uncontrolled ingredients only when explicitly requested', async () => {
+    mocks.execute.mockResolvedValue({
+      data: [
+        ...rows,
+        { ...rows[1], id_producto: 3, n_producto: 'Sillao', controla_stock: 'N' },
+      ],
+      error: null,
+    });
+
+    const stock = await getStockInsumos(stockQuerySchema.parse({ incluirSinControl: 'true' }));
+
+    expect(stock).toHaveLength(3);
+    expect(stock[2]).toMatchObject({ producto: 'Sillao', controlaStock: false });
+    expect(stock[2]).not.toHaveProperty('estadoBajoStock');
+    expect(mocks.eq).not.toHaveBeenCalledWith('controla_stock', 'S');
   });
 
   it('passes an inclusive movement date range to the database', async () => {
@@ -177,6 +199,87 @@ describe('recetas agrupadas por producto', () => {
     });
     const completeGroup = await listarRecetas(recetaQuerySchema.parse({ page: 1, limit: 1, productoId: 2 }));
     expect(completeGroup.data[0]?.insumos).toHaveLength(2);
+  });
+
+  it('uses the recipe header state independently from ingredient states', async () => {
+    const mixedRecipe = [
+      {
+        id_receta: 10,
+        id_producto: 2,
+        producto: { n_producto: 'Tallarin saltado', tipo_producto: 'P', estado_receta: 'A' },
+        id_insumo: 20,
+        insumo: { n_producto: 'Fideo', unidad_medida: { n_unidad: 'kg' } },
+        cantidad: 0.2,
+        estado: 'A',
+      },
+      {
+        id_receta: 9,
+        id_producto: 2,
+        producto: { n_producto: 'Tallarin saltado', tipo_producto: 'P', estado_receta: 'A' },
+        id_insumo: 21,
+        insumo: { n_producto: 'Sillao', unidad_medida: { n_unidad: 'L' } },
+        cantidad: 0.03,
+        estado: 'I',
+      },
+    ];
+
+    mocks.execute.mockResolvedValueOnce({ data: mixedRecipe, error: null });
+    const activeRecipes = await listarRecetas(recetaQuerySchema.parse({
+      page: 1,
+      limit: 20,
+      estado: 'A',
+    }));
+
+    expect(activeRecipes.data[0]).toMatchObject({
+      estado: 'A',
+      insumos: [{ estado: 'A' }, { estado: 'I' }],
+    });
+
+    mocks.execute.mockResolvedValueOnce({ data: mixedRecipe, error: null });
+    const inactiveRecipes = await listarRecetas(recetaQuerySchema.parse({
+      page: 1,
+      limit: 20,
+      estado: 'I',
+    }));
+    expect(inactiveRecipes.data).toEqual([]);
+  });
+
+  it('updates the recipe header without changing ingredient states', async () => {
+    mocks.rpc.mockResolvedValueOnce({ data: 2, error: null });
+    mocks.execute.mockResolvedValueOnce({
+      data: [
+        {
+          id_receta: 10,
+          id_producto: 2,
+          producto: { n_producto: 'Tallarin saltado', tipo_producto: 'P', estado_receta: 'I' },
+          id_insumo: 20,
+          insumo: { n_producto: 'Fideo', unidad_medida: { n_unidad: 'kg' } },
+          cantidad: 0.2,
+          estado: 'A',
+        },
+        {
+          id_receta: 9,
+          id_producto: 2,
+          producto: { n_producto: 'Tallarin saltado', tipo_producto: 'P', estado_receta: 'I' },
+          id_insumo: 21,
+          insumo: { n_producto: 'Sillao', unidad_medida: { n_unidad: 'L' } },
+          cantidad: 0.03,
+          estado: 'I',
+        },
+      ],
+      error: null,
+    });
+
+    const result = await actualizarEstadoReceta(2, { estado: 'I' }, 'admin', 'pc');
+
+    expect(mocks.rpc).toHaveBeenCalledWith('fn_actualizar_estado_receta', {
+      p_producto: 2,
+      p_estado: 'I',
+      p_usumod: 'admin',
+      p_pc: 'pc',
+    });
+    expect(result?.estado).toBe('I');
+    expect(result?.insumos.map((insumo) => insumo.estado)).toEqual(['A', 'I']);
   });
 
   it('filters recipes by product type and searches product names only', async () => {

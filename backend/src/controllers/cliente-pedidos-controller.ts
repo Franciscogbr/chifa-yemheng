@@ -4,6 +4,7 @@ import {
   comandaQuerySchema,
   comboTandaSchema,
   cuentaSchema,
+  finalizarPedidoSchema,
   detalleAddSchema,
   modoPagoMesaSchema,
   pedidoAbrirSchema,
@@ -27,6 +28,8 @@ import {
   historialComprasClienteService,
   miCuentaClienteService,
   pedirCuentaClienteService,
+  finalizarPedidoClienteService,
+  retirarseMesaClienteService,
   pedidosAbiertosPorMesaService,
   recalcularClienteService,
   configurarModoPagoClienteService,
@@ -53,6 +56,8 @@ function errorPedido(res: Response, err: unknown): void {
               err.code === 'RESERVA_MESA_NO_COINCIDE' ||
               err.code === 'YA_POR_COBRAR' ||
               err.code === 'NO_CAJA_ABIERTA' ||
+              err.code === 'PARTICIPANTE_RETIRADO' ||
+              err.code === 'TIENE_CONSUMO' ||
               err.code === 'PLATOS_PENDIENTES'
               || err.code === 'COMBO_CANTIDAD_INVALIDA'
               || err.code === 'COMBO_NO_ENCONTRADO'
@@ -251,7 +256,11 @@ export async function getClienteComandaActiva(req: Request, res: Response): Prom
     return;
   }
   try {
-    const comanda = await comandaActivaClienteService(parsed.data.mesaId, user.sub);
+    const comanda = await comandaActivaClienteService(
+      parsed.data.mesaId,
+      user.sub,
+      parsed.data.pedidoId,
+    );
     res.json(comanda ?? {});
   } catch (err) {
     errorPedido(res, err);
@@ -333,6 +342,42 @@ export async function patchClienteCuenta(req: Request, res: Response): Promise<v
   try {
     const result = await pedirCuentaClienteService(parsed.data.mesaId, user.sub);
     res.json(result);
+  } catch (err) {
+    errorPedido(res, err);
+  }
+}
+
+export async function postClienteFinalizarPedido(req: Request, res: Response): Promise<void> {
+  const parsed = finalizarPedidoSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'VALIDATION_ERROR', details: parsed.error.flatten() });
+    return;
+  }
+  const user = (req as Request & { user?: { sub: number } }).user;
+  if (!user) {
+    res.status(401).json({ error: 'CREDENCIALES_INVALIDAS' });
+    return;
+  }
+  try {
+    res.json(await finalizarPedidoClienteService(parsed.data.mesaId, user.sub));
+  } catch (err) {
+    errorPedido(res, err);
+  }
+}
+
+export async function postClienteRetirarseMesa(req: Request, res: Response): Promise<void> {
+  const parsed = cuentaSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'VALIDATION_ERROR', details: parsed.error.flatten() });
+    return;
+  }
+  const user = (req as Request & { user?: { sub: number } }).user;
+  if (!user) {
+    res.status(401).json({ error: 'CREDENCIALES_INVALIDAS' });
+    return;
+  }
+  try {
+    res.json(await retirarseMesaClienteService(parsed.data.mesaId, user.sub));
   } catch (err) {
     errorPedido(res, err);
   }
