@@ -7,6 +7,7 @@ test('página de delivery de cliente se carga', async ({ page }) => {
 
 test('continuar desde la comanda abre la captura de dirección y permite volver a la comanda', async ({ page }) => {
   await page.addInitScript(() => {
+    sessionStorage.setItem('chifa.app.session-started', '1');
     const payload = btoa(JSON.stringify({
       exp: Math.floor(Date.now() / 1000) + 3600,
       tipo: 'CLIENTE',
@@ -71,6 +72,7 @@ test('continuar desde la comanda abre la captura de dirección y permite volver 
 
 test('delivery pendiente de confirmación muestra Esperando en lugar de Continuar', async ({ page }) => {
   await page.addInitScript(() => {
+    sessionStorage.setItem('chifa.app.session-started', '1');
     const payload = btoa(JSON.stringify({
       exp: Math.floor(Date.now() / 1000) + 3600,
       tipo: 'CLIENTE',
@@ -149,6 +151,7 @@ test('delivery pendiente de confirmación muestra Esperando en lugar de Continua
 
 test('el seguimiento muestra cocina, platos listos, repartidor y ruta', async ({ page }) => {
   await page.addInitScript(() => {
+    sessionStorage.setItem('chifa.app.session-started', '1');
     const payload = btoa(JSON.stringify({
       exp: Math.floor(Date.now() / 1000) + 3600,
       tipo: 'CLIENTE',
@@ -263,6 +266,7 @@ test('el seguimiento muestra cocina, platos listos, repartidor y ruta', async ({
 
 test('el historial muestra el seguimiento sin abrir la confirmación del delivery actual y permite ver su boleta', async ({ page }) => {
   await page.addInitScript(() => {
+    sessionStorage.setItem('chifa.app.session-started', '1');
     const payload = btoa(JSON.stringify({
       exp: Math.floor(Date.now() / 1000) + 3600,
       tipo: 'CLIENTE',
@@ -430,6 +434,7 @@ test('el historial muestra el seguimiento sin abrir la confirmación del deliver
 
 test('el delivery activo pagado organiza la confirmación y carga la boleta solicitada', async ({ page }) => {
   await page.addInitScript(() => {
+    sessionStorage.setItem('chifa.app.session-started', '1');
     const payload = btoa(JSON.stringify({
       exp: Math.floor(Date.now() / 1000) + 3600,
       tipo: 'CLIENTE',
@@ -573,6 +578,7 @@ test('el delivery activo pagado organiza la confirmación y carga la boleta soli
 
 test('el seguimiento informa si falla la consulta y permite reintentar', async ({ page }) => {
   await page.addInitScript(() => {
+    sessionStorage.setItem('chifa.app.session-started', '1');
     const payload = btoa(JSON.stringify({
       exp: Math.floor(Date.now() / 1000) + 3600,
       tipo: 'CLIENTE',

@@ -7,6 +7,7 @@ test('página de login de repartidor se carga', async ({ page }) => {
 
 test('sesión revocada ofrece volver al login', async ({ page }) => {
   await page.addInitScript(() => {
+    sessionStorage.setItem('chifa.app.session-started', '1');
     const payload = btoa(JSON.stringify({ tipo: 'DELIVERY', exp: Math.floor(Date.now() / 1000) + 3600 }));
     localStorage.setItem('chifa.token', `header.${payload}.signature`);
     localStorage.setItem('chifa.user', JSON.stringify({ tipo: 'DELIVERY' }));

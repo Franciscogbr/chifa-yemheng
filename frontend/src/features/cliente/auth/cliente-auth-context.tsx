@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
+import { CLIENT_TOKEN_KEY } from '../../../lib/auth-session';
 import {
   clienteGoogleLogin,
   clienteLogoutRequest,
@@ -44,6 +45,18 @@ export function ClienteAuthProvider({ children }: { children: ReactNode }) {
     limpiarModoCliente();
     window.dispatchEvent(new Event('cliente:limpiar-sesion'));
   }, [token]);
+
+  useEffect(() => {
+    const cerrarSesionEnEstaPestana = (event: StorageEvent) => {
+      if (event.key !== CLIENT_TOKEN_KEY || event.newValue !== null) return;
+      setToken(null);
+      setCliente(null);
+      limpiarModoCliente();
+      window.dispatchEvent(new Event('cliente:limpiar-sesion'));
+    };
+    window.addEventListener('storage', cerrarSesionEnEstaPestana);
+    return () => window.removeEventListener('storage', cerrarSesionEnEstaPestana);
+  }, []);
 
   const refrescarSesion = useCallback(async () => {
     if (!token) return;

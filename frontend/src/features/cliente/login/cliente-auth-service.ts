@@ -1,7 +1,5 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-
-const TOKEN_KEY = 'chifa.cliente.token';
-const USER_KEY = 'chifa.cliente.user';
+import { CLIENT_TOKEN_KEY, CLIENT_USER_KEY } from '../../../lib/auth-session';
 
 import { API_URL } from '../../../lib/api-url';
 let clienteAuthClient: SupabaseClient | null = null;
@@ -150,21 +148,21 @@ export async function clienteGoogleLogin(idToken: string): Promise<ClienteSesion
 }
 
 export function guardarSesionCliente(s: ClienteSesion): void {
-  localStorage.setItem(TOKEN_KEY, s.token);
-  localStorage.setItem(USER_KEY, JSON.stringify({ id: s.id, nombre: s.nombre, email: s.email }));
+  localStorage.setItem(CLIENT_TOKEN_KEY, s.token);
+  localStorage.setItem(CLIENT_USER_KEY, JSON.stringify({ id: s.id, nombre: s.nombre, email: s.email }));
 }
 
 export function limpiarSesionCliente(): void {
-  localStorage.removeItem(TOKEN_KEY);
-  localStorage.removeItem(USER_KEY);
+  localStorage.removeItem(CLIENT_TOKEN_KEY);
+  localStorage.removeItem(CLIENT_USER_KEY);
 }
 
 export function leerTokenCliente(): string | null {
-  return localStorage.getItem(TOKEN_KEY);
+  return localStorage.getItem(CLIENT_TOKEN_KEY);
 }
 
 export function leerCliente(): Omit<ClienteSesion, 'token'> | null {
-  const raw = localStorage.getItem(USER_KEY);
+  const raw = localStorage.getItem(CLIENT_USER_KEY);
   if (!raw) return null;
   try {
     return JSON.parse(raw) as Omit<ClienteSesion, 'token'>;
@@ -186,7 +184,7 @@ export async function clienteSesionRequest(
   }
   const data = (await res.json()) as { id: number; nombre: string; email: string };
   if (leerTokenCliente() === token) {
-    localStorage.setItem(USER_KEY, JSON.stringify(data));
+    localStorage.setItem(CLIENT_USER_KEY, JSON.stringify(data));
   }
   return data;
 }

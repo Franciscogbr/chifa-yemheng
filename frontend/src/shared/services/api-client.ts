@@ -11,26 +11,28 @@ import { mensajeError } from '../errors';
 import type { ComprobanteData } from '../types/comprobante';
 
 import { API_URL } from '../../lib/api-url';
+import {
+  CLIENT_TOKEN_KEY,
+  CLIENT_USER_KEY,
+  STAFF_PERMISSIONS_KEY,
+  STAFF_TOKEN_KEY,
+  STAFF_USER_KEY,
+} from '../../lib/auth-session';
 
 const API_BASE = API_URL;
-const CLIENTE_TOKEN_KEY = 'chifa.cliente.token';
-const STAFF_TOKEN_KEY = 'chifa.token';
-const STAFF_USER_KEY = 'chifa.user';
-const STAFF_PERMISOS_KEY = 'chifa.permisos';
-const CLIENTE_USER_KEY = 'chifa.cliente.user';
 
 /** Cierra la sesión afectada y redirige al login correspondiente (token 401/revocado). */
 function manejarSesionInvalida(esCliente: boolean): void {
   if (esCliente) {
-    localStorage.removeItem(CLIENTE_TOKEN_KEY);
-    localStorage.removeItem(CLIENTE_USER_KEY);
+    localStorage.removeItem(CLIENT_TOKEN_KEY);
+    localStorage.removeItem(CLIENT_USER_KEY);
     sessionStorage.removeItem('chifa.cliente.modo');
     sessionStorage.removeItem('chifa.cliente.mesa.qr-validado');
     window.dispatchEvent(new Event('cliente:limpiar-sesion'));
   } else {
     localStorage.removeItem(STAFF_TOKEN_KEY);
     localStorage.removeItem(STAFF_USER_KEY);
-    localStorage.removeItem(STAFF_PERMISOS_KEY);
+    localStorage.removeItem(STAFF_PERMISSIONS_KEY);
   }
   const destino = esCliente ? '/cliente/login' : '/auth/login';
   if (window.location.pathname !== destino) {
@@ -62,7 +64,7 @@ export interface DeliveryComprobante {
 
 /** Resuelve el JWT desde localStorage según el guard del endpoint (cliente vs staff/repartidor). */
 function resolveToken(endpoint: string): string | null {
-  return localStorage.getItem(endpoint.startsWith('/cliente') ? CLIENTE_TOKEN_KEY : STAFF_TOKEN_KEY);
+  return localStorage.getItem(endpoint.startsWith('/cliente') ? CLIENT_TOKEN_KEY : STAFF_TOKEN_KEY);
 }
 
 function buildQuery(params?: Record<string, string | number | undefined>): string {

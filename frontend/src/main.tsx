@@ -10,8 +10,11 @@ import { ThemeProvider } from './theme/theme-context';
 import { ToastProvider } from './shared/ui/use-toast';
 import { ErrorBoundary } from './shared/ui/error-boundary';
 import { router } from './routes';
+import { clearPersistedAuthOnNewTab } from './lib/auth-session';
 
 const queryClient = new QueryClient();
+
+clearPersistedAuthOnNewTab();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

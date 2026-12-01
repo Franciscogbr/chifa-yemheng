@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 
 async function prepararSesionCliente(page: import('@playwright/test').Page): Promise<void> {
   await page.addInitScript(() => {
+    sessionStorage.setItem('chifa.app.session-started', '1');
     const payload = btoa(JSON.stringify({
       exp: Math.floor(Date.now() / 1000) + 3600,
       tipo: 'CLIENTE',
@@ -419,6 +420,7 @@ test('finalizar limpia el contexto de visita y mantiene la boleta en el historia
 
 test('una visita pagada persistida no redirige el inicio al consumo anterior después de iniciar sesión', async ({ page }) => {
   await page.addInitScript(() => {
+    sessionStorage.setItem('chifa.app.session-started', '1');
     const payload = btoa(JSON.stringify({
       exp: Math.floor(Date.now() / 1000) + 3600,
       tipo: 'CLIENTE',

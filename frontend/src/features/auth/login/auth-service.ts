@@ -1,10 +1,7 @@
 import { api } from '../../../services/api';
 import { API_URL } from '../../../lib/api-url';
+import { STAFF_PERMISSIONS_KEY, STAFF_TOKEN_KEY, STAFF_USER_KEY } from '../../../lib/auth-session';
 import type { LoginErrorCode, LoginForm, LoginResponse } from './login-types';
-
-const TOKEN_KEY = 'chifa.token';
-const USER_KEY = 'chifa.user';
-const PERMISOS_KEY = 'chifa.permisos';
 
 export class AuthRequestError extends Error {
   readonly requestId: string;
@@ -95,23 +92,23 @@ export function completarCambioClavePorCodigo(token: string, nueva: string): Pro
 }
 
 export function guardarSesion(data: LoginResponse): void {
-  localStorage.setItem(TOKEN_KEY, data.token);
-  localStorage.setItem(USER_KEY, JSON.stringify(data.usuario));
-  localStorage.setItem(PERMISOS_KEY, JSON.stringify(data.permisos ?? []));
+  localStorage.setItem(STAFF_TOKEN_KEY, data.token);
+  localStorage.setItem(STAFF_USER_KEY, JSON.stringify(data.usuario));
+  localStorage.setItem(STAFF_PERMISSIONS_KEY, JSON.stringify(data.permisos ?? []));
 }
 
 export function limpiarSesion(): void {
-  localStorage.removeItem(TOKEN_KEY);
-  localStorage.removeItem(USER_KEY);
-  localStorage.removeItem(PERMISOS_KEY);
+  localStorage.removeItem(STAFF_TOKEN_KEY);
+  localStorage.removeItem(STAFF_USER_KEY);
+  localStorage.removeItem(STAFF_PERMISSIONS_KEY);
 }
 
 export function leerToken(): string | null {
-  return localStorage.getItem(TOKEN_KEY);
+  return localStorage.getItem(STAFF_TOKEN_KEY);
 }
 
 export function leerPermisos(): string[] {
-  const raw = localStorage.getItem(PERMISOS_KEY);
+  const raw = localStorage.getItem(STAFF_PERMISSIONS_KEY);
   if (!raw) {
     return [];
   }
@@ -124,7 +121,7 @@ export function leerPermisos(): string[] {
 }
 
 export function leerUsuario(): LoginResponse['usuario'] | null {
-  const raw = localStorage.getItem(USER_KEY);
+  const raw = localStorage.getItem(STAFF_USER_KEY);
   if (!raw) {
     return null;
   }

@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test';
 
 async function prepararSesionCliente(page: import('@playwright/test').Page): Promise<void> {
   await page.addInitScript(() => {
+    sessionStorage.setItem('chifa.app.session-started', '1');
     const payload = btoa(JSON.stringify({
       exp: Math.floor(Date.now() / 1000) + 3600,
       tipo: 'CLIENTE',

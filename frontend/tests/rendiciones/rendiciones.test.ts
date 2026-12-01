@@ -42,6 +42,7 @@ test('Caja recibe automáticamente el aviso de entrega del repartidor', async ({
   });
 
   await page.addInitScript(() => {
+    sessionStorage.setItem('chifa.app.session-started', '1');
     const payload = btoa(JSON.stringify({
       exp: Math.floor(Date.now() / 1000) + 3600,
       tipo: 'CAJERO',

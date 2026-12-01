@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 
 test('cliente con sesión puede abrir Perfil desde la pantalla principal', async ({ page }) => {
   await page.addInitScript(() => {
+    sessionStorage.setItem('chifa.app.session-started', '1');
     const payload = btoa(JSON.stringify({
       exp: Math.floor(Date.now() / 1000) + 3600,
       tipo: 'CLIENTE',
