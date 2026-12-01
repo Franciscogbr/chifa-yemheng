@@ -71,8 +71,13 @@ export async function getClientesMesa(req: Request, res: Response): Promise<void
 }
 
 export async function getMesa(req: Request, res: Response): Promise<void> {
+  const mesaId = Number(req.params['id']);
+  if (!Number.isSafeInteger(mesaId) || mesaId <= 0) {
+    res.status(400).json({ error: 'VALIDATION_ERROR' });
+    return;
+  }
   try {
-    res.json(await obtenerService(Number(req.params['id'])));
+    res.json(await obtenerService(mesaId));
   } catch (err) {
     errorMesa(res, err);
   }

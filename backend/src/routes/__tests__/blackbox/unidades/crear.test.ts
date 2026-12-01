@@ -4,7 +4,7 @@ import { app, authHeader, makeTestToken } from '../shared/helpers.js';
 import { TEST_UNIDAD_VALIDA } from '../shared/fixtures.js';
 
 describe('Unidades - Crear (caja negra)', () => {
-  const token = makeTestToken({ roles: ['ADMIN'], permisos: ['UNIDAD_CREAR'] });
+  const token = makeTestToken({ roles: ['ADMIN'], permisos: ['UNI_CREAR'] });
 
   it('POST /unidades sin auth -> 401', async () => {
     const res = await request(app).post('/api/v1/unidades/').send(TEST_UNIDAD_VALIDA);

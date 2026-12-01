@@ -52,10 +52,10 @@ export async function crearPersonaGmail(
   return (data as { id_persona: number }).id_persona;
 }
 
-export async function buscarClienteActivoPorPersona(idPersona: number): Promise<{ id_cliente: number; puntos: number } | null> {
+export async function buscarClienteActivoPorPersona(idPersona: number): Promise<{ id_cliente: number } | null> {
   const { data, error } = await supabase
     .from('cliente')
-    .select('id_cliente, puntos')
+    .select('id_cliente')
     .eq('id_persona', idPersona)
     .eq('estado', 'A')
     .maybeSingle();
@@ -65,7 +65,7 @@ export async function buscarClienteActivoPorPersona(idPersona: number): Promise<
   if (!data) {
     return null;
   }
-  return data as { id_cliente: number; puntos: number };
+  return data as { id_cliente: number };
 }
 
 export async function crearClienteGmail(idPersona: number, usucre = 'SYSTEM', pc = ''): Promise<number> {

@@ -71,16 +71,6 @@ export function CajaActa({ aperturaId, onClose }: Props) {
         </>
       )}
 
-      {acta.incidencia && (
-        <div style={{ borderLeft: '3px solid #9a9a9a', background: '#f3f3f3', padding: '6px 10px', marginTop: 10 }}>
-          <b>{acta.incidencia.nivel === 'CRITICA' ? 'CRÍTICA' : 'MEDIA'} · #{acta.incidencia.id} · {acta.incidencia.estado}</b>
-          <div style={{ color: '#5b5b5b' }}>{acta.incidencia.motivo}</div>
-          {acta.incidencia.comentarioResolucion && (
-            <div style={{ color: '#5b5b5b' }}>Resolución: {acta.incidencia.comentarioResolucion}</div>
-          )}
-        </div>
-      )}
-
       {acta.observacion && <div style={{ marginTop: 8, color: '#5b5b5b' }}>Observación: {acta.observacion}</div>}
 
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginTop: 22, textAlign: 'center', color: '#5b5b5b', fontSize: 10 }}>

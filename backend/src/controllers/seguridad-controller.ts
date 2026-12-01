@@ -21,6 +21,7 @@ import {
   desbloquearUsuarioService,
   restablecerClaveUsuarioService,
   listarTiposUsuarioService,
+  listarEmpleadosSinUsuarioService,
   listarPermisosDeRolService,
 } from '../services/seguridad-service.js';
 import { getPc } from '../utils/auditoria.js';
@@ -66,6 +67,9 @@ export async function getUsuarios(req: Request, res: Response): Promise<void> {
 }
 export async function getTiposUsuario(_req: Request, res: Response): Promise<void> {
   res.json(await listarTiposUsuarioService());
+}
+export async function getEmpleadosSinUsuario(_req: Request, res: Response): Promise<void> {
+  res.json(await listarEmpleadosSinUsuarioService());
 }
 export async function postUsuario(req: Request, res: Response): Promise<void> {
   const parsed = usuarioCreateSchema.safeParse(req.body);

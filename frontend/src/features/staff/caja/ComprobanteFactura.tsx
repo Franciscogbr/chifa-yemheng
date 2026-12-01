@@ -101,13 +101,7 @@ export function ComprobanteFactura({
   }, [autoDownload, data, pdf.url]);
 
   if (loading) {
-    return (
-      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-        <div className="w-full max-w-[80mm] border border-gray-300 bg-white p-5 text-center font-mono text-[11px] text-black shadow-lg" role="status">
-          <Loading text="Cargando factura…" compact />
-        </div>
-      </div>
-    );
+    return <Loading text="Cargando factura…" />;
   }
 
   if (error || !data) {

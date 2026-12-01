@@ -38,6 +38,31 @@ const USUARIO_SELECT = 'id_usuario, logeo, id_tipousuario, tipo_usuario(n_tipous
 const ROL_SELECT = 'id_rol, n_rol, descripcion, estado';
 const PERMISO_SELECT = 'id_permiso, id_modulo, modulo(n_modulo), n_permiso, clave, descripcion, estado';
 
+export async function listarEmpleadosSinUsuario(): Promise<{
+  id: number;
+  nombres: string;
+  apPaterno: string;
+  estado: string;
+}[]> {
+  const { data, error } = await supabase
+    .from('empleado')
+    .select('id_empleado, persona(nombre, ap_paterno), usuario:usuario!fk_usuario_empleado(id_usuario)')
+    .eq('estado', 'A')
+    .is('usuario', null)
+    .order('id_empleado', { ascending: true });
+  if (error) throw new Error(`DB_LIST_FAIL: ${error.message}`);
+
+  return ((data ?? []) as unknown as {
+    id_empleado: number;
+    persona: { nombre: string; ap_paterno: string | null } | null;
+  }[]).map((row) => ({
+    id: Number(row.id_empleado),
+    nombres: row.persona?.nombre ?? '',
+    apPaterno: row.persona?.ap_paterno ?? '',
+    estado: 'A',
+  }));
+}
+
 function lanzarErrorEscrituraSeguridad(
   error: { code?: string; message: string },
   operation: string,

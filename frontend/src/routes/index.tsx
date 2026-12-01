@@ -39,7 +39,6 @@ import { AdminPedidosPage } from '../features/admin/pedidos/pedidos-page';
 // Staff Pages
 import { StaffMozoPage } from '../features/staff/mozo/mozo-page';
 import { StaffCajaPage } from '../features/staff/caja/caja-page';
-import { SupervisionCajaPage } from '../features/staff/caja/supervision-caja-page';
 import { StaffDeliveryPage } from '../features/staff/delivery/delivery-page';
 import { StaffCocinaPage } from '../features/staff/cocina/cocina-page';
 
@@ -219,10 +218,6 @@ export const router = createBrowserRouter([
       {
         path: 'caja',
         element: <RoleGuard roles={ADMIN_ROLES.cashier}><AreaGuard area="CAJA"><StaffCajaPage /></AreaGuard></RoleGuard>,
-      },
-      {
-        path: 'supervision-caja',
-        element: <RoleGuard roles={ADMIN_ROLES.adminSupervisor}><SupervisionCajaPage /></RoleGuard>,
       },
       {
         path: 'delivery',

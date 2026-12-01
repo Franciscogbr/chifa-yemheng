@@ -67,18 +67,53 @@ describe('listarReservas', () => {
       error: null,
     });
     const pedidosQuery = queryResult({
-      data: [{ id_reserva: 17 }],
+      data: [
+        { id_reserva: 17, facturado: 'N', anulado: 'N', estado: 'A' },
+        { id_reserva: 18, facturado: 'S', anulado: 'N', estado: 'A' },
+      ],
       error: null,
     });
     mocks.from.mockImplementation((table: string) => table === 'reserva' ? reservasQuery : pedidosQuery);
 
     await expect(listarReservas({ page: 1, limit: 20 }))
       .resolves.toMatchObject({
-        data: [{ id: 17, tienePedido: true }, { id: 18, tienePedido: false }],
+        data: [
+          { id: 17, tienePedido: true, pedidoAbierto: true },
+          { id: 18, tienePedido: true, pedidoAbierto: false },
+        ],
       });
 
     expect(mocks.from).toHaveBeenNthCalledWith(2, 'pedido');
     expect(pedidosQuery.in).toHaveBeenCalledWith('id_reserva', [17, 18]);
+  });
+
+  it('marks a reservation with an annulled order as no longer in service', async () => {
+    const reservasQuery = queryResult({
+      data: [{
+        id_reserva: 17,
+        id_cliente: 42,
+        cliente: null,
+        id_mesa: 9,
+        mesa: { numero: '9' },
+        f_reserva: '2026-11-20T18:00:00',
+        n_personas: 2,
+        observacion: null,
+        situacion: 'A',
+        adelanto: 0,
+        feccre: '2026-11-19T17:00:00',
+      }],
+      error: null,
+    });
+    const pedidosQuery = queryResult({
+      data: [{ id_reserva: 17, facturado: 'N', anulado: 'S', estado: 'A' }],
+      error: null,
+    });
+    mocks.from.mockImplementation((table: string) => table === 'reserva' ? reservasQuery : pedidosQuery);
+
+    await expect(listarReservas({ page: 1, limit: 20 }))
+      .resolves.toMatchObject({
+        data: [{ id: 17, tienePedido: true, pedidoAbierto: false }],
+      });
   });
 });
 

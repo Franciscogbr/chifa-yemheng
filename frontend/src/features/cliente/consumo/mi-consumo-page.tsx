@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ArrowLeft, BookOpen, Clock3, LoaderCircle, UtensilsCrossed } from 'lucide-react';
+import { ArrowLeft, BookOpen, Clock3, Home, LoaderCircle, QrCode, ReceiptText, UtensilsCrossed } from 'lucide-react';
 import { Ico } from '../../../components/Icon';
 import { QrScannerModal } from '../../../components/QrScannerModal';
 import { Loading } from '../../../components/ui';
@@ -676,12 +676,21 @@ export function ClienteMiConsumoPage() {
   );
 
   function finalizarVisita() {
+    cargaActual.current?.abort();
+    cargaActual.current = null;
     if (cliente?.id != null) limpiarVisitaSesion(cliente.id);
+    setVisitaSesion(null);
+    setComanda(null);
+    setLineasCuenta([]);
+    setMiEstadoCuenta(null);
+    setComprobantesVisita([]);
+    setBoletasModalAbierto(false);
+    setErr(null);
     clear();
     setMesaId('');
     limpiarModoCliente();
     limpiarQrValidado();
-    navigate('/cliente/inicio');
+    navigate('/cliente/inicio', { replace: true });
   }
 
   function verBoleta() {
@@ -724,14 +733,20 @@ export function ClienteMiConsumoPage() {
             onClick={verBoleta}
             disabled={loading && comprobantesVisita.length === 0}
           >
+            <ReceiptText size={17} aria-hidden="true" />
             {loading && comprobantesVisita.length === 0
               ? 'Cargando comprobantes…'
               : comprobantesVisita.length > 1
                 ? `Ver mis boletas (${comprobantesVisita.length})`
                 : 'Ver mi boleta'}
           </button>
+          <button type="button" className="y-btn line" onClick={finalizarVisita}>
+            <Home size={17} aria-hidden="true" />
+            Ir a inicio
+          </button>
           <button type="button" className="y-btn line" onClick={() => setScannerOpen(true)}>
-            Escanear otra mesa disponible
+            <QrCode size={17} aria-hidden="true" />
+            Escanear otra mesa
           </button>
         </div>
       </section>

@@ -131,28 +131,61 @@ export async function abrirClienteService(
   clienteId: number,
   _pc = '',
 ): Promise<Pedido> {
-  if (input.mesa == null) {
+  if (input.mesa == null && input.reservaId == null) {
     throw new PedidoError('TIPO_INVALIDO');
   }
-  const result = await abrirOUnirseComandaQR({
-    tipo: input.tipo,
-    usuario: AUTOSERVICIO_USER_ID,
-    mesa: input.mesa,
-    cliente: clienteId,
-    comensales: input.comensales ?? 1,
-    obs: input.obs ?? '',
-  });
+  let result: { id: number; numero: string; esNuevo: boolean };
+  if (input.reservaId != null) {
+    result = await abrirComandaReservaCliente({
+      tipo: input.tipo,
+      usuario: AUTOSERVICIO_USER_ID,
+      reserva: input.reservaId,
+      cliente: clienteId,
+      obs: input.obs ?? '',
+    });
+  } else {
+    if (input.mesa == null) {
+      throw new PedidoError('TIPO_INVALIDO');
+    }
+    result = await abrirOUnirseComandaQR({
+        tipo: input.tipo,
+        usuario: AUTOSERVICIO_USER_ID,
+        mesa: input.mesa,
+        cliente: clienteId,
+        comensales: input.comensales ?? 1,
+        obs: input.obs ?? '',
+      });
+  }
+  const pedido = await repoObtener(result.id);
+  if (!pedido) {
+    throw new PedidoError('NOT_FOUND');
+  }
+  if (pedido.facturado === 'S') {
+    throw new PedidoError('PEDIDO_FACTURADO');
+  }
+  if (pedido.anulado === 'S') {
+    throw new PedidoError('PEDIDO_ANULADO');
+  }
+  if (input.mesa != null && pedido.mesaId !== input.mesa) {
+    throw new PedidoError('RESERVA_MESA_NO_COINCIDE');
+  }
+  if (input.reservaId != null) {
+    await registrarParticipanteMesa(result.id, clienteId);
+  }
   await auditar(
     AUTOSERVICIO_USER_ID,
     result.esNuevo ? 'ABRIR_PEDIDO_CLIENTE' : 'UNIRSE_COMANDA_CLIENTE',
     result.id,
     `Pedido ${result.numero} (cliente ${clienteId})`,
   );
-  const pedido = await repoObtener(result.id);
-  if (!pedido) {
+  if (input.reservaId == null) {
+    return pedido;
+  }
+  const updated = await repoObtener(result.id);
+  if (!updated) {
     throw new PedidoError('NOT_FOUND');
   }
-  return pedido;
+  return updated;
 }
 
 export async function agregarDetalleClienteService(

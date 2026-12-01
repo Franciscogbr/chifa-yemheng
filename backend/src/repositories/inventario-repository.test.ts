@@ -88,6 +88,9 @@ describe('getStockInsumos', () => {
     expect(stock[1]).not.toHaveProperty('stockMinimo');
     expect(mocks.eq).toHaveBeenCalledWith('controla_stock', 'S');
     expect(mocks.select.mock.calls[0]?.[0]).not.toContain('stock_minimo');
+    expect(mocks.select.mock.calls[0]?.[0]).toContain(
+      'categoria_producto!fk_producto_categoria(n_categoriaproducto)',
+    );
   });
 
   it('includes uncontrolled ingredients only when explicitly requested', async () => {

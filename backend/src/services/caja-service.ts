@@ -4,13 +4,8 @@ import {
   abrirCaja,
   cobrarAtomicMixto,
   obtenerOCrearEmpresaFactura,
-  rechazarCierreCaja,
   solicitarCierreArqueo,
-  listarIncidencias,
-  resolverIncidencia, type IncidenciaCaja,
   cobrarParticipanteAtomic,
-  confirmarCierreCaja,
-  listarCierresPendientes,
   listarCajas,
   listarMetodosPago,
   listarConceptosCaja,
@@ -30,7 +25,6 @@ import {
   listarComprobantesTurno,
   listarComprobantesCajaDia,
   type ComprobanteHistorialPagina,
-  type CierrePendiente,
   hayCajaAbierta,
 } from '../repositories/caja-repository.js';
 export type { ComprobanteData };
@@ -213,8 +207,6 @@ export async function arqueoCierreService(args: {
   declarado: number;
   diferencia: number;
   resultado: 'CUADRADA' | 'SOBRANTE' | 'FALTANTE';
-  idIncidencia: number | null;
-  requiereSupervisor: boolean;
 }> {
   const turno = await turnoAbiertoDeCaja(args.cajaId);
   if (!turno) throw new Error('TURNO_NO_ABIERTO');
@@ -227,11 +219,6 @@ export async function arqueoCierreService(args: {
   });
   return { aperturaId: turno.id, ...result };
 }
-
-export async function incidenciasService(pendientesSolo: boolean): Promise<IncidenciaCaja[]> {
-  return listarIncidencias(pendientesSolo);
-}
-
 /* ------------------------- T15a5: acta Z y reportes ------------------------- */
 
 export async function actaCierreService(aperturaId: number): Promise<ActaCierre | null> {
@@ -244,32 +231,6 @@ export async function reporteDiferenciasService(): Promise<DiferenciaReporteRow[
 
 export async function historialCajeroService(): Promise<HistorialCajeroRow[]> {
   return historialCajero();
-}
-
-/** S5: el supervisor rechaza el arqueo para que el cajero re-cuenta. */
-export async function rechazarCierreService(args: {
-  aperturaId: number;
-  supervisorId: number;
-}): Promise<void> {
-  await rechazarCierreCaja({ aperturaId: args.aperturaId, supervisorId: args.supervisorId });
-}
-
-/** S5: resuelve una incidencia; solo un autorizador distinto. */
-export async function resolverIncidenciaService(args: {
-  incidenciaId: number;
-  estado: 'EN_REVISION' | 'JUSTIFICADA' | 'CERRADA';
-  supervisorId: number;
-  comentario: string;
-}): Promise<void> {
-  if (args.estado !== 'EN_REVISION' && !args.comentario.trim()) {
-    throw new Error('COMENTARIO_REQUERIDO');
-  }
-  await resolverIncidencia({
-    id: args.incidenciaId,
-    estado: args.estado,
-    resueltaPor: args.supervisorId,
-    comentario: args.comentario,
-  });
 }
 
 /** S3: cobra la cuenta individual de un participante de mesa compartida. */
@@ -407,10 +368,6 @@ export async function listarMovimientosTurnoService(aperturaId: number) {
   return listarMovimientosTurno(aperturaId);
 }
 
-export async function cierresPendientesService(): Promise<CierrePendiente[]> {
-  return listarCierresPendientes();
-}
-
 export async function historialCajaService(limite = 20): Promise<HistorialTurno[]> {
   return historialCaja(limite);
 }
@@ -435,10 +392,3 @@ export async function solicitarCierreCajaService(args: {
   return { aperturaId: turno.id, ...result };
 }
 
-export async function confirmarCierreCajaService(
-  aperturaId: number,
-  supervisorId: number,
-): Promise<{ sistema: number; declarado: number; diferencia: number; resultado: string }> {
-  await verificarPedidosCobrados();
-  return confirmarCierreCaja({ aperturaId, supervisorId });
-}

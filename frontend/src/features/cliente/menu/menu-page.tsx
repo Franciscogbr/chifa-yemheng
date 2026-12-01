@@ -77,7 +77,7 @@ export function ClienteMenuPage() {
   const modo = useModoCliente();
   const navigate = useNavigate();
   const requierePresencia = modo === 'local' && Boolean(mesaId) &&
-    cliente?.id != null && Boolean(token) && reservaId === null;
+    cliente?.id != null && Boolean(token);
   const clavePresenciaMesa = `${cliente?.id ?? ''}:${mesaId}`;
   const [productos, setProductos] = useState<ProductoApi[]>([]);
   const [combos, setCombos] = useState<ComboApi[]>([]);
@@ -120,7 +120,12 @@ export function ClienteMenuPage() {
     void fetch(`${API_URL}/cliente/pedidos`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ tipo: 1, mesa: Number(mesaActual), comensales: 1 }),
+      body: JSON.stringify({
+        tipo: 1,
+        mesa: Number(mesaActual),
+        ...(reservaId == null ? {} : { reservaId }),
+        comensales: 1,
+      }),
       signal: controller.signal,
     }).then(async (response) => {
       const body = await response.json().catch(() => null) as { id?: number; error?: string } | null;

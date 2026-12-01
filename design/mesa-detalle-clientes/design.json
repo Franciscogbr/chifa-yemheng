@@ -27,7 +27,7 @@
     {
       "file": "04-detalle-administrativo.html",
       "title": "Detalle administrativo expandible",
-      "tradeoff": "Máximo detalle para panel administrativo: datos personales completos por cliente (teléfono, correo, dirección, fecha nacimiento, género, distrito, puntos), botones 'Ver más' que expanden historial y acciones (editar, eliminar de comanda), ideal para gestión operativa profunda.",
+      "tradeoff": "Máximo detalle para panel administrativo: datos personales completos por cliente (teléfono, correo, dirección, fecha nacimiento, género, distrito), botones 'Ver más' que expanden historial y acciones (editar, eliminar de comanda), ideal para gestión operativa profunda.",
       "width": 1440,
       "height": 900
     },

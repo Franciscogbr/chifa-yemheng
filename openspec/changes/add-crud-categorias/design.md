@@ -6,7 +6,7 @@
 | Nombre max 100, obligatorio, único | `N_CategoriaProducto varchar(50)`, `UQ_CATEGORIA_PRODUCTO` | Zod `max(50)`; duplicado → 409 `YA_EXISTE`. Manda BD. |
 | Descripción max 500, opcional | `Descripcion varchar(100)` | Zod `max(100)`. Manda BD. |
 | Estado switch (Activo inicial) | `ESTADO char(1)` default `'A'` | `A`/`I`; eliminar físico prohibido. |
-| — (no existe en spec) | `Area_Despacho` NOT NULL default `'COCINA'` | Selector visible COCINA/BARRA/CAJA: lo exige `vw_comanda_cocina` (`yemheng.sql:2643`) para despacho. |
+| — (no existe en spec) | Eliminada de `CATEGORIA_PRODUCTO` | No se expone en el módulo ni en su API; la vista de comandas ya no incluye área de despacho. |
 | Orden en modal | `Orden_Carta` NOT NULL default `0` | Numérico; default = max actual + 1. Ordena carta y seed (9/10/11). |
 | Tabla: ID, Productos Asociados, Fecha Creación | `ID_CategoriaProducto`, `F_Creacion`, count `PRODUCTO` | Conteo vía join; expone `productosAsociados`. |
 | Código REF / iconos / destacada (plantilla Stitch) | Sin columnas | Eliminados (cambios 2-4 de la lista de 15). |
@@ -33,7 +33,7 @@
    calculados del mismo endpoint (enhancement sobre la spec, solo lectura).
 
 ## Riesgos
-- `Area_Despacho`/`Orden_Carta` no están en el modal de la spec: se
-  documentan aquí como extensión operativa (cambios 5-6 de la lista).
+- `Area_Despacho` y `Orden_Carta` no están en el modal de la spec. Área se
+  eliminó del esquema; `Orden_Carta` permanece como dato interno.
 - Permisos `CAT_*`: si no existen en `ROL_PERMISO` del rol, el admin ve
   403 — se verifica con `fran` y se crea patch SQL si falta.

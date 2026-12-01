@@ -44,7 +44,7 @@ export interface FiltrosClientes {
   buscar: string;
   tipo: '' | TipoCliente;
   estado: '' | 'A' | 'I';
-  orden: 'puntos' | 'alpha' | 'recientes';
+  orden: 'alpha' | 'recientes';
 }
 
 export function listarClientes(f: FiltrosClientes): Promise<ClienteLista> {

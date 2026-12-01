@@ -35,6 +35,14 @@ export const comboCreateSchema = z.object({
     });
   }
 
+  if (value.fechaInicio && fechaEnLima(value.fechaInicio) < fechaEnLima(new Date())) {
+    context.addIssue({
+      code: 'custom',
+      message: 'La fecha de inicio no puede ser anterior a hoy.',
+      path: ['fechaInicio'],
+    });
+  }
+
   if (value.estado !== 'A') return;
   if (!value.fechaInicio) {
     context.addIssue({
@@ -45,13 +53,6 @@ export const comboCreateSchema = z.object({
     return;
   }
 
-  if (fechaEnLima(value.fechaInicio) < fechaEnLima(new Date())) {
-    context.addIssue({
-      code: 'custom',
-      message: 'La fecha de inicio debe ser hoy o una fecha futura para activar el combo.',
-      path: ['fechaInicio'],
-    });
-  }
   if (value.fechaFin && new Date(value.fechaFin) < new Date()) {
     context.addIssue({
       code: 'custom',

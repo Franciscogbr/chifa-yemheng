@@ -7,6 +7,7 @@ interface ReservaRow {
   id_reserva: number;
   id_cliente: number;
   tienePedido?: boolean;
+  pedidoAbierto?: boolean;
   cliente: { persona: { nombre: string; ap_paterno: string | null } } | null;
   id_mesa: number | null;
   mesa: { numero: string } | null;
@@ -41,6 +42,7 @@ function mapRow(row: ReservaRow): Reserva {
     id: row.id_reserva,
     clienteId: row.id_cliente,
     tienePedido: row.tienePedido ?? false,
+    pedidoAbierto: row.pedidoAbierto ?? false,
     cliente: row.cliente?.persona
       ? `${row.cliente.persona.nombre} ${row.cliente.persona.ap_paterno ?? ''}`.trim()
       : '',
@@ -86,12 +88,23 @@ export async function listarReservas(q: ReservaQuery): Promise<ReservaLista> {
   if (reservaIds.length > 0) {
     const { data: pedidos, error: pedidosError } = await supabase
       .from('pedido')
-      .select('id_reserva')
+      .select('id_reserva, facturado, anulado, estado')
       .in('id_reserva', reservaIds);
     if (pedidosError) throw new Error(`DB_LIST_FAIL: ${pedidosError.message}`);
 
-    const reservasConPedido = new Set((pedidos ?? []).map((pedido) => pedido.id_reserva));
-    for (const row of rows) row.tienePedido = reservasConPedido.has(row.id_reserva);
+    const reservasConPedido = new Set<number>();
+    const reservasConPedidoAbierto = new Set<number>();
+    for (const pedido of pedidos ?? []) {
+      const reservaId = Number(pedido.id_reserva);
+      reservasConPedido.add(reservaId);
+      if (pedido.estado === 'A' && pedido.facturado !== 'S' && pedido.anulado !== 'S') {
+        reservasConPedidoAbierto.add(reservaId);
+      }
+    }
+    for (const row of rows) {
+      row.tienePedido = reservasConPedido.has(row.id_reserva);
+      row.pedidoAbierto = reservasConPedidoAbierto.has(row.id_reserva);
+    }
   }
 
   return {

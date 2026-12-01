@@ -3,13 +3,10 @@ import type { Request, Response } from 'express';
 import {
   getCajaMaestros,
   getCajaPendientes,
-  getCierresPendientes,
   postCajaTurno,
   postCajaCierre,
   postCajaCobro,
   postCajaArqueo,
-  getCajaIncidencias,
-  patchCajaIncidencia,
   postCajaMovimiento,
   getCajaComprobantesDia,
   getCajaMovimientosResumen,
@@ -50,14 +47,6 @@ describe('Caja blanca - caja-controller', () => {
     it('devuelve 200 con los pedidos pendientes', async () => {
       vi.spyOn(cajaService, 'pendientesCajaService').mockResolvedValue([]);
       await getCajaPendientes(mockReq, mockRes);
-      expect(mockRes.body).toEqual([]);
-    });
-  });
-
-  describe('getCierresPendientes', () => {
-    it('devuelve 200 con cierres pendientes', async () => {
-      vi.spyOn(cajaService, 'cierresPendientesService').mockResolvedValue([]);
-      await getCierresPendientes(mockReq, mockRes);
       expect(mockRes.body).toEqual([]);
     });
   });
@@ -141,37 +130,10 @@ describe('Caja blanca - caja-controller', () => {
       mockReq.user = makeMockUser({ sub: 5 });
       vi.spyOn(cajaService, 'arqueoCierreService').mockResolvedValue({
         aperturaId: 1, sistema: 50, declarado: 50, diferencia: 0,
-        resultado: 'CUADRADA', idIncidencia: null, requiereSupervisor: false,
+        resultado: 'CUADRADA',
       });
       await postCajaArqueo(mockReq, mockRes);
       expect(mockRes.body.resultado).toBe('CUADRADA');
-    });
-  });
-
-  describe('getCajaIncidencias', () => {
-    it('devuelve 200 con incidencias', async () => {
-      vi.spyOn(cajaService, 'incidenciasService').mockResolvedValue([]);
-      await getCajaIncidencias(mockReq, mockRes);
-      expect(mockRes.body.data).toEqual([]);
-    });
-  });
-
-  describe('patchCajaIncidencia', () => {
-    it('devuelve 400 cuando el id no es válido', async () => {
-      mockReq.params = { id: 'abc' };
-      mockReq.body = { estado: 'CERRADA', comentario: 'ok' };
-      mockReq.user = makeMockUser({ sub: 5 });
-      await patchCajaIncidencia(mockReq, mockRes);
-      expect(mockRes.status).toHaveBeenCalledWith(400);
-    });
-
-    it('devuelve 200 cuando se resuelve la incidencia', async () => {
-      mockReq.params = { id: '1' };
-      mockReq.body = { estado: 'CERRADA', comentario: 'Resuelto' };
-      mockReq.user = makeMockUser({ sub: 5 });
-      vi.spyOn(cajaService, 'resolverIncidenciaService').mockResolvedValue(undefined);
-      await patchCajaIncidencia(mockReq, mockRes);
-      expect(mockRes.body).toEqual({ ok: true });
     });
   });
 

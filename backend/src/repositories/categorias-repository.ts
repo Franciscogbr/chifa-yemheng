@@ -7,7 +7,6 @@ interface CategoriaRow {
   id_categoriaproducto: number;
   n_categoriaproducto: string;
   descripcion: string | null;
-  area_despacho: string;
   tipo_producto: string | null;
   f_creacion: string;
   estado: string;
@@ -18,7 +17,6 @@ function mapRow(row: CategoriaRow, productosAsociados: number): Categoria {
     id: row.id_categoriaproducto,
     nombre: row.n_categoriaproducto,
     descripcion: row.descripcion,
-    area: (row.area_despacho ?? 'COCINA') as Categoria['area'],
     tipoProducto: (row.tipo_producto ?? null) as Categoria['tipoProducto'],
     estado: (row.estado ?? 'A') as Categoria['estado'],
     productosAsociados,
@@ -44,7 +42,7 @@ export async function listarCategorias(q: CategoriaQuery): Promise<CategoriaList
   let query = supabase
     .from('categoria_producto')
     .select(
-      'id_categoriaproducto, n_categoriaproducto, descripcion, area_despacho, tipo_producto, f_creacion, estado',
+      'id_categoriaproducto, n_categoriaproducto, descripcion, tipo_producto, f_creacion, estado',
       { count: 'exact' },
     )
     .order('n_categoriaproducto', { ascending: true })
@@ -76,7 +74,7 @@ export async function obtenerCategoria(id: number): Promise<Categoria | null> {
   const { data, error } = await supabase
     .from('categoria_producto')
     .select(
-      'id_categoriaproducto, n_categoriaproducto, descripcion, area_despacho, tipo_producto, f_creacion, estado',
+      'id_categoriaproducto, n_categoriaproducto, descripcion, tipo_producto, f_creacion, estado',
     )
     .eq('id_categoriaproducto', id)
     .maybeSingle();
@@ -115,13 +113,12 @@ export async function crearCategoria(
     .insert({
       n_categoriaproducto: input.nombre,
       descripcion: input.descripcion ?? '',
-      area_despacho: input.area,
       tipo_producto: input.tipoProducto,
       estado: input.estado,
       ...createAudit(usucre, pc),
     })
     .select(
-      'id_categoriaproducto, n_categoriaproducto, descripcion, area_despacho, tipo_producto, f_creacion, estado',
+      'id_categoriaproducto, n_categoriaproducto, descripcion, tipo_producto, f_creacion, estado',
     )
     .single();
   if (error) {
@@ -144,9 +141,6 @@ export async function actualizarCategoria(
   if (input.descripcion !== undefined) {
     patch['descripcion'] = input.descripcion;
   }
-  if (input.area !== undefined) {
-    patch['area_despacho'] = input.area;
-  }
   if (input.tipoProducto !== undefined) {
     patch['tipo_producto'] = input.tipoProducto;
   }
@@ -158,7 +152,7 @@ export async function actualizarCategoria(
     .update(patch)
     .eq('id_categoriaproducto', id)
     .select(
-      'id_categoriaproducto, n_categoriaproducto, descripcion, area_despacho, tipo_producto, f_creacion, estado',
+      'id_categoriaproducto, n_categoriaproducto, descripcion, tipo_producto, f_creacion, estado',
     )
     .maybeSingle();
   if (error) {

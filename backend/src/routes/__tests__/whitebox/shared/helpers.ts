@@ -67,7 +67,7 @@ export function makeMockUser(overrides: Record<string, unknown> = {}) {
       'CAJA_ABRIR', 'CAJA_COBRAR', 'CAJA_CERRAR',
       'CLI_VER', 'PROD_VER', 'MES_VER', 'RES_VER',
       'EMP_VER', 'EMP_CREAR', 'EMP_EDITAR', 'EMP_ELIMINAR',
-      'UNIDAD_VER', 'UNIDAD_CREAR', 'UNIDAD_EDITAR', 'UNIDAD_ELIMINAR',
+      'UNI_VER', 'UNI_CREAR', 'UNI_EDITAR', 'UNI_ELIMINAR',
       'TMESA_VER', 'TMESA_CREAR', 'TMESA_EDITAR', 'TMESA_ELIMINAR',
       'INV_VER', 'INV_CREAR', 'REC_VER', 'REC_CREAR',
       'SEG_USUARIO', 'SEG_ROL',

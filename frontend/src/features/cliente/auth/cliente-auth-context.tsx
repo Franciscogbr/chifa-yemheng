@@ -29,7 +29,7 @@ export function ClienteAuthProvider({ children }: { children: ReactNode }) {
   const establecerSesion = useCallback((sesion: ClienteSesion) => {
     guardarSesionCliente(sesion);
     setToken(sesion.token);
-    setCliente({ id: sesion.id, nombre: sesion.nombre, email: sesion.email, puntos: sesion.puntos });
+    setCliente({ id: sesion.id, nombre: sesion.nombre, email: sesion.email });
   }, []);
 
   const loginCliente = useCallback(async (idToken: string) => {

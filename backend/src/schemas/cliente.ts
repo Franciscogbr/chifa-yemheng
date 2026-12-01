@@ -10,7 +10,7 @@ export const clienteQuerySchema = z.object({
   buscar: z.string().max(50).optional(),
   tipo: z.enum(['N', 'J']).optional(),
   estado: estadoSchema.optional(),
-  orden: z.enum(['puntos', 'alpha', 'recientes']).default('recientes'),
+  orden: z.enum(['alpha', 'recientes']).default('recientes'),
 });
 
 const generoSchema = z.enum(['M', 'F', 'O']); // espejo de CK_PERSONA_GEN

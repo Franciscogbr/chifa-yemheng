@@ -9,6 +9,7 @@ export interface Reserva {
   id: number;
   clienteId: number;
   tienePedido: boolean;
+  pedidoAbierto: boolean;
   cliente: string;
   mesaId: number | null;
   mesa: string | null;

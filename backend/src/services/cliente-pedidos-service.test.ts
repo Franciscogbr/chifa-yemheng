@@ -70,6 +70,7 @@ vi.mock('./caja-service.js', () => ({
 }));
 
 import {
+  abrirClienteService,
   abrirPedidoComboTandaService,
   abrirPedidoTandaService,
   comprobanteMesaClienteService,
@@ -113,6 +114,40 @@ const pedidoAbierto: Pedido = {
   observacion: null,
   estadoRegistro: 'A',
 };
+
+describe('abrirClienteService', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('creates or resumes the reservation order and registers QR presence on menu entry', async () => {
+    mocks.abrirComandaReservaCliente.mockResolvedValue({
+      id: pedidoAbierto.id,
+      numero: pedidoAbierto.numero,
+      esNuevo: true,
+    });
+    mocks.obtenerPedido.mockResolvedValue(pedidoAbierto);
+
+    await expect(abrirClienteService({
+      tipo: 1,
+      mesa: 3,
+      reservaId: 8,
+      comensales: 1,
+      obs: '',
+      nombresCuentas: [],
+    }, 20)).resolves.toEqual(pedidoAbierto);
+
+    expect(mocks.abrirComandaReservaCliente).toHaveBeenCalledWith({
+      tipo: 1,
+      usuario: 1,
+      reserva: 8,
+      cliente: 20,
+      obs: '',
+    });
+    expect(mocks.registrarParticipanteMesa).toHaveBeenCalledWith(pedidoAbierto.id, 20);
+    expect(mocks.abrirOUnirseComandaQR).not.toHaveBeenCalled();
+  });
+});
 
 describe('abrirPedidoComboTandaService', () => {
   beforeEach(() => {

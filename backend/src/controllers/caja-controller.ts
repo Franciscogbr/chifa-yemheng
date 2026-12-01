@@ -1,10 +1,8 @@
 ﻿import type { Request, Response } from 'express';
 import {
   arqueoCajaSchema,
-  confirmarCierreCajaSchema,
   cierreCajaSchema,
   cobroCajaSchema,
-  resolverIncidenciaSchema,
   cobroParticipanteSchema,
   finalizarPedidoCajaSchema,
   asignarConsumosCajaSchema,
@@ -13,7 +11,6 @@ import {
 } from '../schemas/caja.js';
 import {
   abrirCajaService,
-  cierresPendientesService,
   cobrarService,
   cobrarParticipanteService,
   arqueoCierreService,
@@ -21,11 +18,7 @@ import {
   reporteDiferenciasService,
   historialCajeroService,
   historialCajaService,
-  incidenciasService,
-  rechazarCierreService,
-  resolverIncidenciaService,
   getComprobanteService,
-  confirmarCierreCajaService,
   maestrosCajaService,
   pendientesCajaService,
   solicitarCierreCajaService,
@@ -181,14 +174,6 @@ export async function postCajaAsignarConsumos(req: Request, res: Response): Prom
   }
 }
 
-export async function getCierresPendientes(_req: Request, res: Response): Promise<void> {
-  try {
-    res.json(await cierresPendientesService());
-  } catch (err) {
-    errorCaja(res, err);
-  }
-}
-
 export async function postCajaTurno(req: Request, res: Response): Promise<void> {
   const parsed = turnoCajaSchema.safeParse(req.body);
   if (!parsed.success) {
@@ -242,20 +227,6 @@ export async function postCajaCierre(req: Request, res: Response): Promise<void>
       nivelCierre,
     );
     res.json(result);
-  } catch (err) {
-    errorCaja(res, err);
-  }
-}
-
-export async function postCajaConfirmarCierre(req: Request, res: Response): Promise<void> {
-  const parsed = confirmarCierreCajaSchema.safeParse(req.body);
-  if (!parsed.success) {
-    res.status(400).json({ error: 'VALIDATION_ERROR', details: parsed.error.flatten() });
-    return;
-  }
-  const s = sesion(req);
-  try {
-    res.json(await confirmarCierreCajaService(parsed.data.aperturaId, s.id));
   } catch (err) {
     errorCaja(res, err);
   }
@@ -378,53 +349,6 @@ export async function postCajaArqueo(req: Request, res: Response): Promise<void>
       nivelArqueo,
     );
     res.json(arqueoResult);
-  } catch (err) {
-    errorCaja(res, err);
-  }
-}
-
-export async function getCajaIncidencias(req: Request, res: Response): Promise<void> {
-  const soloPendientes = req.query['pendientes'] !== 'false';
-  try {
-    res.json({ data: await incidenciasService(soloPendientes) });
-  } catch (err) {
-    errorCaja(res, err);
-  }
-}
-
-/** S5: un autorizado distinto resuelve la incidencia del cajero. */
-export async function patchCajaIncidencia(req: Request, res: Response): Promise<void> {
-  const id = Number(req.params['id']);
-  const parsed = resolverIncidenciaSchema.safeParse(req.body);
-  if (!Number.isInteger(id) || id <= 0 || !parsed.success) {
-    res.status(400).json({ error: 'VALIDATION_ERROR', details: parsed.success ? undefined : parsed.error.flatten() });
-    return;
-  }
-  const s = sesion(req);
-  try {
-    await resolverIncidenciaService({
-      incidenciaId: id,
-      estado: parsed.data.estado,
-      supervisorId: s.id,
-      comentario: parsed.data.comentario,
-    });
-    res.json({ ok: true });
-  } catch (err) {
-    errorCaja(res, err);
-  }
-}
-
-/** S5: rechazo del arqueo; devuelta el turno al cajero con situacion A. */
-export async function postCajaRechazarCierre(req: Request, res: Response): Promise<void> {
-  const parsed = confirmarCierreCajaSchema.safeParse(req.body);
-  if (!parsed.success) {
-    res.status(400).json({ error: 'VALIDATION_ERROR', details: parsed.error.flatten() });
-    return;
-  }
-  const s = sesion(req);
-  try {
-    await rechazarCierreService({ aperturaId: parsed.data.aperturaId, supervisorId: s.id });
-    res.json({ ok: true });
   } catch (err) {
     errorCaja(res, err);
   }

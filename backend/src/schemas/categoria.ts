@@ -1,6 +1,5 @@
 import { z } from 'zod';
 
-const areaSchema = z.enum(['COCINA', 'BARRA']);
 const estadoSchema = z.enum(['A', 'I']);
 const tipoSchema = z.enum(['P', 'B', 'I']);
 
@@ -15,7 +14,6 @@ export const categoriaQuerySchema = z.object({
 export const categoriaCreateSchema = z.object({
   nombre: z.string().min(1).max(50),
   descripcion: z.string().max(100).optional().default(''),
-  area: areaSchema.default('COCINA'),
   tipoProducto: tipoSchema,
   estado: estadoSchema.default('A'),
 });

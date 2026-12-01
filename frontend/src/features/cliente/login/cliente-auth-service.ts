@@ -10,7 +10,6 @@ export interface ClienteSesion {
   id: number;
   nombre: string;
   email: string;
-  puntos: number;
   token: string;
 }
 
@@ -81,7 +80,7 @@ export async function clientePasswordLogin(email: string, password: string): Pro
   });
   const body = await response.json().catch(() => ({})) as {
     token?: string;
-    cliente?: { id: number; nombre: string; email: string; puntos: number };
+    cliente?: { id: number; nombre: string; email: string };
     error?: string;
   };
   if (!response.ok || !body.token || !body.cliente) {
@@ -93,7 +92,6 @@ export async function clientePasswordLogin(email: string, password: string): Pro
     id: body.cliente.id,
     nombre: body.cliente.nombre,
     email: body.cliente.email,
-    puntos: body.cliente.puntos,
   };
 }
 
@@ -147,13 +145,13 @@ export async function clienteGoogleLogin(idToken: string): Promise<ClienteSesion
     const body = (await res.json().catch(() => ({}))) as { error?: string };
     throw new Error(body.error ?? 'LOGIN_FAILED');
   }
-  const data = (await res.json()) as { token: string; cliente: { id: number; nombre: string; email: string; puntos: number } };
-  return { token: data.token, id: data.cliente.id, nombre: data.cliente.nombre, email: data.cliente.email, puntos: data.cliente.puntos };
+  const data = (await res.json()) as { token: string; cliente: { id: number; nombre: string; email: string } };
+  return { token: data.token, id: data.cliente.id, nombre: data.cliente.nombre, email: data.cliente.email };
 }
 
 export function guardarSesionCliente(s: ClienteSesion): void {
   localStorage.setItem(TOKEN_KEY, s.token);
-  localStorage.setItem(USER_KEY, JSON.stringify({ id: s.id, nombre: s.nombre, email: s.email, puntos: s.puntos }));
+  localStorage.setItem(USER_KEY, JSON.stringify({ id: s.id, nombre: s.nombre, email: s.email }));
 }
 
 export function limpiarSesionCliente(): void {
@@ -186,7 +184,7 @@ export async function clienteSesionRequest(
     if (leerTokenCliente() === token) limpiarSesionCliente();
     return null;
   }
-  const data = (await res.json()) as { id: number; nombre: string; email: string; puntos: number };
+  const data = (await res.json()) as { id: number; nombre: string; email: string };
   if (leerTokenCliente() === token) {
     localStorage.setItem(USER_KEY, JSON.stringify(data));
   }

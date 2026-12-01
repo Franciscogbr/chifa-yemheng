@@ -16,7 +16,6 @@ test('continuar desde la comanda abre la captura de dirección y permite volver 
       id: 42,
       nombre: 'Cliente de prueba',
       email: 'cliente@example.test',
-      puntos: 0,
     }));
     sessionStorage.setItem('chifa.cliente.modo', 'casa');
     sessionStorage.setItem('chifa.cliente.items', JSON.stringify([{
@@ -81,7 +80,6 @@ test('delivery pendiente de confirmación muestra Esperando en lugar de Continua
       id: 42,
       nombre: 'Cliente de prueba',
       email: 'cliente@example.test',
-      puntos: 0,
     }));
     sessionStorage.setItem('chifa.cliente.modo', 'casa');
   });
@@ -160,7 +158,6 @@ test('el seguimiento muestra cocina, platos listos, repartidor y ruta', async ({
       id: 42,
       nombre: 'Cliente de prueba',
       email: 'cliente@example.test',
-      puntos: 0,
     }));
     sessionStorage.setItem('chifa.cliente.modo', 'casa');
   });
@@ -275,7 +272,6 @@ test('el historial muestra el seguimiento sin abrir la confirmación del deliver
       id: 42,
       nombre: 'Cliente de prueba',
       email: 'cliente@example.test',
-      puntos: 0,
     }));
     sessionStorage.setItem('chifa.cliente.modo', 'casa');
   });
@@ -443,7 +439,6 @@ test('el delivery activo pagado organiza la confirmación y carga la boleta soli
       id: 42,
       nombre: 'Cliente de prueba',
       email: 'cliente@example.test',
-      puntos: 0,
     }));
     sessionStorage.setItem('chifa.cliente.modo', 'casa');
   });
@@ -587,7 +582,6 @@ test('el seguimiento informa si falla la consulta y permite reintentar', async (
       id: 42,
       nombre: 'Cliente de prueba',
       email: 'cliente@example.test',
-      puntos: 0,
     }));
     sessionStorage.setItem('chifa.cliente.modo', 'casa');
   });

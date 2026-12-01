@@ -11,7 +11,6 @@ async function prepararSesionCliente(page: import('@playwright/test').Page): Pro
       id: 42,
       nombre: 'Cliente de prueba',
       email: 'cliente@example.test',
-      puntos: 0,
     }));
     sessionStorage.setItem('chifa.cliente.modo', 'casa');
   });

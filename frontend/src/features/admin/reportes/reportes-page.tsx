@@ -8,6 +8,7 @@ import { CajaActa } from '../../staff/caja/CajaActa';
 import { ComprobanteFactura } from '../../staff/caja/ComprobanteFactura';
 import { ComprobanteTicket } from '../../staff/caja/ComprobanteTicket';
 import { RendicionHistorial } from '../../caja/rendicion/RendicionHistorial';
+import { BarChart3, Bike, Package, ReceiptText, ShieldCheck, Wallet, type LucideIcon } from 'lucide-react';
 
 import { API_URL } from '../../../lib/api-url';
 
@@ -43,31 +44,37 @@ type ReportTab =
 
 const CATEGORIAS: Record<
   string,
-  { label: string; tabs: ReportTab[] }
+  { label: string; tabs: ReportTab[]; icon: LucideIcon }
 > = {
   ventas: {
     label: 'Ventas y facturación',
     tabs: ['ventas', 'comprobantes', 'ventas-anuladas', 'notas-credito', 'fiscal', 'comparacion'],
+    icon: ReceiptText,
   },
   productos: {
     label: 'Productos y catálogo',
     tabs: ['productos', 'categorias', 'clientes', 'tipo-cliente'],
+    icon: Package,
   },
   caja: {
     label: 'Caja y pagos',
     tabs: ['arqueo', 'pagos', 'pagos-operacion', 'movimientos', 'caja-resumen', 'rendiciones'],
+    icon: Wallet,
   },
   delivery: {
     label: 'Clientes y delivery',
     tabs: ['reservas', 'delivery'],
+    icon: Bike,
   },
   analisis: {
     label: 'Análisis comercial',
     tabs: ['canales', 'horarios', 'ticket', 'mesas', 'empleados'],
+    icon: BarChart3,
   },
   fiscal: {
     label: 'Fiscal y estado',
     tabs: ['sunat', 'reservas-estado'],
+    icon: ShieldCheck,
   },
 };
 
@@ -187,7 +194,6 @@ export function AdminReportesPage() {
   const [comprobanteAbierto, setComprobanteAbierto] = useState<{
     idVenta: number;
     tipoDocumento: string;
-    descargar: boolean;
   } | null>(null);
   const [categoria, setCategoria] = useState<string>('ventas');
   const [tab, setTab] = useState<ReportTab>('ventas');
@@ -804,18 +810,24 @@ export function AdminReportesPage() {
       <div className="mb-3">
         <p style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--text-muted)', marginBottom: 6 }}>Categoría</p>
         <div className="flex flex-wrap gap-2" role="tablist" aria-label="Categorías de reportes">
-          {Object.entries(CATEGORIAS).map(([key, cat]) => (
-            <button
-              key={key}
-              type="button"
-              role="tab"
-              aria-selected={categoria === key}
-              onClick={() => { setCategoria(key); setTab(cat.tabs[0]); }}
-              className={`rounded-lg px-3 py-1.5 text-sm font-semibold transition-colors border ${categoria === key ? `${colorCat.bg} text-white ring-2 shadow-sm` : 'bg-[#F5F5F5] text-[#333] hover:bg-[#D9D9D9] border-transparent'}`}
-            >
-              {cat.label}
-            </button>
-          ))}
+          {Object.entries(CATEGORIAS).map(([key, cat]) => {
+            const IconoCategoria = cat.icon;
+            return (
+              <button
+                key={key}
+                type="button"
+                role="tab"
+                aria-selected={categoria === key}
+                onClick={() => { setCategoria(key); setTab(cat.tabs[0]); }}
+                className={`rounded-lg px-3 py-1.5 text-sm font-semibold transition-colors border ${categoria === key ? `${colorCat.bg} text-white ring-2 shadow-sm` : 'bg-[#F5F5F5] text-[#333] hover:bg-[#D9D9D9] border-transparent'}`}
+              >
+                <span className="inline-flex items-center gap-1.5">
+                  <IconoCategoria size={16} aria-hidden="true" />
+                  {cat.label}
+                </span>
+              </button>
+            );
+          })}
         </div>
       </div>
 
@@ -1161,7 +1173,7 @@ export function AdminReportesPage() {
         />
       ) : tab === 'comprobantes' ? (
         <TablaReporte
-          columnas={['Fecha', 'Comprobante', 'Caja / turno', 'Responsable', 'Total', ...(puedeVerComprobante ? ['Ver', 'Descargar'] : [])]}
+          columnas={['Fecha', 'Comprobante', 'Caja / turno', 'Responsable', 'Total', ...(puedeVerComprobante ? ['Ver'] : [])]}
           filas={comprobantesFiltrados.map((c) => [
             new Date(c.fecha).toLocaleString('es-PE'),
             `${tipoDocumento(c.tipoDocumento)} ${c.serie}-${c.numero}`,
@@ -1170,11 +1182,8 @@ export function AdminReportesPage() {
             fmt(c.total),
             ...(puedeVerComprobante
               ? [
-                  <button key={`ver-${c.ventaId}`} type="button" className="y-btn line sm" onClick={() => setComprobanteAbierto({ idVenta: c.ventaId, tipoDocumento: c.tipoDocumento, descargar: false })}>
+                  <button key={`ver-${c.ventaId}`} type="button" className="y-btn line sm" onClick={() => setComprobanteAbierto({ idVenta: c.ventaId, tipoDocumento: c.tipoDocumento })}>
                     Ver
-                  </button>,
-                  <button key={`descargar-${c.ventaId}`} type="button" className="y-btn line sm" onClick={() => setComprobanteAbierto({ idVenta: c.ventaId, tipoDocumento: c.tipoDocumento, descargar: true })}>
-                    Descargar
                   </button>,
                 ]
               : []),
@@ -1255,14 +1264,12 @@ export function AdminReportesPage() {
           <ComprobanteFactura
             ventaId={comprobanteAbierto.idVenta}
             onClose={() => setComprobanteAbierto(null)}
-            autoDownload={comprobanteAbierto.descargar}
             desdeReportes
           />
         ) : (
           <ComprobanteTicket
             ventaId={comprobanteAbierto.idVenta}
             onClose={() => setComprobanteAbierto(null)}
-            autoDownload={comprobanteAbierto.descargar}
             desdeReportes
           />
         )

@@ -225,7 +225,7 @@ export async function ventasPorCategoria(q: ReportesVentasQuery) {
   const rows = await cargarTodasLasFilas<DetalleCategoriaRow>((desde, hasta) => {
     let query = supabase
       .from('detalle_venta')
-      .select('id_detalle, id_producto, cantidad, sub_total, producto:producto(categoria_producto(id_categoriaproducto, n_categoriaproducto)), venta:venta!inner(f_venta, anulada, estado)')
+      .select('id_detalle, id_producto, cantidad, sub_total, producto:producto(categoria_producto!fk_producto_categoria(id_categoriaproducto, n_categoriaproducto)), venta:venta!inner(f_venta, anulada, estado)')
       .eq('estado', 'A')
       .eq('venta.anulada', 'N')
       .eq('venta.estado', 'A')
@@ -266,7 +266,7 @@ export async function productosMasVendidos(q: ReportesProductosQuery): Promise<P
   const rows = await cargarTodasLasFilas<DetalleVentaProductoRow>((desde, hasta) => {
     let query = supabase
       .from('detalle_venta')
-      .select('id_detalle, id_producto, cantidad, sub_total, producto:producto!inner(n_producto, categoria_producto(n_categoriaproducto)), venta:venta!inner(f_venta, anulada, estado)')
+      .select('id_detalle, id_producto, cantidad, sub_total, producto:producto!inner(n_producto, categoria_producto!fk_producto_categoria(n_categoriaproducto)), venta:venta!inner(f_venta, anulada, estado)')
       .eq('estado', 'A')
       .eq('venta.anulada', 'N')
       .eq('venta.estado', 'A')

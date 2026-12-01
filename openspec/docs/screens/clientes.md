@@ -55,7 +55,6 @@ Permite:
 - Actualizar datos de contacto.
 - Gestionar direcciones de delivery.
 - Consultar historial.
-- Administrar puntos de fidelidad.
 - Asociar clientes provenientes de Gmail.
 - Utilizar clientes para ventas, reservas y delivery.
 
@@ -201,7 +200,6 @@ Inactivo
 | Cliente | Nombre o Razón Social |
 | Correo | Email |
 | Celular | Contacto |
-| Puntos | Programa de fidelidad |
 | Estado | Activo/Inactivo |
 | Acciones | Ver / Editar / Desactivar |
 
@@ -450,34 +448,6 @@ Textarea
 
 ---
 
-# Fidelización
-
-## Puntos Acumulados
-
-Solo lectura.
-
-```text
-0
-```
-
----
-
-## Nivel Cliente
-
-Derivado.
-
-Ejemplos:
-
-```text
-Bronce
-
-Plata
-
-Oro
-```
-
----
-
 # Información Adicional
 
 ## Última Compra
@@ -574,7 +544,6 @@ Reservas
 
 Ventas
 
-Puntos
 ```
 
 ---

@@ -20,7 +20,6 @@ export interface Cliente {
   codigoCliente: string | null;
   fNacimiento: string | null;
   genero: 'M' | 'F' | 'O' | null;
-  puntos: number;
   estado: EstadoRegistro;
 }
 

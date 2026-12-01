@@ -6,7 +6,6 @@ import { createAudit, updateAudit } from '../utils/auditoria.js';
 interface ClienteRow {
   id_cliente: number;
   tipo_cliente: string;
-  puntos: number;
   estado: string;
   f_registro: string;
   id_persona: number | null;
@@ -38,7 +37,7 @@ interface ClienteRow {
 }
 
 const SELECT =
-  'id_cliente, tipo_cliente, puntos, estado, f_registro, id_persona, id_empresa, codigo_cliente, persona(id_persona, n_documento, nombre, ap_paterno, ap_materno, celular, email, direccion, f_nacimiento, genero, distrito(id_distrito, d_distrito), tipo_identidad(n_tipoidentidad)), empresa(id_empresa, ruc, razon_social, nombre_comercial, telefono, email, direccion, distrito(id_distrito, d_distrito))';
+  'id_cliente, tipo_cliente, estado, f_registro, id_persona, id_empresa, codigo_cliente, persona(id_persona, n_documento, nombre, ap_paterno, ap_materno, celular, email, direccion, f_nacimiento, genero, distrito(id_distrito, d_distrito), tipo_identidad(n_tipoidentidad)), empresa(id_empresa, ruc, razon_social, nombre_comercial, telefono, email, direccion, distrito(id_distrito, d_distrito))';
 
 function mapRow(row: ClienteRow): Cliente {
   if (row.tipo_cliente === 'J' && row.empresa) {
@@ -61,7 +60,6 @@ function mapRow(row: ClienteRow): Cliente {
       codigoCliente: row.codigo_cliente ?? null,
       fNacimiento: null,
       genero: null,
-      puntos: row.puntos ?? 0,
       estado: (row.estado ?? 'A') as Cliente['estado'],
     };
   }
@@ -87,7 +85,6 @@ function mapRow(row: ClienteRow): Cliente {
     codigoCliente: row.codigo_cliente ?? null,
     fNacimiento: p?.f_nacimiento ?? null,
     genero: p?.genero ?? null,
-    puntos: row.puntos ?? 0,
     estado: (row.estado ?? 'A') as Cliente['estado'],
   };
 }
@@ -96,8 +93,8 @@ export async function listarClientes(q: ClienteQuery): Promise<ClienteLista> {
   const desde = (q.page - 1) * q.limit;
   const hasta = desde + q.limit - 1;
 
-  const ordenColumna = q.orden === 'puntos' ? 'puntos' : q.orden === 'alpha' ? 'id_cliente' : 'f_registro';
-  const ascendente = q.orden !== 'puntos' && q.orden !== 'recientes' ? true : false;
+  const ordenColumna = q.orden === 'alpha' ? 'id_cliente' : 'f_registro';
+  const ascendente = q.orden === 'alpha';
 
   const consultarPagina = (inicio: number, fin: number) => {
     let query = supabase

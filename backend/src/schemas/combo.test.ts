@@ -4,8 +4,8 @@ import { comboComponenteSchema, comboCreateSchema } from './combo.js';
 const comboBase = {
   nombre: 'Combo prueba',
   precio: 20,
-  fechaInicio: '2026-11-22T00:00:00-05:00',
-  fechaFin: '2026-11-22T23:59:00-05:00',
+  fechaInicio: '2026-11-30T00:00:00-05:00',
+  fechaFin: '2026-11-30T23:59:00-05:00',
   estado: 'A' as const,
   componentes: [{ productoId: 1, cantidad: 1 }],
 };
@@ -29,33 +29,38 @@ describe('comboComponenteSchema', () => {
 describe('comboCreateSchema date validation', () => {
   it('allows activating a combo starting today in Lima', () => {
     vi.useFakeTimers();
-    vi.setSystemTime(new Date('2026-11-22T12:00:00-05:00'));
+    vi.setSystemTime(new Date('2026-11-30T12:00:00-05:00'));
 
     expect(comboCreateSchema.safeParse(comboBase).success).toBe(true);
   });
 
-  it('requires a start date and rejects starts before today when active', () => {
+  it('requires a start date for active combos and rejects starts before today', () => {
     vi.useFakeTimers();
-    vi.setSystemTime(new Date('2026-11-22T12:00:00-05:00'));
+    vi.setSystemTime(new Date('2026-11-30T12:00:00-05:00'));
 
     expect(comboCreateSchema.safeParse({ ...comboBase, fechaInicio: undefined }).success).toBe(false);
     expect(comboCreateSchema.safeParse({
       ...comboBase,
-      fechaInicio: '2026-11-21T23:59:00-05:00',
+      fechaInicio: '2026-11-29T23:59:00-05:00',
+    }).success).toBe(false);
+    expect(comboCreateSchema.safeParse({
+      ...comboBase,
+      estado: 'I',
+      fechaInicio: '2026-11-29T23:59:00-05:00',
     }).success).toBe(false);
   });
 
   it('rejects end dates earlier than the start and expired active combos', () => {
     vi.useFakeTimers();
-    vi.setSystemTime(new Date('2026-11-22T12:00:00-05:00'));
+    vi.setSystemTime(new Date('2026-11-30T12:00:00-05:00'));
 
     expect(comboCreateSchema.safeParse({
       ...comboBase,
-      fechaFin: '2026-11-21T23:59:00-05:00',
+      fechaFin: '2026-11-29T23:59:00-05:00',
     }).success).toBe(false);
     expect(comboCreateSchema.safeParse({
       ...comboBase,
-      fechaFin: '2026-11-22T11:59:00-05:00',
+      fechaFin: '2026-11-30T11:59:00-05:00',
     }).success).toBe(false);
   });
 });

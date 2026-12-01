@@ -15,6 +15,16 @@ describe('modo de pago de mesa y ajuste de participación (S1, S4)', () => {
     }).success).toBe(false);
   });
 
+  it('accepts a reservation-backed local visit without opening a generic table order', () => {
+    expect(pedidoAbrirSchema.safeParse({
+      tipo: 1,
+      reservaId: 17,
+    }).success).toBe(true);
+    expect(pedidoAbrirSchema.safeParse({
+      tipo: 1,
+    }).success).toBe(false);
+  });
+
   it('modoPagoMesaSchema acepta CUENTA_UNICA y POR_CONSUMO', () => {
     expect(modoPagoMesaSchema.safeParse({ modo: 'CUENTA_UNICA' }).success).toBe(true);
     expect(modoPagoMesaSchema.safeParse({ modo: 'POR_CONSUMO' }).success).toBe(true);

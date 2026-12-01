@@ -146,7 +146,7 @@ Cada regla tiene un identificador `BR-{dominio}-{number}`. La columna "Implement
 | BR-INF-047 | La comanda está EN PREPARACION si al menos un ítem está EN PROCESO (E). | Derivación por ítems |
 | BR-INF-048 | La comanda está SERVIDO si TODOS sus ítems están SERVIDOS (S). | Derivación por ítems |
 | BR-INF-049 | El arqueo se clasifica por su diferencia: cuadrado (0), sobrante (>0), faltante (<0). | USP_CERRAR_CAJA |
-| BR-INF-050 | Cliente frecuente: se identifica por correo Gmail y acumula Puntos/historial (reutilizando su CLIENTE). | App + CLIENTE |
+| BR-INF-050 | El cliente se identifica por correo y reutiliza su registro CLIENTE. | App + CLIENTE |
 | BR-INF-051 | Los pagos digitales se registran como ingreso del negocio (Total_Ingresos) pero NO modifican el efectivo físico (Monto_Sistema). | USP_REGISTRAR_MOVIMIENTO_CAJA |
 | BR-INF-052 | Si existe una comanda activa asociada a una mesa, la mesa se considera OCUPADA. | Derivación PEDIDO + MESA |
 | BR-INF-053 | Si la comanda activa se encuentra en estado POR COBRAR, la mesa se considera POR COBRAR. | Derivación PEDIDO + MESA |

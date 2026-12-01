@@ -117,10 +117,6 @@ export const cierreCajaSchema = z.object({
   observacion: z.string().max(200).default(''),
 });
 
-export const confirmarCierreCajaSchema = z.object({
-  aperturaId: z.number().int().positive(),
-});
-
 /** S5: arqueo por denominaciones + solicitud de cierre con niveles. */
 export const arqueoCajaSchema = z.object({
   cajaId: z.number().int().positive(),
@@ -130,11 +126,6 @@ export const arqueoCajaSchema = z.object({
     tipo: z.enum(['BILLETE', 'MONEDA']),
   })).min(0),
   observacion: z.string().max(200).default(''),
-});
-
-export const resolverIncidenciaSchema = z.object({
-  estado: z.enum(['EN_REVISION', 'JUSTIFICADA', 'CERRADA']),
-  comentario: z.string().max(300).default(''),
 });
 
 export type TurnoCajaInput = z.infer<typeof turnoCajaSchema>;

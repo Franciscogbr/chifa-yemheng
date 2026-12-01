@@ -6,7 +6,7 @@ import {
   crearCategoria,
   listarCategorias,
 } from './categorias-service';
-import type { AreaDespacho, Categoria, CategoriaForm } from './categorias-types';
+import type { Categoria, CategoriaForm } from './categorias-types';
 import { TIPOS } from '../productos/productos-types';
 import type { TipoProducto } from '../productos/productos-types';
 
@@ -15,7 +15,6 @@ const LIMITE = 20;
 const VACIO: CategoriaForm = {
   nombre: '',
   descripcion: '',
-  area: 'COCINA',
   tipoProducto: '',
   estado: 'A',
 };
@@ -70,7 +69,6 @@ export function CategoriasPage() {
     setForm({
       nombre: cat.nombre,
       descripcion: cat.descripcion ?? '',
-      area: cat.area,
       tipoProducto: cat.tipoProducto ?? '',
       estado: cat.estado,
     });
@@ -259,7 +257,6 @@ export function CategoriasPage() {
                   <tr className="bg-[#F5F5F5] text-[11px] tracking-wider text-[#333333]/60 uppercase">
                     <th className="px-6 py-3">Categoría</th>
                     <th className="px-6 py-3">Descripción</th>
-                    <th className="px-6 py-3 text-center">Área</th>
                     <th className="px-6 py-3 text-center">Tipo de producto</th>
                     <th className="px-6 py-3 text-center">Productos</th>
                     <th className="px-6 py-3 text-center">Estado</th>
@@ -277,11 +274,6 @@ export function CategoriasPage() {
                       </td>
                       <td className="max-w-xs px-6 py-4">
                         <p className="truncate text-sm text-[#333333]/70">{cat.descripcion || '—'}</p>
-                      </td>
-                      <td className="px-6 py-4 text-center">
-                        <span className="rounded bg-[#F5F5F5] px-2 py-1 text-xs font-semibold">
-                          {cat.area}
-                        </span>
                       </td>
                       <td className="px-6 py-4 text-center">
                         {TIPOS.find((tipo) => tipo.valor === cat.tipoProducto)?.label ?? 'Sin asignar'}
@@ -347,7 +339,7 @@ export function CategoriasPage() {
                   <div>
                     <h3 className="font-bold text-[#7F1518]">{cat.nombre}</h3>
                     <p className="text-xs text-[#333333]/50">
-                      ID {cat.id} · {cat.area} ·{' '}
+                      ID {cat.id} ·{' '}
                       {TIPOS.find((tipo) => tipo.valor === cat.tipoProducto)?.label ?? 'Sin tipo'}
                     </p>
                   </div>
@@ -410,19 +402,6 @@ export function CategoriasPage() {
                     placeholder="Ej. Arroces Chaufa"
                     className="rounded-lg bg-[#F5F5F5] px-3.5 py-2.5 text-sm outline-none focus:bg-white focus:ring-1 focus:ring-[#A61E22]"
                   />
-                </label>
-                <label className="flex flex-col gap-1.5">
-                  <span className="text-[11px] font-bold tracking-wider uppercase opacity-60">
-                    Área de despacho
-                  </span>
-                  <select
-                    value={form.area}
-                    onChange={(e) => setForm({ ...form, area: e.target.value as AreaDespacho })}
-                    className="rounded-lg bg-[#F5F5F5] px-3.5 py-2.5 text-sm outline-none"
-                  >
-                    <option value="COCINA">COCINA</option>
-                    <option value="BARRA">BARRA</option>
-                  </select>
                 </label>
                 <label className="flex flex-col gap-1.5">
                   <span className="text-[11px] font-bold tracking-wider uppercase opacity-60">

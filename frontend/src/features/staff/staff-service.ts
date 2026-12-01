@@ -138,7 +138,6 @@ export interface CajaInfo {
   montoBase: number;
   turnoId: number | null;
   montoSistema: number | null;
-  cierrePendiente: boolean;
   netoPorMedio: { medio: string; total: number }[];
 }
 
@@ -178,18 +177,6 @@ export interface CobroParticipanteResult {
   total: number;
   vuelto: number;
   mesaLiquidada: boolean;
-}
-
-export interface CierrePendiente {
-  id: number;
-  cajaId: number;
-  cajaNombre: string;
-  cajero: string;
-  fechaSolicitud: string;
-  montoSistema: number;
-  montoDeclarado: number;
-  diferencia: number;
-  observacion: string | null;
 }
 
 export interface HistorialTurno {
@@ -454,10 +441,6 @@ export function registrarMovimientoCaja(input: {
   }).then(lanzar<{ movimientoId: number }>);
 }
 
-  export function listarCierresPendientes(): Promise<CierrePendiente[]> {
-    return fetch(`${BASE}/caja/cierres/pendientes`, { headers: headers() }).then(lanzar<CierrePendiente[]>);
-  }
-
   export function solicitarCierreCaja(input: {
     cajaId: number;
     montoDeclarado: number;
@@ -470,15 +453,7 @@ export function registrarMovimientoCaja(input: {
     }).then(lanzar<{ aperturaId: number; sistema: number; declarado: number; diferencia: number; resultado: string }>);
   }
 
-  export function confirmarCierreCaja(aperturaId: number): Promise<{ sistema: number; declarado: number; diferencia: number; resultado: string }> {
-    return fetch(`${BASE}/caja/turno/cierre/confirmar`, {
-      method: 'POST',
-      headers: headers(),
-      body: JSON.stringify({ aperturaId }),
-    }).then(lanzar<{ sistema: number; declarado: number; diferencia: number; resultado: string }>);
-  }
-
-/* ------------------------- Arqueo e incidencias (S5) ------------------------- */
+/* ------------------------- Arqueo (S5) ------------------------- */
 
 export interface DenominacionInput {
   valor: number;
@@ -492,21 +467,6 @@ export interface ArqueoResultado {
   declarado: number;
   diferencia: number;
   resultado: 'CUADRADA' | 'SOBRANTE' | 'FALTANTE';
-  idIncidencia: number | null;
-  requiereSupervisor: boolean;
-}
-
-export interface IncidenciaCajaInfo {
-  id: number;
-  aperturaId: number;
-  cajaId: number;
-  cajeroId: number;
-  diferencia: number;
-  nivel: 'MEDIA' | 'CRITICA';
-  estado: 'PENDIENTE' | 'EN_REVISION' | 'JUSTIFICADA' | 'CERRADA';
-  motivo: string;
-  resueltaPor: number | null;
-  fecha: string;
 }
 
 export interface MovimientoResumenItem {
@@ -561,31 +521,6 @@ export function historialCajaService(): Promise<HistorialTurno[]> {
   return fetch(`${BASE}/caja/cierres/cerrados`, { headers: headers() }).then(lanzar<HistorialTurno[]>);
 }
 
-export function listarIncidencias(pendientes = true): Promise<IncidenciaCajaInfo[]> {
-  return fetch(`${BASE}/caja/incidencias?pendientes=${pendientes}`, { headers: headers() })
-    .then(lanzar<{ data: IncidenciaCajaInfo[] }>)
-    .then((r) => r.data);
-}
-
-export function resolverIncidencia(
-  id: number,
-  input: { estado: 'EN_REVISION' | 'JUSTIFICADA' | 'CERRADA'; comentario: string },
-): Promise<{ ok: true }> {
-  return fetch(`${BASE}/caja/incidencias/${id}`, {
-    method: 'PATCH',
-    headers: headers(),
-    body: JSON.stringify(input),
-  }).then(lanzar<{ ok: true }>);
-}
-
-export function rechazarArqueo(aperturaId: number): Promise<{ ok: true }> {
-  return fetch(`${BASE}/caja/turno/cierre/rechazar`, {
-    method: 'POST',
-    headers: headers(),
-    body: JSON.stringify({ aperturaId }),
-  }).then(lanzar<{ ok: true }>);
-}
-
 /* ------------------------- Acta Z (T15a5) ------------------------- */
 
 export interface ActaCierreInfo {
@@ -606,7 +541,6 @@ export interface ActaCierreInfo {
   situacion: 'A' | 'P' | 'C';
   observacion: string | null;
   conteo: { valor: number; tipo: string; cantidad: number }[];
-  incidencia: { id: number; nivel: string; estado: string; motivo: string; comentarioResolucion: string | null } | null;
 }
 
 export function verActaCierre(aperturaId: number): Promise<ActaCierreInfo> {

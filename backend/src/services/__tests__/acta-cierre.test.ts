@@ -11,8 +11,6 @@ vi.mock('../../repositories/caja-repository.js', () => ({
   abrirCaja: vi.fn(),
   cobrarAtomicMixto: vi.fn(),
   cobrarParticipanteAtomic: vi.fn(),
-  confirmarCierreCaja: vi.fn(),
-  listarCierresPendientes: vi.fn(),
   listarCajas: vi.fn(),
   listarMetodosPago: vi.fn(),
   listarConceptosCaja: vi.fn(),
@@ -20,9 +18,6 @@ vi.mock('../../repositories/caja-repository.js', () => ({
   solicitarCierreCaja: vi.fn(),
   solicitarCierreArqueo: vi.fn(),
   turnoAbiertoDeCaja: vi.fn(),
-  rechazarCierreCaja: vi.fn(),
-  listarIncidencias: vi.fn(),
-  resolverIncidencia: vi.fn(),
   listarPedidosPorCobrar: vi.fn(),
   obtenerPedido: vi.fn(),
 }));
@@ -36,7 +31,7 @@ import {
 describe('acta Z + reportes de caja (T15a5)', () => {
   beforeEach(() => vi.clearAllMocks());
 
-  it('acta Cierre devuelve los datos del turno cuando existe', async () => {
+  it('acta de cierre devuelve los datos del turno cuando existe', async () => {
     mocks.actaCierre.mockResolvedValue({
       aperturaId: 55,
       caja: 'CAJA-01',
@@ -46,13 +41,11 @@ describe('acta Z + reportes de caja (T15a5)', () => {
       resultado: 'FALTANTE',
       situacion: 'C',
       conteo: [{ valor: 50, tipo: 'BILLETE', cantidad: 5 }],
-      incidencia: { id: 9, nivel: 'MEDIA', estado: 'PENDIENTE', motivo: 'x', comentarioResolucion: null },
     });
 
     const r = await actaCierreService(55);
     expect(r?.resultado).toBe('FALTANTE');
     expect(r?.conteo).toHaveLength(1);
-    expect(r?.incidencia?.id).toBe(9);
   });
 
   it('acta null cuando el turno no existe', async () => {
@@ -65,7 +58,7 @@ describe('acta Z + reportes de caja (T15a5)', () => {
       { aperturaId: 1, caja: 'CAJA-01', cajero: 'Juan', diferencia: -50, resultado: 'FALTANTE' },
     ]);
     mocks.historialCajero.mockResolvedValue([
-      { cajeroId: 1, cajero: 'Juan', arqueos: 5, totalSobrantes: 0, totalFaltantes: 80, diferenciaAcumulada: -80, incidencias: 2 },
+      { cajeroId: 1, cajero: 'Juan', arqueos: 5, totalSobrantes: 0, totalFaltantes: 80, diferenciaAcumulada: -80 },
     ]);
 
     expect((await reporteDiferenciasService())[0].diferencia).toBe(-50);

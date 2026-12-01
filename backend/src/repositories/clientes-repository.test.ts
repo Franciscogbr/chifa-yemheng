@@ -19,7 +19,6 @@ function persona(id: number, nombre: string) {
   return {
     id_cliente: id,
     tipo_cliente: 'N',
-    puntos: 0,
     estado: 'A',
     f_registro: '2026-03-01T10:00:00',
     id_persona: id,

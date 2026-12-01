@@ -45,7 +45,17 @@ function headers() {
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
   const response = await fetch(url, init);
   const body = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error((body as { error?: string }).error ?? 'COMBO_REQUEST_FAIL');
+  if (!response.ok) {
+    const errorBody = body as {
+      error?: string;
+      details?: { formErrors?: string[]; fieldErrors?: Record<string, string[]> };
+    };
+    const validationMessages = [
+      ...(errorBody.details?.formErrors ?? []),
+      ...Object.values(errorBody.details?.fieldErrors ?? {}).flat(),
+    ];
+    throw new Error(validationMessages[0] ?? errorBody.error ?? 'COMBO_REQUEST_FAIL');
+  }
   return body as T;
 }
 

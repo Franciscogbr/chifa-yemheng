@@ -20,7 +20,7 @@ interface KardexRow {
 const KARDEX_SELECT = `
   id_movimientoinv,
   id_producto,
-  producto!inner(n_producto, categoria_producto(n_categoriaproducto), unidad_medida(n_unidad)),
+  producto!inner(n_producto, categoria_producto!fk_producto_categoria(n_categoriaproducto), unidad_medida(n_unidad)),
   tipo_movimiento,
   cantidad,
   stock_anterior,

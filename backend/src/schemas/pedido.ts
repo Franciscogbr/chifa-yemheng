@@ -13,6 +13,7 @@ export const pedidoQuerySchema = z.object({
 export const pedidoAbrirSchema = z.object({
   tipo: z.number().int().positive(),
   mesa: z.number().int().positive().optional(),
+  reservaId: z.number().int().positive().optional(),
   cliente: z.number().int().positive().optional(),
   empleado: z.number().int().positive().optional(),
   comensales: z.number().int().min(1).max(99).optional().default(1),
@@ -24,6 +25,13 @@ export const pedidoAbrirSchema = z.object({
       code: z.ZodIssueCode.custom,
       path: ['mesa'],
       message: 'Las cuentas separadas requieren una mesa presencial',
+    });
+  }
+  if (pedido.mesa === undefined && pedido.reservaId === undefined) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['mesa'],
+      message: 'Debe indicar una mesa o una reserva',
     });
   }
 });

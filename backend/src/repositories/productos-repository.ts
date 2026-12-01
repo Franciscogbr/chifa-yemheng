@@ -25,7 +25,7 @@ interface ProductoRow {
 }
 
 const SELECT =
-  'id_producto, n_producto, id_categoriaproducto, categoria_producto(n_categoriaproducto), clasificacion, tipo_producto, precio, costo, id_unidad, unidad_medida(n_unidad), stock_actual, controla_stock, tiempo_preparacion, disponible, imagen, detalle, afecto_igv, estado';
+  'id_producto, n_producto, id_categoriaproducto, categoria_producto!fk_producto_categoria(n_categoriaproducto), clasificacion, tipo_producto, precio, costo, id_unidad, unidad_medida(n_unidad), stock_actual, controla_stock, tiempo_preparacion, disponible, imagen, detalle, afecto_igv, estado';
 
 function mapRow(row: ProductoRow): Producto {
   return {

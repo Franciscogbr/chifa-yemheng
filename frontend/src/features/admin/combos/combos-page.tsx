@@ -61,13 +61,28 @@ function fechaDesdeInput(fecha: string): Date {
   return new Date(`${fecha}:00-05:00`);
 }
 
+function hoyEnLima(): string {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Lima',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(new Date());
+  const values = Object.fromEntries(parts.map((part) => [part.type, part.value]));
+  return `${values['year']}-${values['month']}-${values['day']}`;
+}
+
 function validarFechasCombo(
   fechaInicio: string,
   fechaFin: string,
   estado: 'A' | 'I',
 ): string | null {
+  const hoy = hoyEnLima();
   const inicio = fechaInicio ? fechaDesdeInput(fechaInicio) : null;
   const fin = fechaFin ? fechaDesdeInput(fechaFin) : null;
+  if (fechaInicio && fechaInicio.slice(0, 10) < hoy) {
+    return 'La fecha de inicio no puede ser anterior a hoy.';
+  }
   if (inicio && fin && fin < inicio) {
     return 'La fecha de fin no puede ser anterior a la fecha de inicio.';
   }
@@ -85,6 +100,8 @@ function mensajeErrorCombo(error: unknown): string {
   switch (code) {
     case 'COMBO_FECHA_INICIO_REQUERIDA':
       return 'Ingresa una fecha de inicio para activar el combo.';
+    case 'La fecha de inicio no puede ser anterior a hoy.':
+      return 'La fecha de inicio no puede ser anterior a hoy.';
     case 'COMBO_FECHA_FIN_ANTERIOR_INICIO':
       return 'La fecha de fin no puede ser anterior a la fecha de inicio.';
     case 'COMBO_FECHA_FIN_PASADA':
@@ -206,6 +223,7 @@ export function CombosPage() {
   const combosFiltrados = filtroEstadoCombo === 'todos'
     ? combos
     : combos.filter((combo) => combo.estado === filtroEstadoCombo);
+  const fechaMinima = `${hoyEnLima()}T00:00`;
 
   const agregarComponente = (productoId: number) => {
     setForm((actual) => ({
@@ -329,7 +347,7 @@ export function CombosPage() {
                   {error}
                 </div>
               )}
-              <form onSubmit={(event) => void guardar(event as FormEvent)}>
+              <form noValidate onSubmit={(event) => void guardar(event as FormEvent)}>
                 <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                   <label className="flex flex-col gap-1.5">
                     <span className="text-[11px] font-bold tracking-wider uppercase opacity-60">
@@ -397,7 +415,11 @@ export function CombosPage() {
                     <input
                       type="datetime-local"
                       value={form.fechaInicio}
-                      onChange={(e) => setForm({ ...form, fechaInicio: e.target.value })}
+                      min={fechaMinima}
+                      onChange={(e) => {
+                        setForm({ ...form, fechaInicio: e.target.value });
+                        setError(null);
+                      }}
                       className="rounded-lg bg-[#F5F5F5] px-3.5 py-2.5 text-sm outline-none focus:bg-white focus:ring-1 focus:ring-[#A61E22]"
                     />
                   </label>
@@ -408,7 +430,11 @@ export function CombosPage() {
                     <input
                       type="datetime-local"
                       value={form.fechaFin}
-                      onChange={(e) => setForm({ ...form, fechaFin: e.target.value })}
+                      min={form.fechaInicio || (form.estado === 'A' ? fechaMinima : undefined)}
+                      onChange={(e) => {
+                        setForm({ ...form, fechaFin: e.target.value });
+                        setError(null);
+                      }}
                       className="rounded-lg bg-[#F5F5F5] px-3.5 py-2.5 text-sm outline-none focus:bg-white focus:ring-1 focus:ring-[#A61E22]"
                     />
                   </label>

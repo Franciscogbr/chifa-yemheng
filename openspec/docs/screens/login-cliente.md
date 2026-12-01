@@ -53,7 +53,6 @@ Permite:
 - Mostrar perfil cargado (nombre/email).
 - Mostrar mesas disponibles si entró por QR.
 - Registrar auditoría LOGIN.
-- Acumular puntos e historial (cliente frecuente).
 
 No permite:
 
@@ -125,7 +124,6 @@ Mostrar:
 ```text
 Nombre
 Email
-Puntos (CLIENTE.Puntos)
 ```
 
 ---
@@ -206,7 +204,7 @@ Todo USUARIO es personal; el cliente con Gmail es solo CLIENTE, no usuario.
 
 ```text
 Cliente frecuente: se identifica por correo Gmail
-y acumula Puntos/historial reutilizando su CLIENTE.
+y reutiliza su CLIENTE asociado al correo.
 ```
 
 ---
@@ -269,7 +267,7 @@ CLIENTE_PEDIDOS
 ```http
 POST /api/cliente/oauth/google
 Body: { idToken }
-Response: { clienteId, nombre, email, puntos }
+Response: { clienteId, nombre, email }
 ```
 
 ---
@@ -309,7 +307,7 @@ compatibilidad con enlaces de restablecimiento.
 
 ```text
 PERSONA (EMAIL UNIQUE, Nombres, Apellidos)
-CLIENTE (ID_Persona XOR ID_Empresa, Tipo_Cliente='N', Codigo_Cliente, Puntos)
+CLIENTE (ID_Persona XOR ID_Empresa, Tipo_Cliente='N', Codigo_Cliente)
 AUDITORIA (Accion='LOGIN' / 'LOGOUT')
 MESA (para derivar comanda activa)
 ```

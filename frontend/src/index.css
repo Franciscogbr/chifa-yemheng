@@ -1182,7 +1182,7 @@ body {
 
 .card.caja-cobro-modal {
   display: flex;
-  width: min(940px, 100%);
+  width: min(1120px, 100%);
   max-height: min(92vh, 960px);
   flex-direction: column;
   overflow: hidden;
@@ -1296,9 +1296,26 @@ body {
 
 .caja-cobro-overview-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1.1fr) minmax(260px, 0.9fr);
-  align-items: start;
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+  align-items: stretch;
+  gap: 12px;
+}
+
+.caja-cobro-side {
+  display: grid;
+  align-content: start;
   gap: 14px;
+  min-width: 0;
+}
+
+.caja-cobro-order .caja-cobro-section-heading strong {
+  font-size: 18px;
+}
+
+.caja-cobro-order {
+  align-self: start;
+  align-content: start;
+  gap: 7px;
 }
 
 .caja-cobro-overview-side {
@@ -1352,14 +1369,21 @@ body {
   justify-content: space-between;
   gap: 12px;
   min-width: 0;
-  padding: 9px 0;
+  padding: 7px 0;
   border-bottom: 1px solid var(--surface-high);
-  font-size: 12px;
+  font-size: 16px;
 }
 
 .caja-cobro-item-name {
   min-width: 0;
   overflow-wrap: anywhere;
+  font-size: 16px;
+}
+
+.caja-cobro-item-price {
+  flex: 0 0 auto;
+  color: var(--text);
+  font-size: 16px;
 }
 
 .caja-cobro-item-state {
@@ -1385,33 +1409,23 @@ body {
   color: var(--text-muted);
 }
 
-.caja-cobro-combo {
-  align-items: flex-start;
-}
-
-.caja-cobro-combo > div {
-  display: grid;
-  gap: 3px;
-}
-
-.caja-cobro-combo > div > div,
 .caja-cobro-empty {
   color: var(--text-muted);
-  font-size: 11px;
+  font-size: 14px;
 }
 
 .caja-cobro-order-total {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding-top: 11px;
+  padding-top: 6px;
   color: var(--text-muted);
-  font-size: 12px;
+  font-size: 16px;
 }
 
 .caja-cobro-order-total strong {
   color: var(--text);
-  font-size: 16px;
+  font-size: 18px;
 }
 
 .caja-cobro-cashbox label,
@@ -1484,23 +1498,105 @@ body {
 }
 
 .caja-cobro-method-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1.3fr) minmax(100px, 0.7fr) auto;
-  gap: 8px;
-}
-
-.caja-cobro-method-row.is-cash {
-  grid-template-columns: minmax(0, 1fr) auto;
-}
-
-.caja-cobro-method-row .select,
-.caja-cobro-method-row .input {
-  width: 100%;
   min-width: 0;
 }
 
-.caja-cobro-remove-payment {
-  padding-inline: 10px;
+.caja-cobro-method-options {
+  display: flex;
+  min-width: 0;
+  gap: 7px;
+  overflow-x: auto;
+  padding: 2px 1px 5px;
+  scrollbar-width: thin;
+}
+
+.caja-cobro-method-option {
+  display: grid;
+  flex: 0 0 82px;
+  min-height: 65px;
+  justify-items: center;
+  align-content: center;
+  gap: 5px;
+  padding: 6px 5px;
+  border: 1px solid var(--outline-variant);
+  border-radius: 10px;
+  background: var(--surface-lowest);
+  color: var(--text-muted);
+  cursor: pointer;
+  font: inherit;
+}
+
+.caja-cobro-method-option.is-selected {
+  border-color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 9%, var(--surface-lowest));
+  box-shadow: 0 0 0 1px var(--primary);
+  color: var(--text);
+}
+
+.caja-cobro-method-option > span:last-child {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.15;
+  text-align: center;
+}
+
+.caja-cobro-brand {
+  display: inline-flex;
+  min-width: 39px;
+  height: 27px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.caja-cobro-brand.is-yape {
+  background: #742284;
+  color: #fff;
+  font-style: italic;
+}
+
+.caja-cobro-brand.is-plin {
+  background: #18aeb0;
+  color: #fff;
+  letter-spacing: -0.5px;
+}
+
+.caja-cobro-brand.is-mastercard {
+  position: relative;
+  min-width: 42px;
+  background: #fff;
+}
+
+.caja-cobro-brand.is-mastercard i {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+}
+
+.caja-cobro-brand.is-mastercard i:first-child {
+  margin-right: -7px;
+  background: #eb001b;
+}
+
+.caja-cobro-brand.is-mastercard i:last-child {
+  background: #f79e1b;
+  mix-blend-mode: multiply;
+}
+
+.caja-cobro-brand.is-visa {
+  background: #f2f5ff;
+  color: #1434cb;
+  font-style: italic;
+}
+
+.caja-cobro-brand.is-currency {
+  color: var(--primary);
+  font-size: 22px;
 }
 
 .caja-cobro-applied {
@@ -1629,6 +1725,13 @@ body {
   gap: 8px;
 }
 
+.caja-cobro-footer-actions .btn {
+  min-height: 50px;
+  padding: 13px 22px;
+  font-size: 15px;
+  font-weight: 750;
+}
+
 @media (max-width: 640px) {
   .caja-cierre-pendiente {
     align-items: stretch;
@@ -1687,6 +1790,10 @@ body {
     grid-template-columns: minmax(0, 1fr);
   }
 
+  .caja-cobro-side {
+    gap: 12px;
+  }
+
   .caja-cobro-footer {
     padding: 12px;
   }
@@ -1701,13 +1808,12 @@ body {
     grid-template-columns: 1fr 1.4fr;
   }
 
-  .caja-cobro-method-row {
-    grid-template-columns: minmax(0, 1fr) minmax(92px, 0.7fr) auto;
+  .caja-cobro-footer-actions .btn {
+    min-height: 48px;
+    padding: 11px 12px;
+    font-size: 14px;
   }
 
-  .caja-cobro-method-row.is-cash {
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
 }
 
 .y-steps {
@@ -6779,19 +6885,47 @@ body {
 
 /* ============ Utilidades compartidas ============ */
 .y-loading {
+  position: fixed;
+  inset: 0;
+  z-index: 1300;
   display: grid;
-  min-height: calc(100vh - 120px);
   place-content: center;
-  justify-items: center;
-  gap: 12px;
   padding: 24px;
-  color: var(--muted);
+  background: rgba(60, 60, 60, 0.42);
+  color: var(--text);
   text-align: center;
 }
 
+.y-loading-card {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  width: min(320px, 100%);
+  min-width: min(220px, 100%);
+  padding: 22px 28px;
+  border: 1px solid var(--surface-high);
+  border-radius: 14px;
+  background: var(--surface-lowest);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.18);
+}
+
 .y-loading--compact {
+  position: static;
+  inset: auto;
+  z-index: auto;
   min-height: 0;
   padding: 16px;
+  background: transparent;
+  color: var(--muted);
+}
+
+.y-loading--compact .y-loading-card {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
 }
 
 .y-loading-spinner {

@@ -58,7 +58,6 @@ const GRUPOS: Grupo[] = [
       { to: '/admin/cocina', icono: 'kitchen', label: 'Cocina', roles: ADMIN_ROLES.kitchen },
       { to: '/admin/mozo', icono: 'room_service', label: 'Mozo', roles: ADMIN_ROLES.waiter },
       { to: '/admin/caja', icono: 'point_of_sale', label: 'Caja', roles: ADMIN_ROLES.cashier },
-      { to: '/admin/supervision-caja', icono: 'verified_user', label: 'Supervisión de caja', roles: ADMIN_ROLES.adminSupervisor },
     ],
   },
   {

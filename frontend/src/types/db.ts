@@ -4,7 +4,6 @@ export interface Categoria {
   id_categoriaproducto: number;
   n_categoriaproducto: string;
   descripcion?: string | null;
-  area_despacho?: string | null;
   tipo_producto?: 'P' | 'B' | 'I' | null;
   estado?: string | null;
 }
@@ -117,7 +116,6 @@ export interface Cliente {
   id_cliente: number;
   codigo_cliente?: string | null;
   tipo_cliente?: string | null;
-  puntos?: number | null;
   nombre?: string;
   email?: string;
   celular?: string;

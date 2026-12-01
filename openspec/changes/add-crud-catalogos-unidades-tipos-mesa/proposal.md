@@ -11,7 +11,7 @@ Los tests `endpoint-tests.test.ts` ya esperan `/unidades` y `/tipos-mesa` (401).
 
 ## Qué
 ABM de catálogos según `openspec/specs/tipos-mesa/spec.md`:
-- `GET/POST/PUT/PATCH /api/v1/unidades` — permisos `UNIDAD_VER/CREAR/EDITAR/ELIMINAR`.
+- `GET/POST/PUT/PATCH /api/v1/unidades` — permisos `UNI_VER/CREAR/EDITAR/ELIMINAR`.
 - `GET/POST/PUT/PATCH /api/v1/tipos-mesa` — permisos `TMESA_VER/CREAR/EDITAR/ELIMINAR`.
 - Repositorio + servicio + controlador + ruta para cada uno; montar en `app.ts`.
 - Reemplazar el hardcode `UNIDADES` por fetch a `/unidades` en el formulario de productos.

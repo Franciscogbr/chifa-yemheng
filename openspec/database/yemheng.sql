@@ -1055,7 +1055,6 @@ CREATE TABLE public.categoria_producto (
     id_categoriaproducto integer NOT NULL,
     n_categoriaproducto character varying(50) NOT NULL,
     descripcion character varying(100),
-    area_despacho character varying(20) DEFAULT 'COCINA'::character varying NOT NULL,
     tipo_producto character(1),
     f_creacion timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
     usucre character varying(30) DEFAULT CURRENT_USER NOT NULL,
@@ -1065,7 +1064,6 @@ CREATE TABLE public.categoria_producto (
     pcmod character varying(30),
     fecmod timestamp without time zone,
     estado character(1) DEFAULT 'A'::bpchar NOT NULL,
-    CONSTRAINT ck_catprod_area CHECK (((area_despacho)::text = ANY ((ARRAY['COCINA'::character varying, 'BARRA'::character varying])::text[]))),
     CONSTRAINT ck_catprod_est CHECK ((estado = ANY (ARRAY['A'::bpchar, 'I'::bpchar, 'E'::bpchar]))),
     CONSTRAINT ck_categoria_producto_tipo CHECK (((tipo_producto IS NULL) OR (tipo_producto = ANY (ARRAY['P'::bpchar, 'B'::bpchar, 'I'::bpchar]))))
 );
@@ -1095,7 +1093,6 @@ CREATE TABLE public.cliente (
     id_empresa integer,
     codigo_cliente character varying(15),
     tipo_cliente character(1) DEFAULT 'N'::bpchar NOT NULL,
-    puntos integer DEFAULT 0 NOT NULL,
     f_registro timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
     usucre character varying(30) DEFAULT CURRENT_USER NOT NULL,
     pccre character varying(30),
@@ -2624,7 +2621,6 @@ CREATE VIEW public.vw_clientes AS
             WHEN (c.tipo_cliente = 'N'::bpchar) THEN (p.celular)::character varying
             ELSE e.telefono
         END AS telefono,
-    c.puntos,
     c.estado
    FROM ((public.cliente c
      LEFT JOIN public.persona p ON ((p.id_persona = c.id_persona)))
@@ -2640,17 +2636,15 @@ CREATE VIEW public.vw_comanda_cocina AS
     p.numero_pedido,
     COALESCE(m.numero, 'S/M'::character varying) AS mesa,
     a.n_ambiente,
-    cp.area_despacho,
     pr.n_producto,
     dp.cantidad,
     dp.nota_cocina,
     dp.estado_preparacion,
     dp.f_solicitud,
     ((EXTRACT(epoch FROM (CURRENT_TIMESTAMP - (dp.f_solicitud)::timestamp with time zone)) / (60)::numeric))::integer AS minutos_espera
-   FROM (((((public.detalle_pedido dp
+   FROM ((((public.detalle_pedido dp
      JOIN public.pedido p ON ((p.id_pedido = dp.id_pedido)))
      JOIN public.producto pr ON ((pr.id_producto = dp.id_producto)))
-     JOIN public.categoria_producto cp ON ((cp.id_categoriaproducto = pr.id_categoriaproducto)))
      LEFT JOIN public.mesa m ON ((m.id_mesa = p.id_mesa)))
      LEFT JOIN public.ambiente a ON ((a.id_ambiente = m.id_ambiente)))
   WHERE ((dp.estado_preparacion = ANY (ARRAY['P'::bpchar, 'E'::bpchar])) AND (p.anulado = 'N'::bpchar));
@@ -2781,16 +2775,16 @@ COPY public.cargo (id_cargo, n_cargo, area, usucre, pccre, feccre, usumod, pcmod
 -- Data for Name: categoria_producto; Type: TABLE DATA; Schema: public; Owner: -
 --
 
-COPY public.categoria_producto (id_categoriaproducto, n_categoriaproducto, descripcion, area_despacho, tipo_producto, f_creacion, usucre, pccre, feccre, usumod, pcmod, fecmod, estado) FROM stdin;
-1	ENTRADAS	Piqueos y entradas frías o calientes	COCINA	\N	2026-09-24 12:34:18.039154	postgres	\N	2026-09-24 12:34:18.039154	\N	\N	\N	A
-2	PLATOS DE FONDO	Platos principales de la carta	COCINA	\N	2026-09-24 12:34:18.039154	postgres	\N	2026-09-24 12:34:18.039154	\N	\N	\N	A
-3	CRIOLLOS	Comida criolla peruana	COCINA	\N	2026-09-24 12:34:18.039154	postgres	\N	2026-09-24 12:34:18.039154	\N	\N	\N	A
-4	MARINOS	Cebiches y platos marinos	COCINA	\N	2026-09-24 12:34:18.039154	postgres	\N	2026-09-24 12:34:18.039154	\N	\N	\N	A
-5	BEBIDAS FRIAS	Gaseosas, jugos y refrescos	BARRA	\N	2026-09-24 12:34:18.039154	postgres	\N	2026-09-24 12:34:18.039154	\N	\N	\N	A
-6	BEBIDAS CALIENTES	Café, té e infusiones	BARRA	\N	2026-09-24 12:34:18.039154	postgres	\N	\N	\N	\N	\N	A
-7	LICORES	Cervezas, piscos y cócteles	BARRA	\N	2026-09-24 12:34:18.039154	postgres	\N	2026-09-24 12:34:18.039154	\N	\N	\N	A
-8	POSTRES	Dulces y postres	COCINA	\N	2026-09-24 12:34:18.039154	postgres	\N	2026-09-24 12:34:18.039154	\N	\N	\N	A
-9	INSUMOS	Insumos de almacén (no se venden)	COCINA	\N	2026-09-24 12:34:18.039154	postgres	\N	2026-09-24 12:34:18.039154	\N	\N	\N	A
+COPY public.categoria_producto (id_categoriaproducto, n_categoriaproducto, descripcion, tipo_producto, f_creacion, usucre, pccre, feccre, usumod, pcmod, fecmod, estado) FROM stdin;
+1	ENTRADAS	Piqueos y entradas frías o calientes	\N	2026-09-24 12:34:18.039154	postgres	\N	2026-09-24 12:34:18.039154	\N	\N	\N	A
+2	PLATOS DE FONDO	Platos principales de la carta	\N	2026-09-24 12:34:18.039154	postgres	\N	2026-09-24 12:34:18.039154	\N	\N	\N	A
+3	CRIOLLOS	Comida criolla peruana	\N	2026-09-24 12:34:18.039154	postgres	\N	2026-09-24 12:34:18.039154	\N	\N	\N	A
+4	MARINOS	Cebiches y platos marinos	\N	2026-09-24 12:34:18.039154	postgres	\N	2026-09-24 12:34:18.039154	\N	\N	\N	A
+5	BEBIDAS FRIAS	Gaseosas, jugos y refrescos	\N	2026-09-24 12:34:18.039154	postgres	\N	2026-09-24 12:34:18.039154	\N	\N	\N	A
+6	BEBIDAS CALIENTES	Café, té e infusiones	\N	2026-09-24 12:34:18.039154	postgres	\N	\N	\N	\N	\N	A
+7	LICORES	Cervezas, piscos y cócteles	\N	2026-09-24 12:34:18.039154	postgres	\N	2026-09-24 12:34:18.039154	\N	\N	\N	A
+8	POSTRES	Dulces y postres	\N	2026-09-24 12:34:18.039154	postgres	\N	2026-09-24 12:34:18.039154	\N	\N	\N	A
+9	INSUMOS	Insumos de almacén (no se venden)	\N	2026-09-24 12:34:18.039154	postgres	\N	2026-09-24 12:34:18.039154	\N	\N	\N	A
 \.
 
 
@@ -2798,9 +2792,9 @@ COPY public.categoria_producto (id_categoriaproducto, n_categoriaproducto, descr
 -- Data for Name: cliente; Type: TABLE DATA; Schema: public; Owner: -
 --
 
-COPY public.cliente (id_cliente, id_persona, id_empresa, codigo_cliente, tipo_cliente, puntos, f_registro, usucre, pccre, feccre, usumod, pcmod, fecmod, estado) FROM stdin;
-1	2	\N	CLI-0001	N	0	2026-09-24 12:34:18.039154	postgres	\N	2026-09-24 12:34:18.039154	\N	\N	\N	A
-2	\N	1	CLI-0002	J	0	2026-09-24 12:34:18.039154	postgres	\N	2026-09-24 12:34:18.039154	\N	\N	\N	A
+COPY public.cliente (id_cliente, id_persona, id_empresa, codigo_cliente, tipo_cliente, f_registro, usucre, pccre, feccre, usumod, pcmod, fecmod, estado) FROM stdin;
+1	2	\N	CLI-0001	N	2026-09-24 12:34:18.039154	postgres	\N	2026-09-24 12:34:18.039154	\N	\N	\N	A
+2	\N	1	CLI-0002	J	2026-09-24 12:34:18.039154	postgres	\N	2026-09-24 12:34:18.039154	\N	\N	\N	A
 \.
 
 

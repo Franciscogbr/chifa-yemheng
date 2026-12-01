@@ -6,6 +6,7 @@ import { DeliveryWizard } from './components/DeliveryWizard';
 import { DeliveryTracking } from './components/DeliveryTracking';
 import { api } from '@/shared/services/api-client';
 import type { DeliveryShared } from '@/shared/types/delivery';
+import { Loading } from '@/components/ui';
 
 const HISTORIAL_POR_PAGINA = 5;
 
@@ -101,10 +102,6 @@ export function ClienteDeliveryPage() {
     return (
       <div className="y-shell">
         <main className="y-cliente-page">
-          <div className="y-head">
-            <Link to="/cliente/inicio" className="y-icon-btn" aria-label="Volver"><ArrowLeft size={18} /></Link>
-            <h2 className="font-d" style={{ margin: 0, fontSize: 22 }}>Delivery</h2>
-          </div>
           <section className="y-flow-hero y-cliente-flow-hero" aria-labelledby="delivery-guest-title">
             <div className="y-flow-hero__content">
               <span className="y-flow-hero__eyebrow">Pedido a domicilio</span>
@@ -151,20 +148,12 @@ export function ClienteDeliveryPage() {
   }
 
   if (loadingDelivery) {
-    return (
-      <div className="y-shell y-responsive-page">
-        <div className="y-panel" style={{ padding: 22 }}>Consultando tu delivery activo e historial…</div>
-      </div>
-    );
+    return <Loading text="Cargando tus deliveries…" />;
   }
 
   if (deliveryError) {
     return (
       <div className="y-shell y-responsive-page">
-        <div className="y-head">
-          <Link to="/cliente/inicio" className="y-icon-btn" aria-label="Volver"><ArrowLeft size={18} /></Link>
-          <h2 className="font-d" style={{ margin: 0, fontSize: 22 }}>Delivery</h2>
-        </div>
         <div className="y-panel" role="alert" style={{ padding: 22 }}>
           <p>{deliveryError}</p>
           <button className="y-btn red" onClick={() => setRetryKey((key) => key + 1)}>Volver a intentar</button>
@@ -196,11 +185,6 @@ export function ClienteDeliveryPage() {
 
   return (
     <div className="y-shell">
-      <div className="y-head">
-        <Link to="/cliente/inicio" className="y-icon-btn" aria-label="Volver"><ArrowLeft size={18} /></Link>
-        <h2 className="font-d" style={{ margin: 0, fontSize: 22 }}>Delivery</h2>
-      </div>
-
       <main className="y-cliente-page y-delivery-home">
         {vista === 'seguimiento' && deliverySeguimientoId !== null ? (
           <section className="y-delivery-view" aria-label="Seguimiento del delivery">
@@ -405,7 +389,7 @@ export function ClienteDeliveryPage() {
                         </div>
                         <button
                           type="button"
-                          className="y-btn line sm"
+                          className="y-btn red sm"
                           onClick={() => {
                             setHistorialAbierto(false);
                             setDeliverySeguimientoId(delivery.id);

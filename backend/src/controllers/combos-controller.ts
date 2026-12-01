@@ -28,8 +28,12 @@ export async function postCombo(req: Request, res: Response): Promise<void> {
 export async function putCombo(req: Request, res: Response): Promise<void> {
   const id = Number(req.params['id']);
   const parsed = comboCreateSchema.safeParse(req.body);
-  if (!Number.isInteger(id) || id <= 0 || !parsed.success) {
+  if (!Number.isInteger(id) || id <= 0) {
     res.status(400).json({ error: 'VALIDATION_ERROR' });
+    return;
+  }
+  if (!parsed.success) {
+    res.status(400).json({ error: 'VALIDATION_ERROR', details: parsed.error.flatten() });
     return;
   }
   try {

@@ -207,7 +207,6 @@ CREATE TABLE CLIENTE(
     ID_Empresa        int          NULL,
     Codigo_Cliente    varchar(15)  NULL,
     Tipo_Cliente      char(1)      NOT NULL CONSTRAINT DF_CLIENTE_TIPO DEFAULT 'N',  -- N=Natural J=Juridico
-    Puntos            int          NOT NULL CONSTRAINT DF_CLIENTE_PTOS DEFAULT 0,
     F_Registro        TIMESTAMP     NOT NULL CONSTRAINT DF_CLIENTE_FREG DEFAULT CURRENT_TIMESTAMP,
     USUCRE            varchar(30)  NOT NULL CONSTRAINT DF_CLIENTE_USUCRE DEFAULT current_user,
     PCCRE             varchar(30)  NULL,
@@ -558,7 +557,6 @@ CREATE TABLE CATEGORIA_PRODUCTO(
     N_CategoriaProducto  varchar(50)  NOT NULL,   -- Entradas, Platos de fondo, Bebidas, Postres
     Tipo_Producto        char(1)      NOT NULL,
     Descripcion          varchar(100) NULL,
-    Area_Despacho        varchar(20)  NOT NULL CONSTRAINT DF_CATPROD_AREA DEFAULT 'COCINA', -- COCINA/BARRA/CAJA
     Orden_Carta          int          NOT NULL CONSTRAINT DF_CATPROD_ORD DEFAULT 0,
     F_Creacion           TIMESTAMP     NOT NULL CONSTRAINT DF_CATPROD_FCREA DEFAULT CURRENT_TIMESTAMP,
     USUCRE               varchar(30)  NOT NULL CONSTRAINT DF_CATPROD_USUCRE DEFAULT current_user,
@@ -572,7 +570,6 @@ CREATE TABLE CATEGORIA_PRODUCTO(
     CONSTRAINT UQ_CATEGORIA_PRODUCTO UNIQUE (N_CategoriaProducto),
     CONSTRAINT UQ_CATEGORIA_PRODUCTO_TIPO UNIQUE (ID_CategoriaProducto, Tipo_Producto),
     CONSTRAINT CK_CATEGORIA_PRODUCTO_TIPO CHECK (Tipo_Producto IN ('P','B','I')),
-    CONSTRAINT CK_CATPROD_AREA CHECK (Area_Despacho IN ('COCINA','BARRA','CAJA')),
     CONSTRAINT CK_CATPROD_EST  CHECK (ESTADO IN ('A','I','E'))
 );
 
@@ -1279,16 +1276,16 @@ INSERT INTO UNIDAD_MEDIDA(N_Unidad, Abreviatura, Codigo_SUNAT) VALUES
  ('UNIDAD','UND','NIU'),('PORCION','POR','NIU'),('JARRA','JAR','NIU'),
  ('VASO','VAS','NIU'),('KILOGRAMO','KG','KGM'),('LITRO','LT','LTR'),('BOTELLA','BOT','NIU');
 
-INSERT INTO CATEGORIA_PRODUCTO(N_CategoriaProducto, Tipo_Producto, Descripcion, Area_Despacho, Orden_Carta) VALUES
- ('ENTRADAS','P','Piqueos y entradas frías o calientes','COCINA',1),
- ('PLATOS DE FONDO','P','Platos principales de la carta','COCINA',2),
- ('CRIOLLOS','P','Comida criolla peruana','COCINA',3),
- ('MARINOS','P','Cebiches y platos marinos','COCINA',4),
- ('BEBIDAS FRIAS','B','Gaseosas, jugos y refrescos','BARRA',5),
- ('BEBIDAS CALIENTES','B','Café, té e infusiones','BARRA',6),
- ('LICORES','B','Cervezas, piscos y cócteles','BARRA',7),
- ('POSTRES','P','Dulces y postres','COCINA',8),
- ('INSUMOS','I','Insumos de almacén (no se venden)','COCINA',99);
+INSERT INTO CATEGORIA_PRODUCTO(N_CategoriaProducto, Tipo_Producto, Descripcion, Orden_Carta) VALUES
+ ('ENTRADAS','P','Piqueos y entradas frías o calientes',1),
+ ('PLATOS DE FONDO','P','Platos principales de la carta',2),
+ ('CRIOLLOS','P','Comida criolla peruana',3),
+ ('MARINOS','P','Cebiches y platos marinos',4),
+ ('BEBIDAS FRIAS','B','Gaseosas, jugos y refrescos',5),
+ ('BEBIDAS CALIENTES','B','Café, té e infusiones',6),
+ ('LICORES','B','Cervezas, piscos y cócteles',7),
+ ('POSTRES','P','Dulces y postres',8),
+ ('INSUMOS','I','Insumos de almacén (no se venden)',99);
 
 INSERT INTO PRODUCTO(ID_CategoriaProducto, ID_Unidad, Codigo, N_Producto, Detalle, Precio, Costo, Tipo_Producto, Tiempo_Preparacion) VALUES
  (1,2,'ENT001','Papa a la Huancaína','Porción con salsa huancaína y huevo',14.00,5.00,'P',10),
@@ -2204,14 +2201,13 @@ WHERE m.ESTADO = 'A';
 
 CREATE OR REPLACE VIEW VW_COMANDA_COCINA AS
 SELECT p.ID_Pedido, p.Numero_Pedido, COALESCE(m.Numero, 'S/M') AS Mesa,
-       a.N_Ambiente, cp.Area_Despacho, pr.N_Producto, dp.Cantidad,
+       a.N_Ambiente, pr.N_Producto, dp.Cantidad,
        dp.Nota_Cocina, dp.Estado_Preparacion, dp.F_Solicitud,
        CAST(EXTRACT(EPOCH FROM (CURRENT_TIMESTAMP - dp.F_Solicitud)) / 60 AS INT)
            AS Minutos_Espera
 FROM DETALLE_PEDIDO dp
   INNER JOIN PEDIDO p              ON p.ID_Pedido = dp.ID_Pedido
   INNER JOIN PRODUCTO pr           ON pr.ID_Producto = dp.ID_Producto
-  INNER JOIN CATEGORIA_PRODUCTO cp ON cp.ID_CategoriaProducto = pr.ID_CategoriaProducto
   LEFT JOIN MESA m                 ON m.ID_Mesa = p.ID_Mesa
   LEFT JOIN AMBIENTE a             ON a.ID_Ambiente = m.ID_Ambiente
 WHERE dp.Estado_Preparacion IN ('P', 'E') AND p.Anulado = 'N';
@@ -2258,7 +2254,7 @@ SELECT c.ID_Cliente, c.Codigo_Cliente, c.Tipo_Cliente,
        CASE WHEN c.Tipo_Cliente = 'N' THEN p.N_Documento ELSE e.RUC END AS Documento,
        CASE WHEN c.Tipo_Cliente = 'N' THEN p.Direccion   ELSE e.Direccion END AS Direccion,
        CASE WHEN c.Tipo_Cliente = 'N' THEN p.Celular     ELSE e.Telefono END AS Telefono,
-       c.Puntos, c.ESTADO
+       c.ESTADO
 FROM CLIENTE c
   LEFT JOIN PERSONA p ON p.ID_Persona = c.ID_Persona
   LEFT JOIN EMPRESA e ON e.ID_Empresa = c.ID_Empresa;

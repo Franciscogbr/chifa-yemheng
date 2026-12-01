@@ -137,15 +137,15 @@ export function AdminUsuariosPage() {
     setError(null);
     try {
       if (tab === 'usuarios') {
-        const [u, tipos, personal] = await Promise.all([
+        const [u, tipos, empleadosDisponibles] = await Promise.all([
           api<{ data: Usuario[]; total: number }>(`/usuarios?page=${paginaUsuarios}&limit=${USUARIOS_POR_PAGINA}`),
           api<string[]>('/tipos-usuario'),
-          api<{ data: Empleado[] }>('/personal?page=1&limit=100&estado=A'),
+          api<Empleado[]>('/empleados-disponibles'),
         ]);
         setUsuarios(u.data);
         setTotalUsuarios(u.total);
         setTiposUsuario(tipos);
-        setEmpleados(personal.data);
+        setEmpleados(empleadosDisponibles);
       } else {
         const [r, p] = await Promise.all([
           api<{ data: Rol[]; total: number }>(`/roles?page=${paginaRoles}&limit=${ROLES_POR_PAGINA}`),
@@ -349,6 +349,8 @@ export function AdminUsuariosPage() {
             <button
               type="button"
               className={buttonClass}
+              disabled={empleados.length === 0}
+              title={empleados.length === 0 ? 'No hay empleados activos sin usuario asignado.' : undefined}
               onClick={() => {
                 cancelarEdicion();
                 setUsuarioForm({ logeo: '', clave: '', tipo: tiposUsuario[0] ?? '', empleadoId: 0, estado: 'A', motivo: '' });
@@ -360,6 +362,11 @@ export function AdminUsuariosPage() {
               Crear usuario
             </button>
           </div>
+          {empleados.length === 0 && (
+            <p className="mb-4 text-sm text-[#333]/60" role="status">
+              No hay empleados activos sin usuario asignado para crear una cuenta.
+            </p>
+          )}
           {usuarioModalAbierto && (
             <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="presentation" onMouseDown={(event) => {
               if (event.target === event.currentTarget) cancelarEdicion();

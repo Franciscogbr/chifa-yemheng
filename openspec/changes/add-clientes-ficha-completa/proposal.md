@@ -13,4 +13,4 @@ y `F_Venc_Credito` nunca existió (queda fuera).
 - Reutiliza módulo `maestros` y `DistritoPicker` (cero consts nuevas).
 
 ## No objetivos
-- Puntos (lectura), F_Registro/auditoría (auto), Usuarios/Roles, crédito.
+- F_Registro/auditoría (auto), Usuarios/Roles, crédito.

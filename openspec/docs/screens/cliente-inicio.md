@@ -48,7 +48,7 @@ Hub cálido post-login: saludar y derivar a Reservar / Delivery / Mis reservas /
 
 Permite:
 
-- Ver saludo personalizado + puntos.
+- Ver saludo personalizado.
 - Ir a Reservar mesa, Pedir delivery, Mis reservas, Mis pedidos.
 - Ver estado resumido (reservas P/C, pedidos activos).
 
@@ -60,7 +60,7 @@ No pide ni cobra aquí.
 
 ```text
 ┌─────────────────────────────────────────────┐
-│ Hola, {nombre} + puntos                     │
+│ Hola, {nombre}                              │
 ├─────────────────────────────────────────────┤
 │ [Reservar mesa] [Pedir delivery]            │
 │ [Mis reservas]  [Mis pedidos]               │
@@ -76,7 +76,7 @@ Mobile-first, 2×2 cards.
 ## Perfil Resumen
 
 ```text
-CLIENTE + PERSONA (nombre, email, Puntos).
+CLIENTE + PERSONA (nombre, email).
 ```
 
 ## Accesos
@@ -99,7 +99,7 @@ Próxima reserva C + último pedido P/R/E.
 # Reglas
 
 ```text
-BR-ACC-044 (Gmail obligatorio), BR-INF-050 (puntos/historial).
+BR-ACC-044 (Gmail obligatorio), BR-INF-050 (identificación por correo).
 ```
 
 ---

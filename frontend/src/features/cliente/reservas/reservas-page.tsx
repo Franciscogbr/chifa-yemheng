@@ -708,7 +708,7 @@ export function ClienteReservasPage() {
               </button>
             </div>
             {mapaReservaCargando ? (
-              <Loading text="Consultando mesas disponibles…" />
+              <Loading text="Consultando mesas disponibles…" compact />
             ) : mesasReserva.length === 0 ? (
               <Empty title="No hay mesas para mostrar" sub="Contacta al personal para que te ayude con tu reserva." />
             ) : (

@@ -11,7 +11,6 @@ const mocks = vi.hoisted(() => ({
   listarPedidosPorCobrar: vi.fn(),
   solicitarCierreArqueo: vi.fn(),
   solicitarCierreCaja: vi.fn(),
-  confirmarCierreCaja: vi.fn(),
 }));
 
 vi.mock('../../middlewares/auth-guard.js', () => ({
@@ -40,8 +39,6 @@ vi.mock('../../middlewares/auth-guard.js', () => ({
 vi.mock('../../repositories/caja-repository.js', () => ({
   abrirCaja: vi.fn(),
   cobrarAtomicMixto: mocks.cobrarAtomicMixto,
-  confirmarCierreCaja: mocks.confirmarCierreCaja,
-  listarCierresPendientes: vi.fn(),
   listarCajas: vi.fn(),
   listarMetodosPago: mocks.listarMetodosPago,
   listarConceptosCaja: vi.fn(),
@@ -59,7 +56,6 @@ vi.mock('../../repositories/pedidos-repository.js', () => ({
 import {
   arqueoCierreService,
   cobrarService,
-  confirmarCierreCajaService,
   solicitarCierreCajaService,
 } from '../caja-service.js';
 import { cajaRouter } from '../../routes/caja.js';
@@ -163,16 +159,8 @@ describe('servicios de caja', () => {
         declarado: 100,
         diferencia: 0,
         resultado: 'CUADRADA',
-        idIncidencia: null,
-        requiereSupervisor: false,
       });
       mocks.solicitarCierreCaja.mockResolvedValue({
-        sistema: 100,
-        declarado: 100,
-        diferencia: 0,
-        resultado: 'CUADRADA',
-      });
-      mocks.confirmarCierreCaja.mockResolvedValue({
         sistema: 100,
         declarado: 100,
         diferencia: 0,
@@ -206,14 +194,6 @@ describe('servicios de caja', () => {
       expect(mocks.solicitarCierreCaja).not.toHaveBeenCalled();
     });
 
-    it('bloquea la aprobación final si aparecen pedidos por cobrar', async () => {
-      mocks.listarPedidosPorCobrar.mockResolvedValue([{ id: 14 }]);
-
-      await expect(confirmarCierreCajaService(21, 8)).rejects.toThrow('PEDIDOS_POR_COBRAR');
-
-      expect(mocks.confirmarCierreCaja).not.toHaveBeenCalled();
-    });
-
     it('permite registrar el arqueo cuando ya no hay pedidos por cobrar', async () => {
       await expect(arqueoCierreService({
         cajaId: 2,
@@ -226,6 +206,25 @@ describe('servicios de caja', () => {
       });
 
       expect(mocks.solicitarCierreArqueo).toHaveBeenCalledOnce();
+    });
+
+    it('cierra el turno directamente al confirmar el monto declarado', async () => {
+      await expect(solicitarCierreCajaService({
+        cajaId: 2,
+        usuarioId: 7,
+        declarado: 100,
+        observacion: '',
+      })).resolves.toMatchObject({
+        aperturaId: 21,
+        resultado: 'CUADRADA',
+      });
+
+      expect(mocks.solicitarCierreCaja).toHaveBeenCalledWith({
+        aperturaId: 21,
+        usuarioId: 7,
+        declarado: 100,
+        observacion: '',
+      });
     });
   });
 

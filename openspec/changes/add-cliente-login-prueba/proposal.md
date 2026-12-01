@@ -14,7 +14,7 @@ con `?mesa=`, sin construir OAuth ni sesión (alcance grande, fase posterior).
 
 ## No objetivos
 - OAuth Google real, `POST /api/cliente/oauth/google`, sesión cliente.
-- Comandas, toma de mesa, puntos, reservas.
+- Comandas, toma de mesa, reservas.
 - Backend, BD (`codigo_qr` y scripts `add-qr-token` intactos).
 - Guards del staff, resto de módulos.
 - Credenciales de prueba hardcodeadas (prohibidas; el login staff ya las eliminó).

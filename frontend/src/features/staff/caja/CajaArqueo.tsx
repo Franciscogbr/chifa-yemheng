@@ -54,8 +54,8 @@ export function CajaArqueo({ cajaId, aperturaId, cajaNombre, onHecho, onBlocked 
       setResultado(r);
       onHecho(
         r.resultado === 'CUADRADA'
-          ? `Arqueo cuadrado. Solicitud de cierre registrada en ${cajaNombre}.`
-          : `Arqueo ${r.resultado.toLowerCase()} (${fmt(r.diferencia)})${r.idIncidencia ? ` — incidencia #${r.idIncidencia}` : ''}${r.requiereSupervisor ? ' — requiere validación de supervisor' : ''}.`,
+          ? `Arqueo cuadrado. ${cajaNombre} quedó cerrada.`
+          : `${cajaNombre} quedó cerrada con arqueo ${r.resultado.toLowerCase()} (${fmt(r.diferencia)}).`,
       );
     } catch (e) {
       if (e instanceof Error && e.message === 'PEDIDOS_POR_COBRAR') {
@@ -79,10 +79,7 @@ export function CajaArqueo({ cajaId, aperturaId, cajaNombre, onHecho, onBlocked 
           </b>
         </p>
         <ul style={{ color: 'var(--text-muted)', fontSize: 13, margin: '8px 0 0', paddingLeft: 18 }}>
-          <li>El turno queda pendiente de validación por otro usuario autorizado.</li>
-          {resultado.idIncidencia != null && (
-            <li>Incidencia #{resultado.idIncidencia} creada y visible en la bandeja.</li>
-          )}
+          <li>El turno quedó cerrado; no requiere aprobación adicional.</li>
         </ul>
       </div>
     );
@@ -188,7 +185,7 @@ export function CajaArqueo({ cajaId, aperturaId, cajaNombre, onHecho, onBlocked 
             disabled={enviando}
             onClick={() => void enviar()}
           >
-            {enviando ? 'Registrando…' : 'Registrar arqueo automático y solicitar cierre'}
+            {enviando ? 'Cerrando caja…' : 'Registrar arqueo y cerrar caja'}
           </button>
         </>
       )}

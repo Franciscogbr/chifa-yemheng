@@ -90,7 +90,7 @@ export function ClientesPage() {
   const [texto, setTexto] = useState('');
   const [tab, setTab] = useState<'' | TipoCliente>( '');
   const [estado, setEstado] = useState<'' | 'A' | 'I'>('');
-  const [orden, setOrden] = useState<'puntos' | 'alpha' | 'recientes'>('recientes');
+  const [orden, setOrden] = useState<'alpha' | 'recientes'>('recientes');
   const [datos, setDatos] = useState<Cliente[]>([]);
   const [total, setTotal] = useState(0);
   const [cargando, setCargando] = useState(true);
@@ -145,8 +145,6 @@ export function ClientesPage() {
   const totalPaginas = Math.max(1, Math.ceil(total / LIMITE));
   const naturales = datos.filter((d) => d.tipo === 'N').length;
   const empresas = datos.filter((d) => d.tipo === 'J').length;
-  const puntos = datos.reduce((acc, d) => acc + d.puntos, 0);
-
   const abrirNuevo = () => {
     setForm(VACIO);
     setFormError(null);
@@ -330,10 +328,10 @@ export function ClientesPage() {
             <span className="font-bold text-[#A61E22]">Clientes</span>
           </nav>
           <h1 className="mt-1 font-[Newsreader] text-3xl font-medium text-[#7F1518]">
-            Gestión y Fidelización de Clientes
+            Gestión de Clientes
           </h1>
           <p className="mt-1 max-w-2xl text-sm text-[#333333]/70">
-            Directorio de comensales, corporativos y Club Dinastía.
+            Directorio de clientes naturales y empresas.
           </p>
         </div>
         <button
@@ -345,11 +343,10 @@ export function ClientesPage() {
         </button>
       </div>
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <Kpi titulo="Total Clientes" valor={String(total)} detalle="Registrados en sistema" icono="groups" />
         <Kpi titulo="Naturales" valor={String(naturales)} detalle="Comensales y delivery" icono="person" />
         <Kpi titulo="Empresas" valor={String(empresas)} detalle="Facturación RUC" icono="domain" />
-        <Kpi titulo="Puntos Dinastía" valor={String(puntos)} detalle="Acumulados visibles" icono="stars" />
       </div>
 
       <div className="flex gap-2 overflow-x-auto rounded-xl bg-white p-3 shadow-sm">
@@ -417,11 +414,10 @@ export function ClientesPage() {
         </select>
         <select
           value={orden}
-          onChange={(e) => setOrden(e.target.value as 'puntos' | 'alpha' | 'recientes')}
+          onChange={(e) => setOrden(e.target.value as 'alpha' | 'recientes')}
           className="cursor-pointer rounded-xl bg-[#F5F5F5] px-3 py-2.5 text-sm outline-none md:col-span-3"
         >
           <option value="recientes">Últimos</option>
-          <option value="puntos">Mayor Puntaje</option>
           <option value="alpha">Alfabético A-Z</option>
         </select>
       </div>
@@ -460,7 +456,6 @@ export function ClientesPage() {
                     <th className="px-4 py-3">Teléfono</th>
                     <th className="px-4 py-3">Correo</th>
                     <th className="px-4 py-3">Distrito</th>
-                    <th className="px-4 py-3 text-center">Puntos</th>
                     <th className="px-4 py-3 text-center">Estado</th>
                     <th className="w-32 px-4 py-3 text-right">Acciones</th>
                   </tr>
@@ -498,7 +493,6 @@ export function ClientesPage() {
                           {c.distrito || '—'}
                         </span>
                       </td>
-                      <td className="px-4 py-4 text-center font-bold text-[#D4A017]">{c.puntos} pts</td>
                       <td className="px-4 py-4 text-center">
                         {c.estado === 'A' ? (
                           <span className="rounded-full bg-[#22C55E]/15 px-2.5 py-1 text-[11px] font-bold text-[#22C55E]">
@@ -579,7 +573,7 @@ export function ClientesPage() {
                   )}
                 </div>
                 <p className="mt-1 text-sm text-[#333333]/70">
-                  {c.telefono} · {c.puntos} pts
+                  {c.telefono}
                 </p>
                 <div className="mt-3 flex items-center justify-end gap-2">
                   <button

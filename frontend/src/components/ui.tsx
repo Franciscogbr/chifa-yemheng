@@ -27,8 +27,10 @@ export function Empty({ title, sub }: { title: ReactNode; sub?: string }) {
 export function Loading({ text = 'Cargando...', compact = false }: { text?: string; compact?: boolean }) {
   return (
     <div className={`y-loading${compact ? ' y-loading--compact' : ''}`} role="status" aria-live="polite">
-      <span className="y-loading-spinner" aria-hidden="true" />
-      <span>{text}</span>
+      <div className="y-loading-card">
+        <span className="y-loading-spinner" aria-hidden="true" />
+        <span>{text}</span>
+      </div>
     </div>
   );
 }

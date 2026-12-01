@@ -3,7 +3,7 @@ import request from 'supertest';
 import { app, authHeader, makeTestToken } from '../shared/helpers.js';
 
 describe('Unidades - Listar (caja negra)', () => {
-  const token = makeTestToken({ roles: ['ADMIN'], permisos: ['UNIDAD_VER'] });
+  const token = makeTestToken({ roles: ['ADMIN'], permisos: ['UNI_VER'] });
 
   it('GET /unidades sin auth -> 401', async () => {
     const res = await request(app).get('/api/v1/unidades/');

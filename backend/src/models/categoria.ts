@@ -1,14 +1,12 @@
 /** Tipos del módulo categorías (categorias.md + CATEGORIA_PRODUCTO). */
 import type { TipoProducto } from './producto.js';
 
-export type AreaDespacho = 'COCINA' | 'BARRA';
 export type EstadoRegistro = 'A' | 'I';
 
 export interface Categoria {
   id: number;
   nombre: string;
   descripcion: string | null;
-  area: AreaDespacho;
   tipoProducto: TipoProducto | null;
   estado: EstadoRegistro;
   productosAsociados: number;

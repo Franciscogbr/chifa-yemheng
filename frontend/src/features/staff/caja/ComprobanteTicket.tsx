@@ -93,13 +93,7 @@ export function ComprobanteTicket({
   }, [autoDownload, data, pdf.url]);
 
   if (loading) {
-    return (
-      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-        <div className="rounded-lg bg-white p-5 text-center shadow-lg" role="status">
-          <Loading text="Cargando boleta…" compact />
-        </div>
-      </div>
-    );
+    return <Loading text="Cargando boleta…" />;
   }
 
   if (error || !data) {
@@ -239,7 +233,7 @@ export function ComprobanteTicket({
         <div>Fecha: {fechaTexto}</div>
         <div>Hora: {horaTexto}</div>
         <div>Cliente: {nombreCliente || 'CLIENTE VARIOS'}</div>
-        {documentoCliente && <div>Documento: {documentoCliente}</div>}
+        {documentoCliente && documentoCliente !== '00000000' && <div>Documento: {documentoCliente}</div>}
         <div>Modalidad: {modalidadLabel}</div>
         {(modalidad === 'PRESENCIAL' || modalidad === 'RESERVA') && mesaTexto && (
           <div>Mesa: {mesaTexto}</div>
@@ -296,7 +290,7 @@ export function ComprobanteTicket({
 
         <div className="receipt-80mm-separator" />
         <div className="receipt-80mm-row">
-          <span>Op. gravadas:</span><span>{fmtPEN(subtotal)}</span>
+          <span>Subtotal de productos:</span><span>{fmtPEN(subtotal)}</span>
         </div>
         {costoEnvio > 0 && (
           <div className="receipt-80mm-row"><span>Costo de envío:</span><span>{fmtPEN(costoEnvio)}</span></div>

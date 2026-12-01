@@ -11,7 +11,6 @@ test('cliente con sesión puede abrir Perfil desde la pantalla principal', async
       id: 42,
       nombre: 'Cliente de prueba',
       email: 'cliente@example.test',
-      puntos: 0,
     }));
   });
 

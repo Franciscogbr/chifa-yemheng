@@ -1,31 +1,33 @@
 import { useEffect, useRef, useState } from 'react';
-import { NumericInput } from '../../../components/numeric-input';
 import { motion } from 'framer-motion';
 import { Empty, Loading } from '../../../components/ui';
 import type { Reserva, EstadoReserva } from './reservas-types';
 import { ESTADO_RESERVA } from './reservas-types';
 import {
   listarReservas,
-  crearReserva,
   atenderReserva,
-  listarMesasDisponibles,
   anularReserva,
   obtenerConfiguracionReservas,
   actualizarConfiguracionReservas,
-  type MesaDisponible,
 } from './reservas-service';
 import { PageHeader } from '../../../components/ui';
 import type { FiltrosReservas } from './reservas-service';
 import { listarMesas } from '../mesas/mesas-service';
-import { listarClientes } from '../clientes/clientes-service';
-import type { Cliente } from '../clientes/clientes-types';
 import { useReservasRefresco } from '../../../shared/hooks/useReservasRefresco';
 
 const LIMITE = 20;
-const LIMITE_CLIENTES = 100;
+const LIMITE_COLAS = 100;
 
-const normalizarBusqueda = (valor: string) =>
-  valor.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('es');
+function fechaHoyLima(): string {
+  const partes = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Lima',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(new Date());
+  const valores = Object.fromEntries(partes.map(({ type, value }) => [type, value]));
+  return `${valores['year']}-${valores['month']}-${valores['day']}`;
+}
 
 export function AdminReservasPage() {
   const [page, setPage] = useState(1);
@@ -35,21 +37,13 @@ export function AdminReservasPage() {
   const [mesas, setMesas] = useState<{ id: number; numero: string }[]>([]);
   const [total, setTotal] = useState(0);
   const [cargando, setCargando] = useState(true);
+  const [reservasHoy, setReservasHoy] = useState<Reserva[]>([]);
+  const [cargandoColas, setCargandoColas] = useState(true);
+  const [errorColas, setErrorColas] = useState<string | null>(null);
   const [mensajeModal, setMensajeModal] = useState<{ titulo: string; mensaje: string; tipo: 'error' | 'success' } | null>(null);
   const errorCargaMostrado = useRef(false);
-  const [modal, setModal] = useState(false);
-  const [form, setForm] = useState({ fecha: '', hora: '', comensales: 1, observacion: '', origen: 'PERSONAL' as 'TELEFONO' | 'PERSONAL' });
-  const [clienteBuscar, setClienteBuscar] = useState('');
-  const [clienteSeleccionado, setClienteSeleccionado] = useState<Cliente | null>(null);
-  const [clientesDisponibles, setClientesDisponibles] = useState<Cliente[]>([]);
-  const [mostrarSugerenciasClientes, setMostrarSugerenciasClientes] = useState(false);
-  const [buscandoClientes, setBuscandoClientes] = useState(false);
-  const [errorBusquedaClientes, setErrorBusquedaClientes] = useState<string | null>(null);
-  const [errorCrear, setErrorCrear] = useState<string | null>(null);
-  const [guardando, setGuardando] = useState(false);
-  const [mesasCrearDisponibles, setMesasCrearDisponibles] = useState<MesaDisponible[]>([]);
-  const [mesaCrearId, setMesaCrearId] = useState<number | null>(null);
-  const [cargandoMesasCrear, setCargandoMesasCrear] = useState(false);
+  const colasCargadas = useRef(false);
+  const [observacionSeleccionada, setObservacionSeleccionada] = useState<{ reservaId: number; texto: string } | null>(null);
   const [modalAnular, setModalAnular] = useState<{ id: number } | null>(null);
   const [modalAtender, setModalAtender] = useState<{ id: number } | null>(null);
   const [guardandoAtencion, setGuardandoAtencion] = useState(false);
@@ -86,9 +80,46 @@ export function AdminReservasPage() {
     }
   };
 
-  const { refrescando } = useReservasRefresco(() => cargar(false), 10000);
+  const cargarColas = async () => {
+    if (!colasCargadas.current) setCargandoColas(true);
+    try {
+      const fecha = fechaHoyLima();
+      const primeraPagina = await listarReservas({
+        page: 1,
+        limit: LIMITE_COLAS,
+        fecha,
+        mesaId: '',
+        estado: '',
+      });
+      const todas = [...primeraPagina.data];
+      const paginas = Math.ceil(primeraPagina.total / LIMITE_COLAS);
+      for (let pagina = 2; pagina <= paginas; pagina += 1) {
+        const resultado = await listarReservas({
+          page: pagina,
+          limit: LIMITE_COLAS,
+          fecha,
+          mesaId: '',
+          estado: '',
+        });
+        todas.push(...resultado.data);
+      }
+      setReservasHoy(todas);
+      setErrorColas(null);
+    } catch (error: unknown) {
+      const codigo = error instanceof Error ? error.message : 'UNKNOWN_ERROR';
+      setErrorColas(`No se pudieron cargar las colas de hoy (${codigo}). Se volverá a intentar automáticamente.`);
+    } finally {
+      setCargandoColas(false);
+      colasCargadas.current = true;
+    }
+  };
+
+  const { refrescando } = useReservasRefresco(async () => {
+    await Promise.all([cargar(false), cargarColas()]);
+  }, 10000);
 
   useEffect(() => { void cargar(); }, [filtros.fecha, filtros.mesaId, filtros.estado, filtros.page, tab]);
+  useEffect(() => { void cargarColas(); }, []);
   useEffect(() => {
     void listarMesas({ page: 1, limit: 100, ambiente: '', estado: 'A', buscar: '' })
       .then((res) => setMesas(res.data.map(({ id, numero }) => ({ id, numero }))))
@@ -98,74 +129,9 @@ export function AdminReservasPage() {
         tipo: 'error',
       }));
   }, []);
-  useEffect(() => {
-    if (!modal) return;
-    let vigente = true;
-    const cargarClientes = async () => {
-      setClientesDisponibles([]);
-      setBuscandoClientes(true);
-      setErrorBusquedaClientes(null);
-      try {
-        const primeraPagina = await listarClientes({
-          page: 1,
-          limit: LIMITE_CLIENTES,
-          buscar: '',
-          tipo: '',
-          estado: 'A',
-          orden: 'alpha',
-        });
-        const clientes = [...primeraPagina.data];
-        const paginas = Math.ceil(primeraPagina.total / LIMITE_CLIENTES);
-
-        for (let pagina = 2; pagina <= paginas; pagina += 1) {
-          if (!vigente) return;
-          const resultado = await listarClientes({
-            page: pagina,
-            limit: LIMITE_CLIENTES,
-            buscar: '',
-            tipo: '',
-            estado: 'A',
-            orden: 'alpha',
-          });
-          clientes.push(...resultado.data);
-        }
-
-        if (vigente) setClientesDisponibles(clientes);
-      } catch (e: unknown) {
-        if (vigente) {
-          setErrorBusquedaClientes(e instanceof Error ? e.message : 'No se pudieron cargar los clientes.');
-        }
-      } finally {
-        if (vigente) setBuscandoClientes(false);
-      }
-    };
-
-    void cargarClientes();
-    return () => {
-      vigente = false;
-    };
-  }, [modal]);
 
   const totalPaginas = Math.max(1, Math.ceil(total / LIMITE));
   const totalDiasMes = new Date(fCalendario.getFullYear(), fCalendario.getMonth() + 1, 0).getDate();
-  const busquedaClienteNormalizada = normalizarBusqueda(clienteBuscar.trim());
-  const clientesCoincidentes = clientesDisponibles.filter((cliente) =>
-    [cliente.nombre, cliente.documento, cliente.correo ?? '', cliente.telefono]
-      .some((dato) => normalizarBusqueda(dato).includes(busquedaClienteNormalizada)),
-  );
-  const abrirNuevaReserva = () => {
-    setForm({ fecha: '', hora: '', comensales: 1, observacion: '', origen: 'PERSONAL' });
-    setMesasCrearDisponibles([]);
-    setMesaCrearId(null);
-    setClienteBuscar('');
-    setClienteSeleccionado(null);
-    setClientesDisponibles([]);
-    setBuscandoClientes(true);
-    setMostrarSugerenciasClientes(true);
-    setErrorBusquedaClientes(null);
-    setErrorCrear(null);
-    setModal(true);
-  };
 
   const setCalendarioAnterior = () => {
     setFCalendario(new Date(fCalendario.getFullYear(), fCalendario.getMonth() - 1, 1));
@@ -235,68 +201,27 @@ export function AdminReservasPage() {
         : e === 'N' || e === 'X' ? 'bg-red-100 text-red-700'
           : 'bg-gray-100 text-gray-700';
 
-  const handleCrear = async () => {
-    if (!clienteSeleccionado || !form.fecha || !form.hora || form.comensales < 1) {
-      setErrorCrear('Selecciona un cliente de las sugerencias e ingresa fecha, hora y comensales válidos.');
-      return;
-    }
-    if (mesaCrearId == null) {
-      setErrorCrear('Consulta la disponibilidad y registra la mesa elegida por el cliente.');
-      return;
-    }
-    setErrorCrear(null);
-    setGuardando(true);
-    try {
-      await crearReserva({
-        clienteId: clienteSeleccionado.id,
-        origen: form.origen,
-        fecha: form.fecha,
-        hora: form.hora,
-        comensales: form.comensales,
-        mesaId: mesaCrearId,
-        observacion: form.observacion || undefined,
-      });
-      setModal(false);
-      setForm({ fecha: '', hora: '', comensales: 1, observacion: '', origen: 'PERSONAL' });
-      setClienteSeleccionado(null);
-      await cargar();
-    } catch (e: unknown) {
-      const codigo = e instanceof Error ? e.message : '';
-      setErrorCrear(codigo === 'MESA_NO_DISPONIBLE'
-        ? 'La mesa elegida dejó de estar disponible. Consulta nuevamente y elige otra.'
-        : codigo || 'No se pudo crear la reserva.');
-    } finally {
-      setGuardando(false);
-    }
-  };
-
-  const cargarMesasCrear = async () => {
-    if (!form.fecha || !form.hora || form.comensales < 1) {
-      setErrorCrear('Ingresa primero fecha, hora y comensales para consultar las mesas.');
-      return;
-    }
-    setCargandoMesasCrear(true);
-    setErrorCrear(null);
-    setMesaCrearId(null);
-    try {
-      const resultado = await listarMesasDisponibles(form.fecha, form.hora, form.comensales);
-      const disponibles = resultado.filter((mesa) => mesa.disponible);
-      setMesasCrearDisponibles(disponibles);
-      if (disponibles.length === 0) setErrorCrear('No hay mesas compatibles para ese horario y grupo.');
-    } catch (error) {
-      setMesasCrearDisponibles([]);
-      setErrorCrear(error instanceof Error ? error.message : 'No se pudieron consultar las mesas.');
-    } finally {
-      setCargandoMesasCrear(false);
-    }
-  };
+  const pendientesDeLlegada = reservasHoy.filter(
+    (reserva) => (reserva.estado === 'P' || reserva.estado === 'C') && !reserva.llegada,
+  );
+  const enMesa = reservasHoy.filter(
+    (reserva) =>
+      reserva.estado === 'A' &&
+      reserva.llegada !== null &&
+      (!reserva.tienePedido || reserva.pedidoAbierto),
+  );
+  const idsEnSeguimiento = new Set([
+    ...pendientesDeLlegada.map((reserva) => reserva.id),
+    ...enMesa.map((reserva) => reserva.id),
+  ]);
+  const reservasHistorial = datos.filter((reserva) => !idsEnSeguimiento.has(reserva.id));
 
   const handleAnular = async (id: number) => {
     setModalAnular({ id });
   };
 
   const handleAnularEjecutar = async (id: number) => {
-    try { await anularReserva(id); await cargar(); }
+    try { await anularReserva(id); await Promise.all([cargar(), cargarColas()]); }
     catch (error) {
       const codigo = error instanceof Error ? error.message : '';
       const mensajes: Record<string, string> = {
@@ -324,7 +249,7 @@ export function AdminReservasPage() {
     try {
       await atenderReserva(id);
       setModalAtender(null);
-      await cargar();
+      await Promise.all([cargar(), cargarColas()]);
     } catch (error) {
       const detalle = error instanceof Error ? error.message : '';
       const mensajes: Record<string, string> = {
@@ -360,22 +285,91 @@ export function AdminReservasPage() {
         title="Reservas"
         sub="Gestión operativa de mesas y clientes"
         right={
-          <div className="flex gap-2">
-            <button
-              onClick={() => void abrirConfiguracion()}
-              className="rounded-lg bg-white px-4 py-2 text-sm font-semibold text-[#7F1518] shadow-sm hover:bg-[#F5F5F5]"
-            >
-              Configurar tolerancia
-            </button>
-            <button
-              onClick={abrirNuevaReserva}
-              className="rounded-lg bg-[#A61E22] px-4 py-2 text-sm font-semibold text-white hover:bg-[#7F1518]"
-            >
-              + Nueva Reserva
-            </button>
-          </div>
+          <button
+            onClick={() => void abrirConfiguracion()}
+            className="rounded-lg bg-white px-4 py-2 text-sm font-semibold text-[#7F1518] shadow-sm hover:bg-[#F5F5F5]"
+          >
+            Configurar tolerancia
+          </button>
         }
       />
+
+      <section aria-label="Seguimiento de reservas de hoy" className="mt-5 mb-6 grid grid-cols-1 gap-4 lg:grid-cols-2">
+        {errorColas && (
+          <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800 lg:col-span-2">
+            {errorColas}
+          </div>
+        )}
+        {[
+          {
+            titulo: 'Pendientes de llegada',
+            reservas: pendientesDeLlegada,
+            vacio: 'No hay reservas pendientes de llegada para hoy.',
+            esperando: false,
+          },
+          {
+            titulo: 'En mesa',
+            reservas: enMesa,
+            vacio: 'No hay clientes en mesa en este momento.',
+            esperando: true,
+          },
+        ].map((columna) => (
+          <div key={columna.titulo} className="rounded-xl bg-white p-4 shadow-sm">
+            <div className="mb-3 flex items-center justify-between border-b border-[#F5F5F5] pb-3">
+              <h2 className="font-d text-xl font-medium text-[#7F1518]">{columna.titulo}</h2>
+              <span className="rounded-full bg-[#F5F5F5] px-2.5 py-1 text-sm font-bold text-[#7F1518]">
+                {columna.reservas.length}
+              </span>
+            </div>
+            {cargandoColas ? (
+              <Loading text="Cargando reservas de hoy…" />
+            ) : columna.reservas.length === 0 ? (
+              <p className="py-5 text-center text-sm text-[#333333]/60">{columna.vacio}</p>
+            ) : (
+              <div className="space-y-3">
+                {columna.reservas.map((reserva) => (
+                  <article key={reserva.id} className="rounded-lg border border-[#E8E1DB] p-3">
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div>
+                        <h3 className="font-semibold text-[#333333]">{reserva.cliente || `Reserva #${reserva.id}`}</h3>
+                        <p className="mt-1 text-sm text-[#333333]/70">
+                          Reserva #{reserva.id} · Mesa {reserva.mesa ?? '—'} · {reserva.hora}
+                        </p>
+                        <p className="text-sm text-[#333333]/70">
+                          {reserva.comensales} {reserva.comensales === 1 ? 'comensal' : 'comensales'}
+                          {reserva.llegada
+                            ? ` · Llegó ${new Date(reserva.llegada).toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit' })}`
+                            : ''}
+                        </p>
+                      </div>
+                      <span className={`rounded-full px-2 py-1 text-xs font-semibold ${columna.esperando && reserva.pedidoAbierto ? 'bg-blue-100 text-blue-700' : columna.esperando ? 'bg-amber-100 text-amber-800' : 'bg-green-100 text-green-700'}`}>
+                        {columna.esperando
+                          ? reserva.pedidoAbierto
+                            ? 'Pedido en curso'
+                            : reserva.canalAtencion === 'QR'
+                              ? 'QR escaneado · esperando pedido'
+                              : reserva.canalAtencion === 'MOZO'
+                                ? 'Esperando mozo'
+                                : 'Esperando pedido'
+                          : 'Por recibir'}
+                      </span>
+                    </div>
+                    {!columna.esperando && (
+                      <button
+                        disabled={reserva.mesaId == null}
+                        onClick={() => handleAtender(reserva.id)}
+                        className="mt-3 rounded bg-green-100 px-3 py-1.5 text-sm font-semibold text-green-700 hover:bg-green-200 disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        Registrar llegada
+                      </button>
+                    )}
+                  </article>
+                ))}
+              </div>
+            )}
+          </div>
+        ))}
+      </section>
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5 md:gap-2">
         {kpis.map((k) => (
@@ -469,7 +463,13 @@ export function AdminReservasPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#F5F5F5]">
-                {datos.map((r) => (
+                {reservasHistorial.length === 0 ? (
+                  <tr>
+                    <td colSpan={10} className="px-3 py-8 text-center text-sm text-[#333333]/60">
+                      Las reservas que requieren seguimiento están en las columnas superiores.
+                    </td>
+                  </tr>
+                ) : reservasHistorial.map((r) => (
                   <tr key={r.id} className="hover:bg-[#F5F5F5]">
                     <td className="px-3 py-2">{r.id}</td>
                     <td className="px-3 py-2">{r.cliente}</td>
@@ -478,16 +478,26 @@ export function AdminReservasPage() {
                     <td className="px-3 py-2">{r.fecha}</td>
                     <td className="px-3 py-2">{r.hora}</td>
                     <td className="px-3 py-2">{r.comensales}</td>
-                    <td className="max-w-48 px-3 py-2 text-[#333333]/70">{r.observacion || '—'}</td>
                     <td className="px-3 py-2">
-                      <span className={`rounded-full px-2 py-0.5 text-xs font-bold ${colorEstado(r.estado)}`}>
+                      {r.observacion ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const texto = r.observacion;
+                            if (texto) setObservacionSeleccionada({ reservaId: r.id, texto });
+                          }}
+                          className="rounded-lg bg-[#F5F5F5] px-3 py-1.5 text-xs font-semibold text-[#7F1518] hover:bg-[#E8E1DB]"
+                        >
+                          Ver
+                        </button>
+                      ) : (
+                        <span className="text-[#333333]/50">—</span>
+                      )}
+                    </td>
+                    <td className="px-3 py-2">
+                      <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${colorEstado(r.estado)}`}>
                         {ESTADO_RESERVA[r.estado]}
                       </span>
-                      {r.llegada && (
-                        <span className="mt-1 block text-xs text-blue-700">
-                          Llegó{r.canalAtencion === 'MOZO' ? ' · espera mozo' : r.canalAtencion === 'QR' ? ' · QR' : ''}
-                        </span>
-                      )}
                     </td>
                     <td className="px-3 py-2 flex gap-1">
                       {(r.estado === 'P' || r.estado === 'C') && (
@@ -551,7 +561,7 @@ export function AdminReservasPage() {
             <div className="grid grid-cols-2 gap-2 md:grid-cols-3 lg:grid-cols-4">
               {Array.from({ length: totalDiasMes }).map((_, i) => {
                 const dia = i + 1;
-                const reservasDia = datos.filter((r) => {
+                const reservasDia = reservasHistorial.filter((r) => {
                   const rFecha = new Date(r.fecha);
                   return rFecha.getDate() === dia && rFecha.getMonth() === fCalendario.getMonth();
                 });
@@ -595,225 +605,29 @@ export function AdminReservasPage() {
         </div>
       </div>
 
-      {modal && (
+      {observacionSeleccionada && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-xs">
-          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl max-h-[90vh] overflow-y-auto">
-            <div className="flex items-start justify-between border-b border-[#F5F5F5] px-6 py-4">
-              <div>
-                <h2 className="text-xl font-bold text-[#7F1518]">Nueva Reserva</h2>
-              </div>
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="reserva-observacion-titulo"
+            className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl"
+          >
+            <h2 id="reserva-observacion-titulo" className="text-xl font-bold text-[#7F1518]">
+              Observación · Reserva #{observacionSeleccionada.reservaId}
+            </h2>
+            <p className="mt-4 whitespace-pre-wrap break-words text-sm text-[#333333]/80">
+              {observacionSeleccionada.texto}
+            </p>
+            <div className="mt-6 flex justify-end">
               <button
-                onClick={() => setModal(false)}
-                aria-label="Cerrar"
-                className="rounded-lg p-2 transition-colors hover:bg-[#D9D9D9]"
+                type="button"
+                onClick={() => setObservacionSeleccionada(null)}
+                className="rounded-xl bg-[#A61E22] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#7F1518]"
               >
-                <span className="material-symbols-outlined">close</span>
+                Cerrar
               </button>
             </div>
-            <form onSubmit={(event) => { event.preventDefault(); void handleCrear(); }} className="flex flex-col gap-4 p-6">
-              <div>
-                <label htmlFor="cliente-reserva-buscar" className="mb-1 block text-xs font-bold uppercase opacity-60">
-                  Cliente *
-                </label>
-                <div className="relative">
-                  <input
-                    id="cliente-reserva-buscar"
-                    type="text"
-                    role="combobox"
-                    aria-autocomplete="list"
-                    aria-expanded={mostrarSugerenciasClientes}
-                    aria-controls="clientes-reserva-sugerencias"
-                    autoComplete="off"
-                    value={clienteBuscar}
-                    onFocus={() => setMostrarSugerenciasClientes(true)}
-                    onChange={(event) => {
-                      setClienteBuscar(event.target.value);
-                      setClienteSeleccionado(null);
-                      setMostrarSugerenciasClientes(true);
-                      setErrorBusquedaClientes(null);
-                      setErrorCrear(null);
-                    }}
-                    placeholder="Buscar por nombre, documento, correo o teléfono"
-                    className="w-full rounded-lg bg-[#F5F5F5] px-3 py-2 text-sm"
-                  />
-                  {mostrarSugerenciasClientes && (
-                    <div
-                      id="clientes-reserva-sugerencias"
-                      role="listbox"
-                      className="absolute z-20 mt-1 max-h-56 w-full overflow-y-auto rounded-lg border border-[#E8E1DB] bg-white shadow-lg"
-                    >
-                      {buscandoClientes && (
-                        <p className="px-3 py-2 text-sm text-gray-500">Cargando clientes…</p>
-                      )}
-                      {!buscandoClientes && !errorBusquedaClientes && clientesCoincidentes.length === 0 && (
-                        <p className="px-3 py-2 text-sm text-gray-500">
-                          {clienteBuscar.trim() ? 'No se encontraron coincidencias.' : 'No hay clientes activos.'}
-                        </p>
-                      )}
-                      {clientesCoincidentes.map((cliente) => (
-                        <button
-                          key={cliente.id}
-                          type="button"
-                          role="option"
-                          aria-selected={clienteSeleccionado?.id === cliente.id}
-                          onClick={() => {
-                            setClienteSeleccionado(cliente);
-                            setClienteBuscar(cliente.nombre);
-                            setMostrarSugerenciasClientes(false);
-                            setErrorBusquedaClientes(null);
-                            setErrorCrear(null);
-                          }}
-                          className="flex w-full flex-col items-start border-b border-[#F0EBE7] px-3 py-2 text-left last:border-0 hover:bg-[#FAF6F2]"
-                        >
-                          <span className="text-sm font-semibold text-[#333333]">{cliente.nombre}</span>
-                          <span className="text-xs text-[#333333]/65">
-                            {cliente.tipoDoc} {cliente.documento}
-                            {cliente.correo ? ` · ${cliente.correo}` : cliente.telefono ? ` · ${cliente.telefono}` : ''}
-                          </span>
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </div>
-                {clienteSeleccionado && (
-                  <p className="mt-1 text-xs text-green-700">
-                    Seleccionado: {clienteSeleccionado.tipoDoc} {clienteSeleccionado.documento}
-                  </p>
-                )}
-                {errorBusquedaClientes && (
-                  <p role="alert" className="mt-1 text-sm text-red-700">{errorBusquedaClientes}</p>
-                )}
-              </div>
-              <label className="flex flex-col gap-1">
-                <span className="text-xs font-bold uppercase opacity-60">Origen</span>
-                <select
-                  value={form.origen}
-                  onChange={(event) => setForm({ ...form, origen: event.target.value as 'TELEFONO' | 'PERSONAL' })}
-                  className="rounded-lg bg-[#F5F5F5] px-3 py-2 text-sm"
-                >
-                  <option value="PERSONAL">Presencial</option>
-                  <option value="TELEFONO">Teléfono</option>
-                </select>
-              </label>
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div>
-                  <label className="flex flex-col gap-1">
-                    <span className="text-xs font-bold uppercase opacity-60">Fecha *</span>
-                    <input
-                      type="date"
-                      required
-                      value={form.fecha}
-                      onChange={(e) => {
-                        setForm({ ...form, fecha: e.target.value });
-                        setMesasCrearDisponibles([]);
-                        setMesaCrearId(null);
-                      }}
-                      className="rounded-lg bg-[#F5F5F5] px-3 py-2 text-sm"
-                    />
-                  </label>
-                </div>
-                <div>
-                  <label className="flex flex-col gap-1">
-                    <span className="text-xs font-bold uppercase opacity-60">Hora *</span>
-                    <input
-                      type="time"
-                      required
-                      value={form.hora}
-                      onChange={(e) => {
-                        setForm({ ...form, hora: e.target.value });
-                        setMesasCrearDisponibles([]);
-                        setMesaCrearId(null);
-                      }}
-                      className="rounded-lg bg-[#F5F5F5] px-3 py-2 text-sm"
-                    />
-                  </label>
-                </div>
-              </div>
-              <div>
-                <label className="flex flex-col gap-1">
-                  <span className="text-xs font-bold uppercase opacity-60">Comensales</span>
-                  <NumericInput
-                    min="1"
-                    step="1"
-                    required
-                    value={form.comensales}
-                    onChange={(e) => {
-                      setForm({ ...form, comensales: Number(e.target.value) });
-                      setMesasCrearDisponibles([]);
-                      setMesaCrearId(null);
-                    }}
-                    className="rounded-lg bg-[#F5F5F5] px-3 py-2 text-sm"
-                  />
-                </label>
-                <div className="mt-3 rounded-xl border border-[#E8E1DB] bg-[#FAF6F2] p-3">
-                  <p className="text-xs text-[#333333]/70">
-                    Registra la mesa que el cliente elige al hacer esta solicitud.
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => void cargarMesasCrear()}
-                    disabled={cargandoMesasCrear || !form.fecha || !form.hora}
-                    className="mt-2 rounded-lg border border-[#A61E22] px-3 py-2 text-sm font-semibold text-[#7F1518] disabled:opacity-50"
-                  >
-                    {cargandoMesasCrear ? 'Consultando mesas…' : 'Consultar mesas para elegir'}
-                  </button>
-                  {mesasCrearDisponibles.length > 0 && (
-                    <label className="mt-3 flex flex-col gap-1">
-                      <span className="text-xs font-bold uppercase opacity-60">Mesa elegida *</span>
-                      <select
-                        required
-                        value={mesaCrearId ?? ''}
-                        onChange={(event) => setMesaCrearId(event.target.value ? Number(event.target.value) : null)}
-                        className="rounded-lg bg-white px-3 py-2 text-sm"
-                      >
-                        <option value="">Selecciona la mesa solicitada</option>
-                        {mesasCrearDisponibles.map((mesa) => (
-                          <option key={mesa.mesaId} value={mesa.mesaId}>
-                            Mesa {mesa.numero} · {mesa.capacidad} personas{mesa.ambiente ? ` · ${mesa.ambiente}` : ''}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                  )}
-                  {mesaCrearId != null && (
-                    <p className="mt-2 text-xs text-green-700" role="status">Mesa seleccionada para la solicitud.</p>
-                  )}
-                </div>
-                <div>
-                  <label className="flex flex-col gap-1">
-                    <span className="text-xs font-bold uppercase opacity-60">Observación</span>
-                    <textarea
-                      value={form.observacion || ''}
-                      onChange={(e) => setForm({ ...form, observacion: e.target.value }) }
-                      className="rounded-lg bg-[#F5F5F5] px-3 py-2 text-sm resize-none"
-                      rows={3}
-                      placeholder="Cumpleaños, mesa cerca a la ventana..."
-                    />
-                  </label>
-                </div>
-              </div>
-              {errorCrear && (
-                <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
-                  {errorCrear}
-                </p>
-              )}
-              <div className="flex justify-end gap-3 mt-4">
-                <button
-                  type="button"
-                  onClick={() => setModal(false)}
-                  className="rounded-xl bg-[#F5F5F5] px-5 py-2.5 text-sm font-semibold hover:bg-[#D9D9D9]"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="submit"
-                  disabled={guardando}
-                  className="rounded-xl bg-[#A61E22] px-6 py-2.5 text-sm font-semibold text-white hover:bg-[#7F1518] disabled:opacity-60"
-                >
-                  {guardando ? 'Guardando…' : 'Crear'}
-                </button>
-              </div>
-            </form>
           </div>
         </div>
       )}

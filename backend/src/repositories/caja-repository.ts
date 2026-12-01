@@ -10,7 +10,6 @@ export interface Caja {
   estadoRegistro: 'A' | 'I';
   turnoId: number | null;
   montoSistema: number | null;
-  cierrePendiente: boolean;
   netoPorMedio: { medio: string; total: number }[];
 }
 
@@ -28,18 +27,6 @@ export interface TurnoCaja {
   usuarioId: number;
   montoSistema: number;
   situacion: 'A' | 'P' | 'C';
-}
-
-export interface CierrePendiente {
-  id: number;
-  cajaId: number;
-  cajaNombre: string;
-  cajero: string;
-  fechaSolicitud: string;
-  montoSistema: number;
-  montoDeclarado: number;
-  diferencia: number;
-  observacion: string | null;
 }
 
 export interface CajaResponse {
@@ -66,7 +53,7 @@ export async function listarCajas(): Promise<Caja[]> {
     supabase
       .from('apertura_caja')
       .select('id_aperturacaja, id_caja, situacion, monto_sistema')
-      .in('situacion', ['A', 'P'])
+      .eq('situacion', 'A')
       .eq('estado', 'A'),
   ]);
   if (error || turnosError) {
@@ -121,7 +108,6 @@ export async function listarCajas(): Promise<Caja[]> {
     montoSistema: turnoPorCaja.has(Number(r['id_caja']))
       ? Number(turnoPorCaja.get(Number(r['id_caja']))?.['monto_sistema'] ?? 0)
       : null,
-    cierrePendiente: turnoPorCaja.get(Number(r['id_caja']))?.['situacion'] === 'P',
     netoPorMedio: Array.from(
       totalsByTurn.get(Number(turnoPorCaja.get(Number(r['id_caja']))?.['id_aperturacaja'])) ?? new Map<string, number>(),
       ([medio, monto]) => ({ medio, total: monto }),
@@ -1080,18 +1066,6 @@ export async function cobrarAtomicMixto(args: {
   };
 }
 
-/** S5: el supervisor rechaza el arqueo; el cajero re-cuenta. */
-export async function rechazarCierreCaja(args: {
-  aperturaId: number;
-  supervisorId: number;
-}): Promise<void> {
-  const { error } = await supabase.rpc('fn_rechazar_cierre_caja', {
-    p_apertura: args.aperturaId,
-    p_supervisor: args.supervisorId,
-  });
-  if (error) throw new Error(error.message);
-}
-
 /* ------------------------- T17: comprobante (boleta/factura) ------------------------- */
 
 export interface ComprobanteDeliveryInfo {
@@ -1800,8 +1774,6 @@ export async function solicitarCierreArqueo(args: {
   declarado: number;
   diferencia: number;
   resultado: 'CUADRADA' | 'SOBRANTE' | 'FALTANTE';
-  idIncidencia: number | null;
-  requiereSupervisor: boolean;
 }> {
   const { data, error } = await supabase.rpc('fn_solicitar_cierre_arqueo', {
     p_apertura: args.aperturaId,
@@ -1824,66 +1796,7 @@ export async function solicitarCierreArqueo(args: {
     resultado: (['CUADRADA', 'SOBRANTE', 'FALTANTE'].find(
       (x) => x === String(row['resultado'] ?? ''),
     ) ?? 'FALTANTE') as 'CUADRADA' | 'SOBRANTE' | 'FALTANTE',
-    idIncidencia: row['id_incidencia'] == null ? null : Number(row['id_incidencia']),
-    requiereSupervisor: row['requiere_supervisor'] === true,
   };
-}
-
-export interface IncidenciaCaja {
-  id: number;
-  aperturaId: number;
-  cajaId: number;
-  cajeroId: number;
-  diferencia: number;
-  nivel: 'MEDIA' | 'CRITICA';
-  estado: 'PENDIENTE' | 'EN_REVISION' | 'JUSTIFICADA' | 'CERRADA';
-  motivo: string;
-  resueltaPor: number | null;
-  fecha: string;
-}
-
-export async function listarIncidencias(pendientesSolo: boolean): Promise<IncidenciaCaja[]> {
-  let query = supabase
-    .from('incidencia_caja')
-    .select('id, id_aperturacaja, id_caja, id_cajero, diferencia, nivel, estado, motivo, resuelta_por, feccre')
-    .order('feccre', { ascending: false });
-  if (pendientesSolo) {
-    query = query.in('estado', ['PENDIENTE', 'EN_REVISION']);
-  }
-  const { data, error } = await query;
-  if (error) throw new Error(`DB_LIST_FAIL: ${error.message}`);
-  return ((data ?? []) as unknown as Record<string, unknown>[]).map((r) => ({
-    id: Number(r['id']),
-    aperturaId: Number(r['id_aperturacaja']),
-    cajaId: Number(r['id_caja']),
-    cajeroId: Number(r['id_cajero']),
-    diferencia: Number(r['diferencia'] ?? 0),
-    nivel: (String(r['nivel']) === 'CRITICA' ? 'CRITICA' : 'MEDIA') as 'MEDIA' | 'CRITICA',
-    estado: String(r['estado']) as IncidenciaCaja['estado'],
-    motivo: String(r['motivo'] ?? ''),
-    resueltaPor: r['resuelta_por'] == null ? null : Number(r['resuelta_por']),
-    fecha: new Date(String(r['feccre'])).toISOString(),
-  }));
-}
-
-export async function resolverIncidencia(args: {
-  id: number;
-  estado: 'EN_REVISION' | 'JUSTIFICADA' | 'CERRADA';
-  resueltaPor: number;
-  comentario: string;
-}): Promise<void> {
-  const { error } = await supabase
-    .from('incidencia_caja')
-    .update({
-      estado: args.estado,
-      resuelta_por: args.resueltaPor,
-      resuelta_en: new Date().toISOString(),
-      comentario_resolucion: args.comentario,
-      fecmod: new Date().toISOString(),
-      usumod: 'SYSTEM',
-    })
-    .eq('id', args.id);
-  if (error) throw new Error(`DB_UPDATE_FAIL: ${error.message}`);
 }
 
 /** S3: cobro individual y estado real de liquidación tras el cierre automático. */
@@ -2036,75 +1949,6 @@ export async function solicitarCierreCaja(args: {
   };
 }
 
-export async function confirmarCierreCaja(args: {
-  aperturaId: number;
-  supervisorId: number;
-}): Promise<CierreResultado> {
-  const { data, error } = await supabase.rpc('fn_confirmar_cierre_caja', {
-    p_apertura: args.aperturaId,
-    p_supervisor: args.supervisorId,
-  });
-  if (error) {
-    throw new Error(error.message);
-  }
-  const row = (Array.isArray(data) ? data[0] : data) as Record<string, unknown> | null;
-  if (!row) {
-    throw new Error('CIERRE_SIN_RESULTADO');
-  }
-  const diferencia = Number(row['diferencia'] ?? 0);
-  return {
-    sistema: Number(row['sistema'] ?? 0),
-    declarado: Number(row['declarado'] ?? 0),
-    diferencia,
-    resultado: diferencia === 0 ? 'CUADRADO' : diferencia > 0 ? 'SOBRANTE' : 'FALTANTE',
-  };
-}
-
-export async function listarCierresPendientes(): Promise<CierrePendiente[]> {
-  const { data, error } = await supabase
-    .from('apertura_caja')
-    .select('id_aperturacaja, id_caja, id_usuario, f_solicitud_cierre, monto_sistema, monto_declarado, diferencia, observacion')
-    .eq('situacion', 'P')
-    .eq('estado', 'A')
-    .order('f_solicitud_cierre', { ascending: true });
-  if (error) {
-    throw new Error(`DB_LIST_FAIL: ${error.message}`);
-  }
-  const rows = (data ?? []) as unknown as Record<string, unknown>[];
-  if (rows.length === 0) {
-    return [];
-  }
-
-  const cajaIds = Array.from(new Set(rows.map((row) => Number(row['id_caja']))));
-  const usuarioIds = Array.from(new Set(rows.map((row) => Number(row['id_usuario']))));
-  const [{ data: cajas, error: cajasError }, usuarios] = await Promise.all([
-    supabase.from('caja').select('id_caja, n_caja').in('id_caja', cajaIds),
-    logeoUsuario(usuarioIds),
-  ]);
-  if (cajasError) {
-    throw new Error(`DB_GET_FAIL: ${cajasError.message}`);
-  }
-  const cajaNombre = new Map(
-    ((cajas ?? []) as unknown as Record<string, unknown>[]).map((row) => [
-      Number(row['id_caja']),
-      String(row['n_caja'] ?? ''),
-    ]),
-  );
-  return rows.map((row) => ({
-    id: Number(row['id_aperturacaja']),
-    cajaId: Number(row['id_caja']),
-    cajaNombre: cajaNombre.get(Number(row['id_caja'])) ?? `Caja ${row['id_caja']}`,
-    cajero: usuarios.get(Number(row['id_usuario'])) ?? '',
-    fechaSolicitud: row['f_solicitud_cierre']
-      ? new Date(String(row['f_solicitud_cierre'])).toISOString()
-      : '',
-    montoSistema: Number(row['monto_sistema'] ?? 0),
-    montoDeclarado: Number(row['monto_declarado'] ?? 0),
-    diferencia: Number(row['diferencia'] ?? 0),
-    observacion: row['observacion'] ? String(row['observacion']) : null,
-  }));
-}
-
 /** Reporte Z de un turno (abierto o cerrado). */
 export async function reporteZ(aperturaId: number): Promise<ReporteZ | null> {
   const { data, error } = await supabase
@@ -2201,13 +2045,6 @@ export interface ActaCierre {
   situacion: 'A' | 'P' | 'C';
   observacion: string | null;
   conteo: { valor: number; tipo: string; cantidad: number }[];
-  incidencia: {
-    id: number;
-    nivel: 'MEDIA' | 'CRITICA';
-    estado: string;
-    motivo: string;
-    comentarioResolucion: string | null;
-  } | null;
 }
 
 /** S5: datos completos del acta de cierre (Z) de un turno. */
@@ -2221,26 +2058,18 @@ export async function actaCierre(aperturaId: number): Promise<ActaCierre | null>
   const row = (data ?? null) as unknown as Record<string, unknown> | null;
   if (!row) return null;
 
-  const [conteo, incidenciaRes, validador] = await Promise.all([
+  const [conteo, validador] = await Promise.all([
     supabase
       .from('arqueo_denominacion')
       .select('valor, tipo, cantidad')
       .eq('id_aperturacaja', apertureIdSafe(aperturaId))
       .order('valor', { ascending: false }),
-    supabase
-      .from('incidencia_caja')
-      .select('id, nivel, estado, motivo, comentario_resolucion')
-      .eq('id_aperturacaja', apertureIdSafe(aperturaId))
-      .order('feccre', { ascending: false })
-      .limit(1)
-      .maybeSingle(),
     Number(row['id_usuariocierre'] ?? 0)
       ? logeoUsuarioMax([Number(row['id_usuariocierre'])])
       : Promise.resolve(new Map<number, string>()),
   ]);
 
   const conteoRows = ((conteo?.data ?? []) as unknown as Record<string, unknown>[]);
-  const incidenciaRow = (incidenciaRes?.data ?? null) as unknown as Record<string, unknown> | null;
   const personal = (row['usuario'] ?? null) as Record<string, unknown> | null;
   const empleado = (personal?.['empleado'] ?? null) as Record<string, unknown> | null;
   const persona = (empleado?.['persona'] ?? null) as Record<string, unknown> | null;
@@ -2269,17 +2098,6 @@ export async function actaCierre(aperturaId: number): Promise<ActaCierre | null>
       tipo: String(d['tipo'] ?? 'BILLETE'),
       cantidad: Number(d['cantidad'] ?? 0),
     })),
-    incidencia: incidenciaRow
-      ? {
-          id: Number(incidenciaRow['id'] ?? 0),
-          nivel: (String(incidenciaRow['nivel']) === 'CRITICA' ? 'CRITICA' : 'MEDIA') as 'MEDIA' | 'CRITICA',
-          estado: String(incidenciaRow['estado'] ?? ''),
-          motivo: String(incidenciaRow['motivo'] ?? ''),
-          comentarioResolucion: incidenciaRow['comentario_resolucion'] == null
-            ? null
-            : String(incidenciaRow['comentario_resolucion']),
-        }
-      : null,
   };
 }
 
@@ -2312,8 +2130,6 @@ export interface DiferenciaReporteRow {
   dineroContado: number;
   diferencia: number;
   resultado: 'CUADRADA' | 'SOBRANTE' | 'FALTANTE';
-  incidenciaEstado: string | null;
-  incidenciaNivel: string | null;
 }
 
 /** S5: reporte de diferencias de turnos cerrados. */
@@ -2328,22 +2144,8 @@ export async function reporteDiferencias(): Promise<DiferenciaReporteRow[]> {
   if (error) throw new Error(`DB_LIST_FAIL: ${error.message}`);
   const rows = (data ?? []) as unknown as Record<string, unknown>[];
   if (rows.length === 0) return [];
-
-  const { data: incs, error: errInc } = await supabase
-    .from('incidencia_caja')
-    .select('id_aperturacaja, nivel, estado')
-    .in('id_aperturacaja', rows.map((r) => Number(r['id_aperturacaja'])));
-  if (errInc) throw new Error(`DB_LIST_FAIL: ${errInc.message}`);
-  const mapaInc = new Map<number, { nivel: string; estado: string }>();
-  for (const i of (incs ?? []) as unknown as Record<string, unknown>[]) {
-    mapaInc.set(Number(i['id_aperturacaja']), {
-      nivel: String(i['nivel'] ?? ''),
-      estado: String(i['estado'] ?? ''),
-    });
-  }
   return rows.map((r) => {
     const diferencia = Number(r['diferencia'] ?? 0);
-    const inc = mapaInc.get(Number(r['id_aperturacaja']));
     const persona = (r['usuario'] ?? null) as Record<string, unknown> | null;
     const caja = (r['caja'] ?? null) as Record<string, unknown> | null;
     return {
@@ -2355,8 +2157,6 @@ export async function reporteDiferencias(): Promise<DiferenciaReporteRow[]> {
       dineroContado: Number(r['monto_declarado'] ?? 0),
       diferencia,
       resultado: diferencia === 0 ? 'CUADRADA' : diferencia > 0 ? 'SOBRANTE' : 'FALTANTE',
-      incidenciaEstado: inc?.estado ?? null,
-      incidenciaNivel: inc?.nivel ?? null,
     };
   });
 }
@@ -2368,7 +2168,6 @@ export interface HistorialCajeroRow {
   totalSobrantes: number;
   totalFaltantes: number;
   diferenciaAcumulada: number;
-  incidencias: number;
 }
 
 /** S5: historial de arqueos por cajero. */
@@ -2392,17 +2191,6 @@ export async function historialCajero(): Promise<HistorialCajeroRow[]> {
     porCajero.set(cajeroId, prev);
   }
 
-  const { data: incs, error: errInc } = await supabase
-    .from('incidencia_caja')
-    .select('id_cajero')
-    .in('id_cajero', Array.from(porCajero.keys()));
-  if (errInc) throw new Error('DB_LIST_FAIL: ' + errInc.message);
-  const incidPor = new Map<number, number>();
-  for (const i of (incs ?? []) as unknown as Record<string, unknown>[]) {
-    const k = Number(i['id_cajero'] ?? 0);
-    incidPor.set(k, (incidPor.get(k) ?? 0) + 1);
-  }
-
   const out: HistorialCajeroRow[] = [];
   for (const [cajeroId, agg] of porCajero) {
     const base = rows.find((r) => Number(r['id_usuario']) === cajeroId);
@@ -2414,7 +2202,6 @@ export async function historialCajero(): Promise<HistorialCajeroRow[]> {
       totalSobrantes: agg.sobrantes,
       totalFaltantes: agg.faltantes,
       diferenciaAcumulada: agg.sobrantes - agg.faltantes,
-      incidencias: incidPor.get(cajeroId) ?? 0,
     });
   }
   return out.sort((a, b) => b.arqueos - a.arqueos);

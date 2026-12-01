@@ -11,7 +11,6 @@ async function prepararSesionCliente(page: import('@playwright/test').Page): Pro
       id: 42,
       nombre: 'Cliente de prueba',
       email: 'cliente@example.test',
-      puntos: 0,
     }));
     sessionStorage.setItem('chifa.cliente.mesa', '3');
   });
@@ -429,7 +428,6 @@ test('una visita pagada persistida no redirige el inicio al consumo anterior des
       id: 42,
       nombre: 'Cliente de prueba',
       email: 'cliente@example.test',
-      puntos: 0,
     }));
     localStorage.setItem('chifa.cliente.visita-pagada.42', JSON.stringify({
       clienteId: 42,

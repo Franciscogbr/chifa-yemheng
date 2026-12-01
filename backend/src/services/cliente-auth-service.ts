@@ -16,7 +16,7 @@ interface GoogleTokenInfo {
 
 export interface ClienteAuthResult {
   token: string;
-  cliente: { id: number; nombre: string; email: string; puntos: number };
+  cliente: { id: number; nombre: string; email: string };
 }
 
 export class ClienteAuthError extends Error {
@@ -43,7 +43,7 @@ async function crearSesionCliente(
   let cliente = await buscarClienteActivoPorPersona(idPersona);
   if (!cliente) {
     const idCliente = await crearClienteGmail(idPersona, 'CLIENTE', ip ?? '');
-    cliente = { id_cliente: idCliente, puntos: 0 };
+    cliente = { id_cliente: idCliente };
   }
 
   const nombreCompleto = [persona.nombre, persona.ap_paterno, persona.ap_materno].filter(Boolean).join(' ').trim() || email;
@@ -57,7 +57,7 @@ async function crearSesionCliente(
 
   return {
     token,
-    cliente: { id: cliente.id_cliente, nombre: nombreCompleto, email, puntos: cliente.puntos },
+    cliente: { id: cliente.id_cliente, nombre: nombreCompleto, email },
   };
 }
 
@@ -104,7 +104,7 @@ export async function clienteEmailLoginService(accessToken: string, ip?: string)
   return crearSesionCliente(user.email, primerNombre || nombre, apellidos.join(' ') || null, ip);
 }
 
-export async function clienteSesionService(token: string): Promise<{ id: number; nombre: string; email: string; puntos: number }> {
+export async function clienteSesionService(token: string): Promise<{ id: number; nombre: string; email: string }> {
   let decoded: unknown;
   try {
     decoded = jwt.verify(token, env.JWT_SECRET);
@@ -119,18 +119,18 @@ export async function clienteSesionService(token: string): Promise<{ id: number;
   const { supabase } = await import('../config/supabase.js');
   const { data, error } = await supabase
     .from('cliente')
-    .select('id_cliente, puntos, estado, persona(nombre, ap_paterno, ap_materno, email)')
+    .select('id_cliente, estado, persona(nombre, ap_paterno, ap_materno, email)')
     .eq('id_cliente', v['sub'])
     .maybeSingle();
   if (error || !data) {
     throw new ClienteAuthError('NOT_FOUND');
   }
-  const row = data as unknown as { id_cliente: number; puntos: number; estado: string; persona: { nombre: string; ap_paterno: string | null; ap_materno: string | null; email: string | null } | null };
+  const row = data as unknown as { id_cliente: number; estado: string; persona: { nombre: string; ap_paterno: string | null; ap_materno: string | null; email: string | null } | null };
   if (row.estado !== 'A') {
     throw new ClienteAuthError('INACTIVO');
   }
   const nombre = row.persona ? [row.persona.nombre, row.persona.ap_paterno, row.persona.ap_materno].filter(Boolean).join(' ').trim() : '';
-  return { id: row.id_cliente, nombre: nombre || (v['email'] as string), email: row.persona?.email ?? (v['email'] as string), puntos: row.puntos ?? 0 };
+  return { id: row.id_cliente, nombre: nombre || (v['email'] as string), email: row.persona?.email ?? (v['email'] as string) };
 }
 
 export async function clienteLogoutService(clienteId: number, email: string, ip?: string): Promise<void> {

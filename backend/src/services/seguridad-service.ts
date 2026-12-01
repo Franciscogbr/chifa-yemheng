@@ -11,6 +11,7 @@ import {
   listarRoles,
   listarUsuarios,
   listarTiposUsuario,
+  listarEmpleadosSinUsuario,
   listarPermisosDeRol,
 } from '../repositories/seguridad-repository.js';
 import { SeguridadError } from '../models/seguridad.js';
@@ -20,6 +21,9 @@ export async function listarUsuariosService(q: UsuarioQuery) {
 }
 export async function listarTiposUsuarioService() {
   return listarTiposUsuario();
+}
+export async function listarEmpleadosSinUsuarioService() {
+  return listarEmpleadosSinUsuario();
 }
 export async function crearUsuarioService(input: UsuarioCreate, actor: SeguridadActor, pc?: string) {
   try { return await crearUsuario(input, actor, pc); }

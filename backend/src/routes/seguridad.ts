@@ -4,6 +4,7 @@ import {
   getRoles,
   getUsuarios,
   getTiposUsuario,
+  getEmpleadosSinUsuario,
   getPermisosDeRol,
   postRol,
   postUsuario,
@@ -22,6 +23,7 @@ export const seguridadRouter = Router();
 seguridadRouter.use(authGuard);
 seguridadRouter.get('/usuarios', requirePermisos('SEG_USUARIO'), asyncHandler(getUsuarios));
 seguridadRouter.get('/tipos-usuario', requirePermisos('SEG_USUARIO'), asyncHandler(getTiposUsuario));
+seguridadRouter.get('/empleados-disponibles', requirePermisos('SEG_USUARIO'), asyncHandler(getEmpleadosSinUsuario));
 seguridadRouter.post('/usuarios', requirePermisos('SEG_USUARIO'), asyncHandler(postUsuario));
 seguridadRouter.put('/usuarios/:id', requirePermisos('SEG_USUARIO'), asyncHandler(putUsuario));
 seguridadRouter.post('/usuarios/:id/desbloquear', requirePermisos('SEG_USUARIO'), asyncHandler(postDesbloquearUsuario));

@@ -5,9 +5,9 @@
 ### GET / — `CLI_VER`
 - Query: `page` (def 1), `limit` (1..100, def 20), `buscar` (nombre/razón/
   documento/correo, ilike), `tipo` (`N`|`J`), `estado` (`A`|`I`),
-  `orden` (`puntos`|`alpha`|`recientes`, def `recientes`).
+  `orden` (`alpha`|`recientes`, def `recientes`).
 - 200: `{ data: [{ id, tipo, nombre, documento, tipoDoc, telefono,
-  correo, distrito, direccion, puntos, estado }], page, limit, total }`.
+  correo, distrito, direccion, estado }], page, limit, total }`.
 
 ### GET /:id — `CLI_VER` · 404 si no existe.
 

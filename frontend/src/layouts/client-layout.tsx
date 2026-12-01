@@ -26,17 +26,56 @@ export default function ClientLayout() {
   const [moreOpen, setMoreOpen] = useState(false);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const [presenceError, setPresenceError] = useState<string | null>(null);
+  const [saliendoDeMesa, setSaliendoDeMesa] = useState(false);
   const [visita, setVisita] = useState<VisitaSesion | null>(
     () => cliente?.id == null ? null : leerVisitaSesion(cliente.id),
   );
   const isLoginPage = pathname === '/cliente/login';
+  const retirarVisitaSinConsumo = async (): Promise<boolean> => {
+    if (modo !== 'local' || !mesaId || !token) return true;
+    setSaliendoDeMesa(true);
+    setPresenceError(null);
+    try {
+      const response = await fetch(`${API_URL}/cliente/pedidos/retirarse`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ mesaId: Number(mesaId) }),
+      });
+      if (response.ok) return true;
+      const body = await response.json().catch(() => ({})) as { error?: string };
+      if (body.error === 'TIENE_CONSUMO') {
+        setPresenceError('Tu cuenta tiene consumo y debe permanecer activa hasta que pagues en caja.');
+        return false;
+      }
+      if (
+        body.error === 'NO_COMANDA_ACTIVA' ||
+        body.error === 'NO_PARTICIPANTE' ||
+        body.error === 'PARTICIPANTE_RETIRADO'
+      ) {
+        return true;
+      }
+      setPresenceError(body.error ?? 'No se pudo registrar tu salida de la mesa. Inténtalo nuevamente.');
+      return false;
+    } catch (error) {
+      setPresenceError(
+        error instanceof Error
+          ? error.message
+          : 'No se pudo registrar tu salida de la mesa. Inténtalo nuevamente.',
+      );
+      return false;
+    } finally {
+      setSaliendoDeMesa(false);
+    }
+  };
   const out = async () => {
+    if (!(await retirarVisitaSinConsumo())) return;
     await logoutCliente();
     setMesaId('');
     limpiarModoCliente();
     nav('/');
   };
-  const cambiarModoCliente = () => {
+  const cambiarModoCliente = async () => {
+    if (!(await retirarVisitaSinConsumo())) return;
     if (cliente?.id != null) limpiarVisitaSesion(cliente.id);
     setVisita(null);
     clear();
@@ -136,16 +175,25 @@ export default function ClientLayout() {
           `${API_URL}/cliente/pedidos/comanda?mesaId=${mesaNumero}${pedidoIdQuery}`,
           { headers: { Authorization: `Bearer ${token}` } },
         );
-        const body = await response.json() as {
+        let body = await response.json() as {
           error?: string;
+          id?: number;
           participantes?: { clienteId: number; presente?: boolean }[];
         };
+        let responseActual = response;
+        if (response.ok && pedidoIdVisita != null && body.id == null) {
+          responseActual = await fetch(
+            `${API_URL}/cliente/pedidos/comanda?mesaId=${mesaNumero}`,
+            { headers: { Authorization: `Bearer ${token}` } },
+          );
+          body = await responseActual.json() as typeof body;
+        }
         if (cancelado) return;
-        if (response.status === 401) {
+        if (responseActual.status === 401) {
           void logoutCliente();
           return;
         }
-        if (!response.ok) {
+        if (!responseActual.ok) {
           if (body.error === 'PARTICIPANTE_RETIRADO') {
             finalizarEnMiConsumo();
             return;
@@ -159,25 +207,6 @@ export default function ClientLayout() {
           return;
         }
 
-        if (!yo && pedidoIdVisita != null) {
-          const cuentaResponse = await fetch(
-            `${API_URL}/cliente/pedidos/${pedidoIdVisita}/mi-cuenta`,
-            { headers: { Authorization: `Bearer ${token}` } },
-          );
-          if (cancelado) return;
-          if (cuentaResponse.status === 401) {
-            void logoutCliente();
-            return;
-          }
-          if (!cuentaResponse.ok) {
-            throw new Error('No se pudo confirmar el estado de tu cuenta.');
-          }
-          const cuenta = await cuentaResponse.json() as { presente?: boolean };
-          if (cuenta.presente === false) {
-            finalizarEnMiConsumo();
-            return;
-          }
-        }
         setPresenceError(null);
       } catch {
         if (!cancelado) {
@@ -190,9 +219,21 @@ export default function ClientLayout() {
 
     void revisarPresencia();
     const timer = window.setInterval(() => void revisarPresencia(), 30_000);
+    const reportarSalidaDePagina = () => {
+      void fetch(`${API_URL}/cliente/pedidos/retirarse`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ mesaId: mesaNumero }),
+        keepalive: true,
+      }).catch((error: unknown) => {
+        console.error('No se pudo notificar la salida de la mesa.', error);
+      });
+    };
+    window.addEventListener('pagehide', reportarSalidaDePagina);
     return () => {
       cancelado = true;
       window.clearInterval(timer);
+      window.removeEventListener('pagehide', reportarSalidaDePagina);
     };
   }, [cliente?.id, logoutCliente, mesaId, modo, nav, token, visita?.estado]);
 
@@ -225,10 +266,11 @@ export default function ClientLayout() {
                   <button
                     type="button"
                     className="y-client-mode-switch"
-                    onClick={cambiarModoCliente}
+                    onClick={() => void cambiarModoCliente()}
+                    disabled={saliendoDeMesa}
                   >
                     <DoorOpen size={19} aria-hidden="true" />
-                    <span>Cambiar de modo</span>
+                    <span>{saliendoDeMesa ? 'Saliendo…' : 'Cambiar de modo'}</span>
                   </button>
                 )}
                 {!cliente && (
@@ -265,6 +307,7 @@ export default function ClientLayout() {
                         <button
                           type="button"
                           role="menuitem"
+                          disabled={saliendoDeMesa}
                           onClick={() => void out()}
                         >
                           <LogOut size={16} aria-hidden="true" />

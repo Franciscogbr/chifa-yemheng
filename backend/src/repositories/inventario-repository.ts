@@ -238,7 +238,7 @@ export async function actualizarEstadoReceta(
 export async function getStockInsumos(q: StockQuery): Promise<StockInsumo[]> {
   let query = supabase
     .from('producto')
-    .select('id_producto, n_producto, tipo_producto, id_categoriaproducto, clasificacion, stock_actual, controla_stock, id_unidad, categoria_producto(n_categoriaproducto), unidad_medida(n_unidad)')
+    .select('id_producto, n_producto, tipo_producto, id_categoriaproducto, clasificacion, stock_actual, controla_stock, id_unidad, categoria_producto!fk_producto_categoria(n_categoriaproducto), unidad_medida(n_unidad)')
     .eq('estado', 'A')
     .eq('tipo_producto', 'I');
 
