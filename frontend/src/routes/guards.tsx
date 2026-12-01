@@ -209,6 +209,13 @@ export function ClienteAuthGuard({ children }: { children: ReactNode }) {
   return <>{children}</>;
 }
 
+/** La guía pública de QR solo está disponible antes de iniciar sesión. */
+export function ClienteGuestGuard({ children }: { children: ReactNode }) {
+  const { cliente } = useClienteAuth();
+  if (cliente) return <Navigate to="/cliente/inicio" replace />;
+  return <>{children}</>;
+}
+
 /** Restringe las rutas del cliente a la experiencia elegida tras iniciar sesión. */
 export function ClienteFlowGuard({
   modoPermitido,

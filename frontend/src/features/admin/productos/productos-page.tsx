@@ -46,6 +46,8 @@ export function ProductosPage() {
   const [total, setTotal] = useState(0);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [errorEstado, setErrorEstado] = useState<string | null>(null);
+  const [actualizandoEstadoIds, setActualizandoEstadoIds] = useState<Set<number>>(() => new Set());
   const [categorias, setCategorias] = useState<CategoriaOpcion[]>([]);
   const [clasificaciones, setClasificaciones] = useState<string[]>([]);
   const [unidades, setUnidades] = useState<{ id: number; nombre: string }[]>([]);
@@ -94,7 +96,6 @@ export function ProductosPage() {
 
   const totalPaginas = Math.max(1, Math.ceil(total / LIMITE));
   const disponibles = datos.filter((d) => d.disponible && d.estado === 'A').length;
-  const categoriasFiltro = categorias.filter((c) => !filtroTipo || c.tipoProducto === filtroTipo);
   const categoriasForm = categorias.filter((c) => c.tipoProducto === form.tipo);
 
   const abrirNuevo = () => {
@@ -148,29 +149,26 @@ export function ProductosPage() {
     });
   };
 
-  const cambiarFiltroTipo = (tipo: TipoProducto | '') => {
+  const cambiarFiltroProducto = (valor: string) => {
+    const [seleccion, id] = valor.split(':');
+    let tipo: TipoProducto | '' = '';
+    let categoriaId: number | '' = '';
+
+    if (seleccion === 'tipo' && (id === 'P' || id === 'B' || id === 'I')) {
+      tipo = id;
+    } else if (seleccion === 'categoria') {
+      categoriaId = Number(id);
+      tipo = categorias.find((c) => c.id === categoriaId)?.tipoProducto ?? '';
+    }
+
     setFiltroTipo(tipo);
-    setFiltroClasificacion('');
+    setCategoria(categoriaId);
+    if (tipo !== 'I') {
+      setFiltroClasificacion('');
+    }
     if (tipo === 'I') {
       setDisponible('');
     }
-    if (
-      categoria !== '' &&
-      !categorias.some((categoriaOpcion) => categoriaOpcion.id === categoria && (!tipo || categoriaOpcion.tipoProducto === tipo))
-    ) {
-      setCategoria('');
-    }
-    setPage(1);
-  };
-
-  const limpiarFiltros = () => {
-    setNombre('');
-    setBusqueda('');
-    setCategoria('');
-    setEstado('');
-    setDisponible('');
-    setFiltroTipo('');
-    setFiltroClasificacion('');
     setPage(1);
   };
 
@@ -230,11 +228,30 @@ export function ProductosPage() {
   };
 
   const toggleEstado = async (p: Producto) => {
+    if (actualizandoEstadoIds.has(p.id)) {
+      return;
+    }
+
+    const nuevoEstado = p.estado === 'A' ? 'I' : 'A';
+    setErrorEstado(null);
+    setActualizandoEstadoIds((ids) => new Set(ids).add(p.id));
+    setDatos((productos) =>
+      productos.map((producto) => (producto.id === p.id ? { ...producto, estado: nuevoEstado } : producto)),
+    );
+
     try {
-      await cambiarEstadoProducto(p.id, p.estado === 'A' ? 'I' : 'A');
-      await cargar();
+      await cambiarEstadoProducto(p.id, nuevoEstado);
     } catch {
-      setError('No se pudo cambiar el estado.');
+      setDatos((productos) =>
+        productos.map((producto) => (producto.id === p.id ? { ...producto, estado: p.estado } : producto)),
+      );
+      setErrorEstado('No se pudo cambiar el estado. Se restauró el valor anterior.');
+    } finally {
+      setActualizandoEstadoIds((ids) => {
+        const siguientes = new Set(ids);
+        siguientes.delete(p.id);
+        return siguientes;
+      });
     }
   };
 
@@ -302,19 +319,38 @@ export function ProductosPage() {
           </button>
         </div>
         <select
-          value={categoria}
-          onChange={(e) => {
-            setCategoria(e.target.value === '' ? '' : Number(e.target.value));
-            setPage(1);
-          }}
+          value={categoria !== '' ? `categoria:${categoria}` : filtroTipo ? `tipo:${filtroTipo}` : ''}
+          onChange={(e) => cambiarFiltroProducto(e.target.value)}
+          aria-label="Tipo y categoría"
           className="cursor-pointer rounded-xl bg-[#F5F5F5] px-3.5 py-2.5 text-sm outline-none lg:col-span-3"
         >
-          <option value="">Todas las categorías ({categorias.length})</option>
-          {categoriasFiltro.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.nombre}
-            </option>
-          ))}
+          <option value="">Todos los tipos y categorías</option>
+          {TIPOS.map((t) => {
+            const categoriasTipo = categorias.filter((c) => c.tipoProducto === t.valor);
+            const todosLabel =
+              t.valor === 'P' ? 'Todos los preparados' : t.valor === 'B' ? 'Todas las bebidas' : 'Todos los insumos';
+            return (
+              <optgroup key={t.valor} label={t.label}>
+                <option value={`tipo:${t.valor}`}>{todosLabel}</option>
+                {categoriasTipo.map((c) => (
+                  <option key={c.id} value={`categoria:${c.id}`}>
+                    {c.nombre}
+                  </option>
+                ))}
+              </optgroup>
+            );
+          })}
+          {categorias.some((c) => c.tipoProducto === null) && (
+            <optgroup label="Sin tipo asignado">
+              {categorias
+                .filter((c) => c.tipoProducto === null)
+                .map((c) => (
+                  <option key={c.id} value={`categoria:${c.id}`}>
+                    {c.nombre}
+                  </option>
+                ))}
+            </optgroup>
+          )}
         </select>
         <select
           value={estado}
@@ -342,18 +378,6 @@ export function ProductosPage() {
             <option value="N">No disponible</option>
           </select>
         )}
-        <select
-          value={filtroTipo}
-          onChange={(e) => cambiarFiltroTipo(e.target.value as TipoProducto | '')}
-          className="cursor-pointer rounded-xl bg-[#F5F5F5] px-3.5 py-2.5 text-sm outline-none lg:col-span-2"
-        >
-          <option value="">Tipo: Todos</option>
-          {TIPOS.map((t) => (
-            <option key={t.valor} value={t.valor}>
-              {t.label}
-            </option>
-          ))}
-        </select>
         {filtroTipo === 'I' && (
           <select
             value={filtroClasificacion}
@@ -371,14 +395,13 @@ export function ProductosPage() {
             ))}
           </select>
         )}
-        <button
-          type="button"
-          onClick={limpiarFiltros}
-          className="rounded-xl px-3.5 py-2.5 text-sm font-semibold text-[#A61E22] hover:bg-[#F5F5F5] lg:col-span-2"
-        >
-          Limpiar filtros
-        </button>
       </div>
+
+      {errorEstado && (
+        <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+          {errorEstado}
+        </p>
+      )}
 
       {cargando ? (
         <Loading text="Cargando productos…" />
@@ -505,6 +528,7 @@ export function ProductosPage() {
                           <Toggle
                             activo={p.estado === 'A'}
                             titulo={p.estado === 'A' ? 'Desactivar' : 'Activar'}
+                            actualizando={actualizandoEstadoIds.has(p.id)}
                             onClick={() => void toggleEstado(p)}
                           />
                         </div>
@@ -576,6 +600,7 @@ export function ProductosPage() {
                     <Toggle
                       activo={p.estado === 'A'}
                       titulo={p.estado === 'A' ? 'Desactivar' : 'Activar'}
+                      actualizando={actualizandoEstadoIds.has(p.id)}
                       onClick={() => void toggleEstado(p)}
                     />
                   </div>
@@ -861,10 +886,24 @@ function etiquetaTipo(tipo: TipoProducto): string {
   return TIPOS.find((opcion) => opcion.valor === tipo)?.label ?? tipo;
 }
 
-function Toggle({ activo, titulo, onClick }: { activo: boolean; titulo: string; onClick: () => void }) {
+function Toggle({
+  activo,
+  titulo,
+  actualizando,
+  onClick,
+}: {
+  activo: boolean;
+  titulo: string;
+  actualizando: boolean;
+  onClick: () => void;
+}) {
   return (
     <button
       title={titulo}
+      aria-label={titulo}
+      aria-pressed={activo}
+      aria-busy={actualizando}
+      disabled={actualizando}
       onClick={onClick}
       className={`relative flex h-6 w-11 cursor-pointer items-center rounded-full p-0.5 transition-colors hover:brightness-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#A61E22]/50 dark:hover:brightness-110 ${
         activo ? 'bg-[#A61E22]' : 'bg-[#D9D9D9]'

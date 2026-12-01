@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, NavLink, Navigate, Outlet, useNavigate, useLocation } from 'react-router-dom';
 import { motion, useReducedMotion } from 'framer-motion';
-import { House, BookOpen, CalendarDays, User, LogOut, Ellipsis, Truck, ReceiptText, DoorOpen } from 'lucide-react';
+import { House, BookOpen, CalendarDays, User, LogOut, Ellipsis, Truck, ReceiptText, DoorOpen, ScanLine } from 'lucide-react';
 import { useClienteAuth } from '../features/cliente/auth/cliente-auth-context';
 import { limpiarModoCliente, limpiarQrValidado, useModoCliente } from '../features/cliente/auth/cliente-mode';
 import { useCart } from '../contexts/CartContext';
@@ -86,7 +86,6 @@ export default function ClientLayout() {
   };
   const irAlInicio = cliente ? '/cliente/inicio' : '/';
   const selectorInicial = Boolean(cliente && pathname === '/cliente/inicio' && !modo);
-  const enLanding = pathname === '/';
   const moreActive = ['/cliente/delivery', '/cliente/perfil', '/cliente/compras'].includes(pathname);
   const seguimientoMesaActivo = modo === 'local' && pathname.startsWith('/cliente/pedido/');
   const boletaActiva = Boolean(
@@ -245,10 +244,11 @@ export default function ClientLayout() {
           <header className="y-header">
             <div className="in">
               <Link to={visitaRestringida ? '/cliente/mi-consumo' : irAlInicio}><Logo /></Link>
-              {!visitaRestringida && !selectorInicial && !enLanding && (
+              {!visitaRestringida && !selectorInicial && (
                 <nav className="y-nav y-nav--client" aria-label="Navegación principal">
                   <NavLink to={irAlInicio} end className={cls}>Inicio</NavLink>
-                  {(!cliente || modo === 'local') && <NavLink to="/cliente/menu" className={cls}>Carta</NavLink>}
+                  {!cliente && <NavLink to="/cliente/qr" className={cls}>QR</NavLink>}
+                  <NavLink to="/cliente/menu" className={cls}>Carta</NavLink>
                   {cliente && modo === 'local' && mesaId && (
                     <NavLink
                       to="/cliente/mi-mesa"
@@ -257,8 +257,8 @@ export default function ClientLayout() {
                       Mi mesa
                     </NavLink>
                   )}
-                  {(!cliente || modo === 'casa') && <NavLink to="/cliente/reservas" className={cls}>Reservas</NavLink>}
-                  {(!cliente || modo === 'casa') && <NavLink to="/cliente/delivery" className={cls}>Delivery</NavLink>}
+                  <NavLink to="/cliente/reservas" className={cls}>Reservas</NavLink>
+                  <NavLink to="/cliente/delivery" className={cls}>Delivery</NavLink>
                 </nav>
               )}
               <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
@@ -351,10 +351,11 @@ export default function ClientLayout() {
           </NavLink>
         </nav>
       )}
-      {!isLoginPage && !visitaRestringida && !selectorInicial && !enLanding && (
+      {!isLoginPage && !visitaRestringida && !selectorInicial && (
         <nav className="y-bnav">
         <NavLink to={irAlInicio} end className={cls}><House size={20} /><span>Inicio</span></NavLink>
-        {(!cliente || modo === 'local') && <NavLink to="/cliente/menu" className={cls}><BookOpen size={20} /><span>Carta</span></NavLink>}
+        {!cliente && <NavLink to="/cliente/qr" className={cls}><ScanLine size={20} /><span>QR</span></NavLink>}
+        <NavLink to="/cliente/menu" className={cls}><BookOpen size={20} /><span>Carta</span></NavLink>
         {cliente && modo === 'local' && mesaId && (
           <NavLink
             to="/cliente/mi-mesa"
@@ -364,8 +365,9 @@ export default function ClientLayout() {
           </NavLink>
         )}
         {(!cliente || modo === 'casa') && <NavLink to="/cliente/reservas" className={cls}><CalendarDays size={20} /><span>Reservas</span></NavLink>}
-        {cliente && modo === 'casa' && <NavLink to="/cliente/delivery" className={cls}><Truck size={20} /><span>Delivery</span></NavLink>}
-        <div className="y-bnav-more">
+        {(!cliente || modo === 'casa') && <NavLink to="/cliente/delivery" className={cls}><Truck size={20} /><span>Delivery</span></NavLink>}
+        {cliente && (
+          <div className="y-bnav-more">
           <button
             type="button"
             className={`y-bnav-more-button${moreActive ? ' active' : ''}`}
@@ -379,11 +381,12 @@ export default function ClientLayout() {
           </button>
           {moreOpen && (
             <div className="y-bnav-more-menu" id="cliente-more-menu" aria-label="Más secciones">
-              {(!cliente || modo === 'casa') && <NavLink to="/cliente/delivery" className={cls} onClick={() => setMoreOpen(false)}><Truck size={18} /><span>Delivery</span></NavLink>}
-              {cliente && modo && <NavLink to="/cliente/perfil" state={{ returnTo: pathname }} className={cls} onClick={() => setMoreOpen(false)}><User size={18} /><span>Perfil</span></NavLink>}
+              {modo === 'casa' && <NavLink to="/cliente/delivery" className={cls} onClick={() => setMoreOpen(false)}><Truck size={18} /><span>Delivery</span></NavLink>}
+              {modo && <NavLink to="/cliente/perfil" state={{ returnTo: pathname }} className={cls} onClick={() => setMoreOpen(false)}><User size={18} /><span>Perfil</span></NavLink>}
             </div>
           )}
-        </div>
+          </div>
+        )}
         </nav>
       )}
     </div>

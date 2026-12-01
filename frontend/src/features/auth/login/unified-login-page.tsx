@@ -396,18 +396,18 @@ export function UnifiedLoginPage() {
               <span className="font-[Newsreader] text-base text-[#ffdcc3]">益 恒</span>
               <span className="h-1 w-1 rounded-full bg-[#d97707]" />
               <span className="text-xs font-semibold tracking-widest text-[#ffb77d] uppercase">
-                Un acceso para todos
+                Sabores al momento
               </span>
             </div>
             <div className="space-y-3">
               <h1 className="font-[Epilogue] text-4xl font-bold tracking-tight text-[#fff2e0] xl:text-5xl">
-                Una sola puerta <br />
+                Tu plato favorito, <br />
                 <span className="font-[Newsreader] font-normal text-[#ffb77d] italic drop-shadow-[0_2px_12px_rgba(217,119,7,0.35)]">
-                  para todos
+                  siempre cerca
                 </span>
               </h1>
               <p className="max-w-lg text-sm leading-relaxed text-[#e4beb9]/90 sm:text-base">
-                Ingresa con tu usuario de personal o con tu Gmail de cliente. Te llevaremos al espacio correspondiente.
+                Explora la carta, descubre nuestras opciones y disfruta el sabor del wok desde tu mesa o desde casa.
               </p>
             </div>
           </div>
@@ -608,12 +608,6 @@ export function UnifiedLoginPage() {
                 </div>
               </form>
 
-              <div className="pt-1 text-center">
-                <p className="text-xs text-[#e4beb9]/70">
-                  ¿No tienes una cuenta asignada?
-                  <span className="ml-1 font-medium text-[#ffb77d]">Contactar al Administrador</span>
-                </p>
-              </div>
             </div>
           </div>
         </div>

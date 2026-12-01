@@ -451,13 +451,36 @@ export function ClienteReservasPage() {
               </p>
             </div>
           </section>
-          <section className="y-guest-content" aria-label="Acceso a tus reservas">
+          <section className="y-guest-content" aria-label="Cómo funciona una reserva">
             <div className="y-guest-section-heading">
-              <span className="y-cliente-kicker">Tu cuenta Yemheng</span>
-              <h2>Revisa tus reservas</h2>
-              <p>Accede para consultar el estado de tus reservas y los detalles de tu visita.</p>
+              <span className="y-cliente-kicker">Tu próxima visita</span>
+              <h2>Reserva en tres pasos</h2>
+              <p>Conoce el proceso completo antes de iniciar sesión.</p>
             </div>
-            <Link to="/cliente/login" className="y-btn">Iniciar sesión</Link>
+            <div className="y-guest-steps">
+              <article className="y-panel y-guest-step">
+                <span className="y-guest-step__icon"><CalendarPlus size={23} /></span>
+                <span className="y-guest-step__number">01</span>
+                <h2>Elige fecha y hora</h2>
+                <p>Indica cuándo quieres visitar el local y cuántas personas asistirán.</p>
+              </article>
+              <article className="y-panel y-guest-step">
+                <span className="y-guest-step__icon"><UsersRound size={23} /></span>
+                <span className="y-guest-step__number">02</span>
+                <h2>Selecciona disponibilidad</h2>
+                <p>Consulta las mesas disponibles para tu grupo y confirma tu reserva.</p>
+              </article>
+              <article className="y-panel y-guest-step">
+                <span className="y-guest-step__icon"><CalendarCheck size={23} /></span>
+                <span className="y-guest-step__number">03</span>
+                <h2>Registra tu llegada</h2>
+                <p>Cuando llegues, el personal confirma tu asistencia y podrás continuar desde tu cuenta.</p>
+              </article>
+            </div>
+            <div className="y-guest-explore-links">
+              <Link to="/cliente/menu">Explora la carta <span aria-hidden="true">→</span></Link>
+              <Link to="/cliente/login">Inicia sesión para reservar <span aria-hidden="true">→</span></Link>
+            </div>
           </section>
         </main>
       </div>

@@ -1,5 +1,5 @@
 import { createBrowserRouter, Navigate } from 'react-router-dom';
-import { AuthGuard, PublicGuard, RoleGuard, AreaGuard, ClienteAuthGuard, ClientePublicGuard, ClienteFlowGuard, ClienteComandaFlowGuard } from './guards';
+import { AuthGuard, PublicGuard, RoleGuard, AreaGuard, ClienteAuthGuard, ClienteGuestGuard, ClientePublicGuard, ClienteFlowGuard, ClienteComandaFlowGuard } from './guards';
 import { ADMIN_ROLES } from './admin-access';
 import { useAuth } from '../features/auth/login/auth-context';
 import { RouteError } from '../shared/ui/route-error';
@@ -61,6 +61,7 @@ import { ClienteComprobantePage } from '../features/cliente/comprobante/cliente-
 import { ClienteMiConsumoPage } from '../features/cliente/consumo/mi-consumo-page';
 import { ClienteResetClavePage } from '../features/cliente/reset/reset-clave-page';
 import MesaQrPage from '../features/cliente/mesa/mesa-qr-page';
+import { MesaQrGuide } from '../features/cliente/mesa/mesa-qr-page';
 import { NotFoundPage } from '../shared/ui/NotFoundPage';
 import { ForbiddenPage } from '../shared/ui/ForbiddenPage';
 
@@ -120,6 +121,10 @@ export const router = createBrowserRouter([
       {
         path: 'cliente/mesa/:id',
         element: <MesaQrPage />,
+      },
+      {
+        path: 'cliente/qr',
+        element: <ClienteGuestGuard><MesaQrGuide /></ClienteGuestGuard>,
       },
       {
         path: 'cliente/inicio',

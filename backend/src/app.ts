@@ -102,6 +102,15 @@ export function createApp() {
     }),
   );
 
+  app.get('/', (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.status(200).json({ ok: true, service: 'chifa-backend' });
+  });
+  app.head('/', (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.status(200).end();
+  });
+
   app.use('/api/v1/health', healthRouter);
   app.use('/api/v1/maestros', maestrosRouter);
   app.use('/api/v1/mesas', mesasRouter);

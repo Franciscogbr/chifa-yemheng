@@ -139,7 +139,7 @@ export function ClienteDeliveryPage() {
             </div>
             <div className="y-guest-explore-links">
               <Link to="/cliente/menu">Explora los platos disponibles <span aria-hidden="true">→</span></Link>
-              <Link to="/cliente/reservas">¿Vienes al local? Conoce las reservas <span aria-hidden="true">→</span></Link>
+              <Link to="/cliente/login">Inicia sesión para pedir delivery <span aria-hidden="true">→</span></Link>
             </div>
           </section>
         </main>

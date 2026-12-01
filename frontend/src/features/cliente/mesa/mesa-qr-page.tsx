@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { ChefHat, ClipboardCheck, ScanLine, ShoppingCart, Smile } from 'lucide-react';
 import { useParams, Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useCart } from '../../../contexts/CartContext';
 import { Loading } from '../../../components/ui';
@@ -39,6 +40,54 @@ interface RespuestaAtencion {
   mesaId?: number;
   estado?: EstadoAtencion;
   pedidoId?: number | null;
+}
+
+export function MesaQrGuide() {
+  const pasos = [
+    { numero: '01', icono: ScanLine, titulo: 'Escanea la mesa', texto: 'Cada mesa tiene un código QR. Escanéalo con la cámara de tu celular.' },
+    { numero: '02', icono: ClipboardCheck, titulo: 'Elige tus platos', texto: 'Consulta la carta, combina productos o agrega un combo disponible.' },
+    { numero: '03', icono: ShoppingCart, titulo: 'Envía el pedido', texto: 'Revisa tu selección e inicia sesión para que la comanda llegue a cocina.' },
+    { numero: '04', icono: ChefHat, titulo: 'Cocina tu pedido', texto: 'El equipo prepara lo solicitado y lo entrega en tu mesa.' },
+    { numero: '05', icono: Smile, titulo: 'Disfruta', texto: 'Puedes seguir el estado de tu comanda y solicitar la cuenta cuando termines.' },
+  ];
+
+  return (
+    <div className="y-shell">
+      <main className="y-cliente-page">
+        <section className="y-flow-hero y-cliente-flow-hero" aria-labelledby="qr-guide-title">
+          <div className="y-flow-hero__body">
+            <div className="y-flow-hero__content">
+              <span className="y-flow-hero__eyebrow"><ScanLine size={14} /> Pedido en mesa</span>
+              <h1 id="qr-guide-title" className="y-flow-hero__title">Escanea, elige y disfruta.</h1>
+              <p className="y-flow-hero__description">
+                Así funciona el pedido desde la mesa.
+              </p>
+            </div>
+          </div>
+        </section>
+        <section className="y-guest-content" aria-label="Proceso para pedir desde el QR">
+          <div className="y-guest-section-heading">
+            <span className="y-cliente-kicker">Cómo pedir</span>
+            <h2>El proceso completo</h2>
+            <p>El QR identifica tu mesa. Iniciar sesión se solicita únicamente cuando vas a agregar o enviar un pedido.</p>
+          </div>
+          <div className="y-guest-steps y-qr-guide-steps">
+            {pasos.map((paso) => {
+              const Icono = paso.icono;
+              return (
+                <article key={paso.numero} className="y-panel y-guest-step">
+                  <span className="y-guest-step__icon"><Icono size={23} /></span>
+                  <span className="y-guest-step__number">{paso.numero}</span>
+                  <h2>{paso.titulo}</h2>
+                  <p>{paso.texto}</p>
+                </article>
+              );
+            })}
+          </div>
+        </section>
+      </main>
+    </div>
+  );
 }
 
 export default function MesaQrPage() {

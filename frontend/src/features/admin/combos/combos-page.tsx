@@ -456,15 +456,10 @@ export function CombosPage() {
                 <div className="mt-4 flex flex-col gap-3 rounded-xl border bg-[#F5F5F5] p-4 sm:flex-row sm:items-center sm:justify-between">
                   <div className="min-w-0">
                     <p className="text-sm font-semibold text-[#333333]">
-                      Productos del combo ({form.componentes.length})
-                    </p>
-                    <p className="mt-1 truncate text-xs text-[#333333]/60">
-                      {form.componentes.length > 0
-                        ? form.componentes.map((item) => {
-                          const producto = productos.find((option) => option.id === item.productoId);
-                          return `${item.cantidad}× ${producto?.nombre ?? `Producto ${item.productoId}`}`;
-                        }).join(' · ')
-                        : 'Aún no has seleccionado productos.'}
+                      {form.componentes.length}{' '}
+                      {form.componentes.length === 1
+                        ? 'producto seleccionado'
+                        : 'productos seleccionados'}
                     </p>
                   </div>
                   <button
