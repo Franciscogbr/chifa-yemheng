@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   agregarDetalleDeCliente: vi.fn(),
   agregarComboDeCliente: vi.fn(),
+  agregarTandaClienteAtomica: vi.fn(),
   auditar: vi.fn(),
   obtenerPedido: vi.fn(),
   abrirComandaReservaCliente: vi.fn(),
@@ -33,6 +34,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock('../repositories/pedidos-repository.js', () => ({
   agregarDetalleDeCliente: mocks.agregarDetalleDeCliente,
   agregarComboDeCliente: mocks.agregarComboDeCliente,
+  agregarTandaClienteAtomica: mocks.agregarTandaClienteAtomica,
   auditar: mocks.auditar,
   obtenerPedido: mocks.obtenerPedido,
   abrirComandaReservaCliente: mocks.abrirComandaReservaCliente,
@@ -366,10 +368,9 @@ describe('abrirPedidoTandaService', () => {
   });
 
   it('adds a new batch to an existing open reservation order', async () => {
-    mocks.abrirComandaReservaCliente.mockResolvedValue({
+    mocks.agregarTandaClienteAtomica.mockResolvedValue({
       id: pedidoAbierto.id,
       numero: pedidoAbierto.numero,
-      esNuevo: false,
     });
     mocks.obtenerPedido.mockResolvedValue(pedidoAbierto);
 
@@ -378,52 +379,54 @@ describe('abrirPedidoTandaService', () => {
       detalles: [{ producto: 1, cantidad: 2, nota: '', descuento: 0 }],
     }, 20);
 
-    expect(mocks.agregarDetalleDeCliente).toHaveBeenCalledWith(
-      pedidoAbierto.id, 1, 2, '', 0, 20,
-    );
-    expect(mocks.recalcularPedido).toHaveBeenCalledWith(pedidoAbierto.id);
+    expect(mocks.agregarTandaClienteAtomica).toHaveBeenCalledWith({
+      mesa: null,
+      reserva: 8,
+      cliente: 20,
+      usuario: 1,
+      comensales: 1,
+      obs: '',
+      detalles: [{ producto: 1, cantidad: 2, nota: '', descuento: 0 }],
+      combos: [],
+    });
   });
 
-  it('adds a new batch to an existing open regular QR order', async () => {
-    mocks.abrirOUnirseComandaQR.mockResolvedValue({
+  it('adds products and combos in one atomic operation for a regular QR order', async () => {
+    mocks.agregarTandaClienteAtomica.mockResolvedValue({
       id: pedidoAbierto.id,
       numero: pedidoAbierto.numero,
-      esNuevo: false,
     });
+    mocks.obtenerPedido.mockResolvedValue(pedidoAbierto);
 
     await abrirPedidoTandaService({
       mesa: 3,
       detalles: [{ producto: 2, cantidad: 1, nota: 'sin cebolla' }],
+      combos: [{ combo: 7, cantidad: 2, nota: 'sin picante' }],
     }, 20);
 
-    expect(mocks.abrirOUnirseComandaQR).toHaveBeenCalledWith({
-      tipo: 1,
-      usuario: 1,
+    expect(mocks.agregarTandaClienteAtomica).toHaveBeenCalledWith({
       mesa: 3,
+      reserva: null,
       cliente: 20,
+      usuario: 1,
       comensales: 1,
       obs: '',
+      detalles: [{ producto: 2, cantidad: 1, nota: 'sin cebolla', descuento: 0 }],
+      combos: [{ combo: 7, cantidad: 2, nota: 'sin picante' }],
     });
-    expect(mocks.agregarDetalleDeCliente).toHaveBeenCalledWith(
-      pedidoAbierto.id, 2, 1, 'sin cebolla', 0, 20,
-    );
-    expect(mocks.recalcularPedido).toHaveBeenCalledWith(pedidoAbierto.id);
   });
 
   it('does not append a batch to a paid reservation order', async () => {
-    mocks.abrirComandaReservaCliente.mockResolvedValue({
-      id: pedidoAbierto.id,
-      numero: pedidoAbierto.numero,
-      esNuevo: false,
-    });
-    mocks.obtenerPedido.mockResolvedValue({ ...pedidoAbierto, facturado: 'S' });
+    mocks.agregarTandaClienteAtomica.mockRejectedValue(
+      Object.assign(new Error('PEDIDO_FACTURADO'), { code: 'PEDIDO_FACTURADO' }),
+    );
 
     await expect(abrirPedidoTandaService({
       reservaId: 8,
       detalles: [{ producto: 1, cantidad: 2 }],
     }, 20)).rejects.toMatchObject({ code: 'PEDIDO_FACTURADO' });
 
-    expect(mocks.agregarDetalleDeCliente).not.toHaveBeenCalled();
+    expect(mocks.obtenerPedido).not.toHaveBeenCalled();
   });
 });
 

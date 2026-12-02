@@ -11,6 +11,7 @@ export const productoQuerySchema = z.object({
   clasificacion: z.string().max(30).optional(),
   estado: estadoSchema.optional(),
   disponible: z.enum(['S', 'N']).optional(),
+  carta: z.enum(['S', 'N']).optional(),
   tipo: tipoSchema.optional(),
 }).superRefine((query, context) => {
   if (query.clasificacion && query.tipo !== 'I') {
@@ -18,6 +19,13 @@ export const productoQuerySchema = z.object({
       code: 'custom',
       path: ['clasificacion'],
       message: 'La clasificación solo se filtra para Insumos.',
+    });
+  }
+  if (query.carta === 'S' && (query.estado === 'I' || query.disponible === 'N' || query.tipo === 'I')) {
+    context.addIssue({
+      code: 'custom',
+      path: ['carta'],
+      message: 'La carta solo incluye productos pedibles.',
     });
   }
 });

@@ -55,6 +55,10 @@ function sn(v: boolean): string {
 }
 
 export async function listarProductos(q: ProductoQuery): Promise<ProductoLista> {
+  if (q.carta === 'S') {
+    return listarProductosCarta(q);
+  }
+
   const desde = (q.page - 1) * q.limit;
   const hasta = desde + q.limit - 1;
 
@@ -94,6 +98,48 @@ export async function listarProductos(q: ProductoQuery): Promise<ProductoLista> 
     page: q.page,
     limit: q.limit,
     total: count ?? 0,
+  };
+}
+
+async function listarProductosCarta(q: ProductoQuery): Promise<ProductoLista> {
+  const { data: disponibles, error: disponibilidadError } = await supabase.rpc(
+    'fn_listar_productos_carta',
+    {
+      p_page: q.page,
+      p_limit: q.limit,
+      p_nombre: q.nombre ?? null,
+      p_categoria: q.categoria ?? null,
+    },
+  );
+  if (disponibilidadError) {
+    throw new Error(`DB_MENU_AVAILABILITY_FAIL: ${disponibilidadError.message}`);
+  }
+
+  const filas = (disponibles ?? []) as Array<{ id_producto: number | null; total: number | string }>;
+  const ids = filas.flatMap((fila) => fila.id_producto == null ? [] : [fila.id_producto]);
+  const total = Number(filas[0]?.total ?? 0);
+  if (ids.length === 0) {
+    return { data: [], page: q.page, limit: q.limit, total };
+  }
+
+  let query = supabase
+    .from('producto')
+    .select(SELECT)
+    .in('id_producto', ids)
+    .eq('estado', 'A')
+    .eq('disponible', 'S')
+    .in('tipo_producto', ['P', 'B'])
+    .order('id_producto', { ascending: true });
+
+  const { data, error } = await query;
+  if (error) {
+    throw new Error(`DB_MENU_LIST_FAIL: ${error.message}`);
+  }
+  return {
+    data: ((data ?? []) as unknown as ProductoRow[]).map(mapRow),
+    page: q.page,
+    limit: q.limit,
+    total,
   };
 }
 

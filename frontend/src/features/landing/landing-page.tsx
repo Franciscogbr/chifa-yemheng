@@ -41,7 +41,7 @@ export default function Landing() {
 
   useEffect(() => {
     const controller = new AbortController();
-    fetch(`${API_URL}/productos?limit=100&estado=A&disponible=S`, { signal: controller.signal })
+    fetch(`${API_URL}/productos?limit=100&carta=S`, { signal: controller.signal })
       .then(async (response) => {
         if (!response.ok) throw new Error('No se pudo cargar la carta.');
         return response.json() as Promise<{ data?: ProductoLanding[] } | ProductoLanding[]>;

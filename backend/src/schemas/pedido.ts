@@ -82,9 +82,34 @@ export const tandaSchema = z.object({
   reservaId: z.number().int().positive().optional(),
   comensales: z.number().int().min(1).max(99).optional().default(1),
   obs: z.string().max(200).optional().default(''),
-  detalles: z.array(detalleTandaSchema).min(1, 'Debe incluir al menos un plato'),
-}).refine((value) => value.mesa != null || value.reservaId != null, {
-  message: 'Debe indicar una mesa o una reserva',
+  detalles: z.array(detalleTandaSchema).max(100).default([]),
+  combos: z.array(z.object({
+    combo: z.number().int().positive(),
+    cantidad: z.number().int().positive(),
+    nota: z.string().max(150).optional().default(''),
+  })).max(100).default([]),
+}).superRefine((value, context) => {
+  if ((value.mesa == null) === (value.reservaId == null)) {
+    context.addIssue({
+      code: 'custom',
+      path: ['mesa'],
+      message: 'Debe indicar una mesa o una reserva, pero no ambas',
+    });
+  }
+  if (value.detalles.length + value.combos.length === 0) {
+    context.addIssue({
+      code: 'custom',
+      path: ['detalles'],
+      message: 'Debe incluir al menos un plato o combo',
+    });
+  }
+  if (value.detalles.length + value.combos.length > 100) {
+    context.addIssue({
+      code: 'custom',
+      path: ['detalles'],
+      message: 'La tanda no puede superar 100 elementos',
+    });
+  }
 });
 
 export const modoPagoMesaSchema = z.object({

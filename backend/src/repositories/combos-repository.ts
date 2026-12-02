@@ -117,7 +117,7 @@ async function disponibilidadCombos(
     await Promise.all([
       supabase
         .from('producto')
-        .select('id_producto, tipo_producto, estado, estado_receta, disponible, controla_stock, stock_actual')
+        .select('id_producto, tipo_producto, estado, estado_receta, disponible, controla_stock, stock_actual, categoria_producto!fk_producto_categoria(estado)')
         .in('id_producto', idsRelacionados),
       supabase
         .from('pedido_insumo_reserva')
@@ -129,7 +129,25 @@ async function disponibilidadCombos(
   if (productosError) throw new Error(`DB_COMBO_STOCK_FAIL: ${productosError.message}`);
   if (reservasError) throw new Error(`DB_COMBO_RESERVATIONS_FAIL: ${reservasError.message}`);
 
-  const productos = (productosData ?? []) as unknown as ComboStockProducto[];
+  const productos = (productosData ?? []).map((row) => {
+    const producto = row as unknown as {
+      id_producto: number;
+      tipo_producto: string;
+      estado: string;
+      estado_receta: string | null;
+      disponible: string;
+      controla_stock: string;
+      stock_actual: number | string;
+      categoria_producto: { estado: string } | Array<{ estado: string }> | null;
+    };
+    const categoria = Array.isArray(producto.categoria_producto)
+      ? producto.categoria_producto[0]
+      : producto.categoria_producto;
+    return {
+      ...producto,
+      categoria_estado: categoria?.estado ?? null,
+    };
+  }) as ComboStockProducto[];
   const reservas = (reservasData ?? []) as unknown as ComboStockReserva[];
   for (const row of rows) {
     resultado.set(

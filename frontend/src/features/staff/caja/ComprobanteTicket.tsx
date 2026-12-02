@@ -357,6 +357,7 @@ export function ComprobanteTicket({
     </div>
     <HtmlReportPdfViewer
       title={`Boleta ${serie}-${numero}`}
+      downloadName={`boleta-${serie}-${numero}.pdf`}
       pdfUrl={pdf.url}
       loading={pdf.loading}
       error={pdf.error}

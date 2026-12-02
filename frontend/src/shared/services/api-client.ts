@@ -367,10 +367,11 @@ class ApiClient {
   }
 
   // Maestros
-  getProductos(params?: { estado?: boolean; disponible?: boolean; tipo?: 'P' | 'B' | 'I'; page?: number; limit?: number }) {
+  getProductos(params?: { estado?: boolean; disponible?: boolean; carta?: boolean; tipo?: 'P' | 'B' | 'I'; page?: number; limit?: number }) {
     const query = new URLSearchParams();
     if (params?.estado !== undefined) query.set('estado', params.estado ? 'A' : 'I');
     if (params?.disponible !== undefined) query.set('disponible', params.disponible ? 'S' : 'N');
+    if (params?.carta !== undefined) query.set('carta', params.carta ? 'S' : 'N');
     if (params?.tipo !== undefined) query.set('tipo', params.tipo);
     if (params?.page !== undefined) query.set('page', String(params.page));
     if (params?.limit !== undefined) query.set('limit', String(params.limit));

@@ -31,6 +31,7 @@ export interface FiltrosProductos {
   estado: '' | 'A' | 'I';
   disponible: '' | 'S' | 'N';
   tipo: TipoProducto | '';
+  carta?: boolean;
 }
 
 export function listarProductos(f: FiltrosProductos): Promise<ProductoLista> {
@@ -52,6 +53,9 @@ export function listarProductos(f: FiltrosProductos): Promise<ProductoLista> {
   }
   if (f.tipo) {
     q.set('tipo', f.tipo);
+  }
+  if (f.carta !== undefined) {
+    q.set('carta', f.carta ? 'S' : 'N');
   }
   return fetch(`${BASE}?${q.toString()}`, { headers: headers() }).then(lanzar<ProductoLista>);
 }

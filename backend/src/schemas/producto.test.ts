@@ -29,4 +29,10 @@ describe('esquema de producto por tipo', () => {
     expect(productoQuerySchema.safeParse({ clasificacion: 'VEGETALES', tipo: 'I' }).success).toBe(true);
     expect(productoQuerySchema.safeParse({ clasificacion: 'VEGETALES', tipo: 'P' }).success).toBe(false);
   });
+
+  it('reserva el filtro carta para productos activos y seleccionables', () => {
+    expect(productoQuerySchema.safeParse({ carta: 'S' }).success).toBe(true);
+    expect(productoQuerySchema.safeParse({ carta: 'S', estado: 'I' }).success).toBe(false);
+    expect(productoQuerySchema.safeParse({ carta: 'S', tipo: 'I' }).success).toBe(false);
+  });
 });

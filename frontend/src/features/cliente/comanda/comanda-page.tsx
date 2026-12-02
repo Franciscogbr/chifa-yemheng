@@ -49,53 +49,34 @@ export function ClienteComandaPage() {
       nota: it.nota || '',
       descuento: 0,
     }));
+    const combos = comboItems.map((combo) => ({
+      combo: combo.id,
+      cantidad: combo.cantidad,
+      nota: '',
+    }));
 
     try {
-      let pedidoIdNum: number | null = null;
-      if (detalles.length > 0) {
-        const r = await fetch(`${API_URL}/cliente/pedidos/tanda`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${token}`,
-          },
-          signal: controller.signal,
-          body: JSON.stringify({
-            ...(reservaId != null ? { reservaId } : { mesa: Number(mesaId) }),
-            comensales: 1,
-            obs: '',
-            detalles,
-          }),
-        });
-        if (!r.ok) {
-          const b = (await r.json().catch(() => ({}))) as { error?: string };
-          throw new Error(b.error ?? `API ${r.status}`);
-        }
-        const data = (await r.json()) as { id?: number; pedidoId?: number };
-        pedidoIdNum = data.id ?? data.pedidoId ?? null;
+      const response = await fetch(`${API_URL}/cliente/pedidos/tanda`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        signal: controller.signal,
+        body: JSON.stringify({
+          ...(reservaId != null ? { reservaId } : { mesa: Number(mesaId) }),
+          comensales: 1,
+          obs: '',
+          detalles,
+          combos,
+        }),
+      });
+      if (!response.ok) {
+        const body = (await response.json().catch(() => ({}))) as { error?: string };
+        throw new Error(body.error ?? `API ${response.status}`);
       }
-      for (const combo of comboItems) {
-        const r = await fetch(`${API_URL}/cliente/pedidos/combos/tanda`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${token}`,
-          },
-          signal: controller.signal,
-          body: JSON.stringify({
-            ...(reservaId != null ? { reservaId } : { mesa: Number(mesaId) }),
-            combo: combo.id,
-            cantidad: combo.cantidad,
-            nota: '',
-          }),
-        });
-        if (!r.ok) {
-          const b = (await r.json().catch(() => ({}))) as { error?: string };
-          throw new Error(b.error ?? `API ${r.status}`);
-        }
-        const data = (await r.json()) as { pedido?: { id?: number } };
-        pedidoIdNum = data.pedido?.id ?? pedidoIdNum;
-      }
+      const data = (await response.json()) as { id?: number; pedidoId?: number };
+      const pedidoIdNum = data.id ?? data.pedidoId ?? null;
       setMsg('Comanda enviada. Sigue el estado en tiempo real.');
       if (pedidoIdNum != null && cliente?.id != null) {
         guardarPedidoMesa(cliente.id, mesaId, pedidoIdNum);

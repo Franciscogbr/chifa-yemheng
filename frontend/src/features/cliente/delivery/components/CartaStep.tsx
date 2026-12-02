@@ -34,7 +34,7 @@ export function CartaStep({ items, onItemsChange, onNext }: CartaStepProps) {
     setError(false);
     try {
       const [prods, cats] = await Promise.all([
-        api.getProductos({ estado: true, disponible: true }),
+        api.getProductos({ carta: true, limit: 100 }),
         api.getCategorias(),
       ]);
       setProductos(

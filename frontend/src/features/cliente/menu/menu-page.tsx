@@ -181,7 +181,7 @@ export function ClienteMenuPage() {
     let cancelado = false;
     setLoading(true);
     setError(null);
-    fetch(`${API_URL}/productos?limit=100`, { headers: token ? { Authorization: `Bearer ${token}` } : {} })
+    fetch(`${API_URL}/productos?limit=100&carta=S`, { headers: token ? { Authorization: `Bearer ${token}` } : {} })
       .then(async (res) => {
         if (!res.ok) throw new Error('NETWORK_ERROR');
         return res.json();

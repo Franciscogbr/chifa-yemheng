@@ -62,6 +62,19 @@ describe('modo de pago de mesa y ajuste de participación (S1, S4)', () => {
       expect(tandaSchema.safeParse({ detalles }).success).toBe(false);
       expect(tandaSchema.safeParse({ mesa: 3, detalles }).success).toBe(true);
     });
+
+    it('acepta tandas solo de combos y rechaza el envío simultáneo de mesa y reserva', () => {
+      expect(tandaSchema.safeParse({
+        mesa: 3,
+        combos: [{ combo: 4, cantidad: 1 }],
+      }).success).toBe(true);
+      expect(tandaSchema.safeParse({
+        mesa: 3,
+        reservaId: 17,
+        detalles,
+      }).success).toBe(false);
+      expect(tandaSchema.safeParse({ mesa: 3 }).success).toBe(false);
+    });
   });
 
   it('joinSettingSchema acepta aceptaParticipantes booleano', () => {

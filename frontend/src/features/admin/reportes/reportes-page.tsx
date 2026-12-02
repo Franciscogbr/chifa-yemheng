@@ -1237,26 +1237,7 @@ export function AdminReportesPage() {
       )}
 
       {actaAbierta !== null && (
-        <div
-          className="ys-veil"
-          style={{ position: 'fixed', inset: 0, zIndex: 70, display: 'grid', placeItems: 'center', padding: 16, background: 'rgba(0,0,0,.45)' }}
-          onClick={() => setActaAbierta(null)}
-        >
-          <section
-            className="card"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="reporte-acta-z-title"
-            style={{ width: 'min(520px, 100%)', maxHeight: '90vh', overflowY: 'auto', padding: 20 }}
-            onClick={(event) => event.stopPropagation()}
-          >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
-              <h2 id="reporte-acta-z-title" style={{ margin: 0 }}>Acta Z · turno {actaAbierta}</h2>
-              <button className="btn btn-ghost" onClick={() => setActaAbierta(null)}>Cerrar</button>
-            </div>
-            <CajaActa aperturaId={actaAbierta} onClose={() => setActaAbierta(null)} />
-          </section>
-        </div>
+        <CajaActa aperturaId={actaAbierta} onClose={() => setActaAbierta(null)} />
       )}
 
       {comprobanteAbierto && (

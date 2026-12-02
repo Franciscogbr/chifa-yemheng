@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { ArrowLeft, BookOpen, Clock3, Home, LoaderCircle, QrCode, ReceiptText, UtensilsCrossed } from 'lucide-react';
 import { Ico } from '../../../components/Icon';
 import { QrScannerModal } from '../../../components/QrScannerModal';
-import { Loading } from '../../../components/ui';
+import { Loading, Skeleton } from '../../../components/ui';
 import { useClienteAuth } from '../auth/cliente-auth-context';
 import { limpiarModoCliente, limpiarQrValidado } from '../auth/cliente-mode';
 import { useCart } from '../../../contexts/CartContext';
@@ -137,6 +137,9 @@ export function ClienteMiConsumoPage() {
   const [loading, setLoading] = useState(() =>
     Boolean(mesaId || (cliente?.id != null && leerVisitaSesion(cliente.id))),
   );
+  const [mostrarSkeletonRecuperacion, setMostrarSkeletonRecuperacion] = useState(() =>
+    Boolean(cliente?.id != null && leerVisitaSesion(cliente.id)),
+  );
   const [visitaSesion, setVisitaSesion] = useState(() =>
     cliente?.id == null ? null : leerVisitaSesion(cliente.id),
   );
@@ -163,6 +166,7 @@ export function ClienteMiConsumoPage() {
     if (!mesaIdConsulta || !token) {
       if (cargaActual.current === controller) cargaActual.current = null;
       setLoading(false);
+      setMostrarSkeletonRecuperacion(false);
       return false;
     }
 
@@ -500,7 +504,10 @@ export function ClienteMiConsumoPage() {
     } finally {
       if (cargaActual.current === controller) {
         cargaActual.current = null;
-        if (!controller.signal.aborted) setLoading(false);
+        if (!controller.signal.aborted) {
+          setLoading(false);
+          setMostrarSkeletonRecuperacion(false);
+        }
       }
     }
   }, [mesaId, token, cliente?.id, logoutCliente]);
@@ -525,6 +532,11 @@ export function ClienteMiConsumoPage() {
       cargaActual.current?.abort();
     };
   }, [cargar]);
+
+  const reintentarConsultaVisita = () => {
+    setMostrarSkeletonRecuperacion(true);
+    void cargar();
+  };
 
   useEffect(() => {
     if (mesaIdVisita || cliente?.id == null) return;
@@ -811,7 +823,16 @@ export function ClienteMiConsumoPage() {
         </div>
         </section>
 
-        {err && <div className="y-banner" style={{ borderColor: '#ba1a1a', background: '#ffdad6', color: '#93000a' }}>{err}</div>}
+        {err && (
+          <div className="y-banner" role="alert" style={{ borderColor: '#ba1a1a', background: '#ffdad6', color: '#93000a' }}>
+            {err}
+            {visitaSesion && (
+              <button type="button" className="y-btn line" onClick={reintentarConsultaVisita} style={{ marginLeft: 10 }}>
+                Reintentar
+              </button>
+            )}
+          </div>
+        )}
         {comanda && !cuentaYaPagada ? (
           <div className="y-panel" style={{ padding: 20, display: 'grid', gap: 18 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
@@ -890,15 +911,6 @@ export function ClienteMiConsumoPage() {
                 </p>
               )}
             </section>
-            <section style={{ paddingTop: 16, borderTop: '1px solid var(--border)' }}>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
-                <span style={{ fontSize: 12, color: 'var(--muted)' }}>Forma de pago</span>
-                <span className="y-chip" style={{ background: 'var(--surface-lowest)', border: '1px solid var(--border)', color: 'var(--ink)', fontSize: 12 }}>
-                  {comanda.modoPagoMesa === 'POR_CONSUMO' ? 'Tu cuenta individual' : 'Cuenta única'}
-                </span>
-              </div>
-            </section>
-
             {sinConsumo && miEstadoCuenta?.presente !== false && (
               <div className="y-banner" style={{ marginTop: 16 }}>
                 Aún no tienes pedidos en esta mesa. No tienes nada que pagar. Puedes agregar una tanda desde la carta.
@@ -953,7 +965,7 @@ export function ClienteMiConsumoPage() {
             )}
 
           </div>
-        ) : !cuentaYaPagada && !err && (!loading || visitaSesion) ? (
+        ) : !cuentaYaPagada && !err && !loading ? (
           <div className="y-panel" style={{ padding: 24, textAlign: 'center' }}>
             {visitaSesion ? (
               <Ico n="alert" size={24} />
@@ -963,19 +975,17 @@ export function ClienteMiConsumoPage() {
             <h2 style={{ margin: '8px 0 4px', fontSize: 18 }}>
               {miEstadoCuenta?.estadoCuenta === 'SIN_CONSUMO' && miEstadoCuenta.presente === false
                 ? 'Ya saliste de esta mesa'
-                : visitaSesion?.cuentaSolicitada
-                ? 'Verificando el estado de tu pago…'
                 : visitaSesion
-                  ? 'Consultando el estado de tu mesa…'
+                  ? visitaSesion.cuentaSolicitada
+                    ? 'No pudimos confirmar el estado del pago'
+                    : 'No pudimos mostrar el estado de tu mesa'
                   : '¿Se te antoja algo rico?'}
             </h2>
             <p style={{ color: 'var(--muted)', margin: '0 0 16px' }}>
               {miEstadoCuenta?.estadoCuenta === 'SIN_CONSUMO' && miEstadoCuenta.presente === false
                 ? 'Tu sesión terminó automáticamente porque no tenías pedidos. Puedes volver al inicio y escanear otra mesa cuando quieras.'
-                : visitaSesion?.cuentaSolicitada
-                ? 'Caja recibió tu solicitud. Estamos verificando el estado del pago.'
                 : visitaSesion
-                  ? 'Conservamos los datos de tu visita y volveremos a consultar tu comanda.'
+                  ? 'Conservamos los datos de tu visita. Vuelve a consultar para actualizar la información.'
                   : 'Explora la carta y encuentra algo que te guste. Puedes agregarlo a tu pedido cuando quieras.'}
             </p>
             {miEstadoCuenta?.estadoCuenta === 'SIN_CONSUMO' && miEstadoCuenta.presente === false ? (
@@ -983,8 +993,8 @@ export function ClienteMiConsumoPage() {
                 Volver al inicio
               </button>
             ) : visitaSesion ? (
-              <button type="button" className="y-btn line" onClick={() => void cargar()} disabled={loading}>
-                {loading ? 'Actualizando…' : 'Actualizar estado'}
+              <button type="button" className="y-btn line" onClick={reintentarConsultaVisita} disabled={loading}>
+                Consultar de nuevo
               </button>
             ) : (
               <Link className="y-btn y-btn-hero" to="/cliente/menu">
@@ -1100,6 +1110,32 @@ export function ClienteMiConsumoPage() {
                   Entendido
                 </button>
               </div>
+            </section>
+          </div>
+        )}
+
+        {mostrarSkeletonRecuperacion && loading && !comanda && visitaSesion && (
+          <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/55 p-4" role="presentation">
+            <section
+              className="y-panel"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="consumo-recuperacion-title"
+              aria-busy="true"
+              style={{ width: 'min(440px, 100%)', padding: 24 }}
+            >
+              <h2 id="consumo-recuperacion-title" style={{ margin: '0 0 18px', textAlign: 'center', fontSize: 18 }}>
+                Consultando tu visita
+              </h2>
+              <div style={{ display: 'grid', gap: 14 }}>
+                <Skeleton style={{ width: '58%', height: 14, margin: '0 auto' }} />
+                <Skeleton style={{ width: '88%', height: 22, margin: '0 auto' }} />
+                <Skeleton style={{ width: '100%', height: 58, borderRadius: 12 }} />
+                <Skeleton style={{ width: '100%', height: 58, borderRadius: 12 }} />
+              </div>
+              <p role="status" style={{ margin: '18px 0 0', textAlign: 'center', color: 'var(--muted)', fontSize: 13 }}>
+                Estamos actualizando el estado de tu mesa…
+              </p>
             </section>
           </div>
         )}

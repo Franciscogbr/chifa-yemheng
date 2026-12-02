@@ -2,6 +2,7 @@ import type { ModoPagoMesa, Pedido, ParticipantePedido } from '../models/pedido.
 import { PedidoError } from '../models/pedido.js';
 import type { DetalleAdd, PedidoAbrir } from '../schemas/pedido.js';
 import {
+  agregarTandaClienteAtomica as repoAgregarTandaAtomica,
   agregarDetalleDeCliente as repoAgregarDeCliente,
   agregarComboDeCliente as repoAgregarComboDeCliente,
   auditar,
@@ -259,6 +260,7 @@ export interface TandaInput {
   comensales?: number;
   obs?: string;
   detalles: DetalleTandaInput[];
+  combos?: Array<{ combo: number; cantidad: number; nota?: string }>;
 }
 
 export interface ComboTandaInput {
@@ -329,66 +331,38 @@ export async function abrirPedidoTandaService(
   input: TandaInput,
   clienteId: number,
 ): Promise<Pedido> {
-  if (input.mesa == null && input.reservaId == null) {
+  if ((input.mesa == null) === (input.reservaId == null)) {
     throw new PedidoError('TIPO_INVALIDO');
   }
-  if (input.detalles.length === 0) {
+  const combos = input.combos ?? [];
+  if (input.detalles.length + combos.length === 0) {
     throw new PedidoError('TIPO_INVALIDO');
   }
-  // Abrir o unirse a la comanda QR (una sola operación)
-  let result: { id: number; numero: string; esNuevo: boolean };
-  if (input.reservaId != null) {
-    result = await abrirComandaReservaCliente({
-      tipo: 1,
-      usuario: AUTOSERVICIO_USER_ID,
-      reserva: input.reservaId,
-      cliente: clienteId,
-      obs: input.obs ?? '',
-    });
-  } else {
-    if (input.mesa == null) {
-      throw new PedidoError('TIPO_INVALIDO');
-    }
-    result = await abrirOUnirseComandaQR({
-      tipo: 1,
-      usuario: AUTOSERVICIO_USER_ID,
-      mesa: input.mesa,
-      cliente: clienteId,
-      comensales: input.comensales ?? 1,
-      obs: input.obs ?? '',
-    });
-  }
-  if (input.reservaId != null && !result.esNuevo) {
-    const pedidoExistente = await repoObtener(result.id);
-    if (!pedidoExistente) {
-      throw new PedidoError('NOT_FOUND');
-    }
-    if (pedidoExistente.facturado === 'S') {
-      throw new PedidoError('PEDIDO_FACTURADO');
-    }
-    if (pedidoExistente.anulado === 'S') {
-      throw new PedidoError('PEDIDO_ANULADO');
-    }
-  }
+  const result = await repoAgregarTandaAtomica({
+    mesa: input.mesa ?? null,
+    reserva: input.reservaId ?? null,
+    cliente: clienteId,
+    usuario: AUTOSERVICIO_USER_ID,
+    comensales: input.comensales ?? 1,
+    obs: input.obs ?? '',
+    detalles: input.detalles.map((detalle) => ({
+      producto: detalle.producto,
+      cantidad: detalle.cantidad,
+      nota: detalle.nota ?? '',
+      descuento: detalle.descuento ?? 0,
+    })),
+    combos: combos.map((combo) => ({
+      combo: combo.combo,
+      cantidad: combo.cantidad,
+      nota: combo.nota ?? '',
+    })),
+  });
   await auditar(
     AUTOSERVICIO_USER_ID,
-    'ABRIR_PEDIDO_TANDA',
+    'AGREGAR_TANDA_ATOMICA',
     result.id,
-    `Pedido ${result.numero} (cliente ${clienteId}, ${input.detalles.length} platos)`,
+    `Pedido ${result.numero} (cliente ${clienteId}, ${input.detalles.length} platos y ${combos.length} combos)`,
   );
-  // Agregar cada detalle al pedido (una operación por plato, dentro de la misma comanda)
-  for (const d of input.detalles) {
-    await repoAgregarDeCliente(
-      result.id,
-      d.producto,
-      d.cantidad,
-      d.nota ?? '',
-      d.descuento ?? 0,
-      clienteId,
-    );
-  }
-  await repoRecalcular(result.id);
-  await auditar(AUTOSERVICIO_USER_ID, 'AGREGAR_TANDA_DETALLES', result.id, `${input.detalles.length} detalles`);
   const updated = await repoObtener(result.id);
   if (!updated) {
     throw new PedidoError('NOT_FOUND');

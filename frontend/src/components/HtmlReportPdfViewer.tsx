@@ -1,6 +1,6 @@
 import { useEffect, useState, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
-import { X } from 'lucide-react';
+import { Download, X } from 'lucide-react';
 const isAndroid = /Android/.test(navigator.userAgent);
 
 interface HtmlReportPdfState {
@@ -13,6 +13,7 @@ interface HtmlReportPdfViewerProps {
   title: string;
   subtitle?: string;
   frameTitle?: string;
+  downloadName?: string;
   pdfUrl: string | null;
   loading: boolean;
   error: string | null;
@@ -166,11 +167,14 @@ export function HtmlReportPdfViewer({
   title,
   subtitle,
   frameTitle,
+  downloadName = 'comprobante.pdf',
   pdfUrl,
   loading,
   error,
   onClose,
 }: HtmlReportPdfViewerProps) {
+  const nombreDescarga = downloadName.replace(/[\\/:*?"<>|]+/g, '-');
+
   useEffect(() => {
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
@@ -218,24 +222,48 @@ export function HtmlReportPdfViewer({
           color: '#fff',
           background: 'linear-gradient(130deg, #7d171b 0%, #b4232a 64%, #d04a3f 100%)',
         }}>
-          <div>
+          <div style={{ minWidth: 0 }}>
             <h2 style={{ margin: 0, fontSize: 18 }}>{title}</h2>
             {subtitle && <p style={{ margin: '3px 0 0', fontSize: 12, opacity: .85 }}>{subtitle}</p>}
           </div>
-          <button
-            type="button"
-            className="y-icon-btn"
-            aria-label="Cerrar visor PDF"
-            onClick={onClose}
-            style={{ width: 36, height: 36, color: '#fff', borderColor: 'rgba(255,255,255,.4)', background: 'rgba(255,255,255,.1)' }}
-          >
-            <X size={18} />
-          </button>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            {pdfUrl && (
+              <a
+                href={pdfUrl}
+                download={nombreDescarga}
+                className="y-btn"
+                style={{ display: 'inline-flex', alignItems: 'center', gap: 7, minHeight: 36, padding: '7px 10px', color: '#fff', borderColor: 'rgba(255,255,255,.4)', background: 'rgba(255,255,255,.1)', whiteSpace: 'nowrap' }}
+              >
+                <Download size={16} aria-hidden="true" />
+                <span>Descargar PDF</span>
+              </a>
+            )}
+            <button
+              type="button"
+              className="y-icon-btn"
+              aria-label="Cerrar visor PDF"
+              onClick={onClose}
+              style={{ width: 36, height: 36, color: '#fff', borderColor: 'rgba(255,255,255,.4)', background: 'rgba(255,255,255,.1)' }}
+            >
+              <X size={18} />
+            </button>
+          </div>
         </header>
         <div style={{ flex: 1, minHeight: 0, overflow: 'auto', background: '#525659' }}>
           {pdfUrl ? (
             isAndroid ? (
-              <a href={pdfUrl} target="_blank" rel="noopener" style={{ display: 'block', width: '100%', height: '100%', minHeight: 360, background: '#525659', color: '#fff', textAlign: 'center', lineHeight: '360px' }}>Abrir PDF en Android</a>
+              <div style={{ display: 'grid', minHeight: 360, placeContent: 'center', justifyItems: 'center', gap: 12, padding: 24, background: '#525659', color: '#fff', textAlign: 'center' }}>
+                <p style={{ margin: 0 }}>Descarga el comprobante para abrirlo en tu dispositivo.</p>
+                <a
+                  href={pdfUrl}
+                  download={nombreDescarga}
+                  className="y-btn y-btn-hero"
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}
+                >
+                  <Download size={18} aria-hidden="true" />
+                  Descargar PDF
+                </a>
+              </div>
             ) : (
               <iframe
                 title={frameTitle ?? `Visor PDF: ${title}`}

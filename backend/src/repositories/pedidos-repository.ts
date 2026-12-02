@@ -761,6 +761,40 @@ export async function agregarDetalleDeCliente(
   }
 }
 
+export async function agregarTandaClienteAtomica(args: {
+  mesa: number | null;
+  reserva: number | null;
+  cliente: number;
+  usuario: number;
+  comensales: number;
+  obs: string;
+  detalles: Array<{ producto: number; cantidad: number; nota: string; descuento: number }>;
+  combos: Array<{ combo: number; cantidad: number; nota: string }>;
+}): Promise<{ id: number; numero: string }> {
+  const { data, error } = await supabase.rpc('fn_agregar_tanda_cliente_atomica', {
+    p_mesa: args.mesa,
+    p_reserva: args.reserva,
+    p_cliente: args.cliente,
+    p_usuario: args.usuario,
+    p_comensales: args.comensales,
+    p_obs: args.obs,
+    p_detalles: args.detalles,
+    p_combos: args.combos,
+  });
+  if (error) {
+    lanzarErrorComanda(error, 'DB_ADD_BATCH_FAIL');
+  }
+
+  const row = (Array.isArray(data) ? data[0] : data) as {
+    pedido_id?: number;
+    pedido_numero?: string;
+  } | null;
+  if (!row?.pedido_id || !row.pedido_numero) {
+    throw new Error('DB_ADD_BATCH_FAIL: sin resultado');
+  }
+  return { id: Number(row.pedido_id), numero: row.pedido_numero };
+}
+
 export async function agregarComboDeCliente(
   pedidoId: number,
   clienteId: number | null,

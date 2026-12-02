@@ -11,6 +11,7 @@ const producto = (
   id_producto,
   tipo_producto,
   estado: 'A',
+  categoria_estado: 'A',
   estado_receta,
   disponible: 'S',
   controla_stock,
@@ -55,6 +56,17 @@ describe('calcularUnidadesDisponiblesCombo', () => {
       [{ idProducto: 10, cantidad: 1 }],
       [producto(10, 'P', 0, 'N', 'I'), producto(20, 'I', 10)],
       [{ id_producto: 10, id_insumo: 20, cantidad: 1 }],
+      [],
+    );
+
+    expect(unidades).toBe(0);
+  });
+
+  it('marks a combo unavailable when a component category is disabled', () => {
+    const unidades = calcularUnidadesDisponiblesCombo(
+      [{ idProducto: 10, cantidad: 1 }],
+      [{ ...producto(10, 'B', 0), categoria_estado: 'I' }],
+      [],
       [],
     );
 

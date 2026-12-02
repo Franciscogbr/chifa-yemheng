@@ -356,6 +356,7 @@ export function ComprobanteFactura({
     </div>
     <HtmlReportPdfViewer
       title={`Factura ${serie}-${numero}`}
+      downloadName={`factura-${serie}-${numero}.pdf`}
       pdfUrl={pdf.url}
       loading={pdf.loading}
       error={pdf.error}

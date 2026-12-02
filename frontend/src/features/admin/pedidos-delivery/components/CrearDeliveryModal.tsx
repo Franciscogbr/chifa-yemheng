@@ -175,7 +175,7 @@ export function CrearDeliveryModal({ abierto, onCerrar, onExito }: CrearDelivery
       return;
     }
 
-    void api.getProductos({ disponible: true }).then((prods) => {
+    void api.getProductos({ carta: true, limit: 100 }).then((prods) => {
       setProductos(prods.filter((p) => p.id_categoria === categoriaActiva));
     });
   }, [categoriaActiva]);

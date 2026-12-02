@@ -4,6 +4,7 @@ export interface ComboStockProducto {
   id_producto: number;
   tipo_producto: string;
   estado: string;
+  categoria_estado: string | null;
   estado_receta: string | null;
   disponible: string;
   controla_stock: string;
@@ -48,7 +49,12 @@ export function calcularUnidadesDisponiblesCombo(
 
   for (const componente of componentes) {
     const producto = productosPorId.get(componente.idProducto);
-    if (!producto || producto.estado !== 'A' || producto.disponible !== 'S') return 0;
+    if (
+      !producto ||
+      producto.estado !== 'A' ||
+      producto.categoria_estado !== 'A' ||
+      producto.disponible !== 'S'
+    ) return 0;
     if (producto.tipo_producto !== 'P' && producto.tipo_producto !== 'B') return 0;
 
     const receta = producto.estado_receta === 'A'
