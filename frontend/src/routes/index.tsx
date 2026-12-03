@@ -1,5 +1,5 @@
 import { createBrowserRouter, Navigate } from 'react-router-dom';
-import { AuthGuard, PublicGuard, RoleGuard, AreaGuard, ClienteAuthGuard, ClienteGuestGuard, ClientePublicGuard, ClienteFlowGuard, ClienteComandaFlowGuard } from './guards';
+import { AuthGuard, PublicGuard, RoleGuard, AreaGuard, ClienteAuthGuard, ClienteGuestGuard, ClientePublicGuard, ClienteFlowGuard, ClienteMenuGuard, ClienteComandaFlowGuard } from './guards';
 import { ADMIN_ROLES } from './admin-access';
 import { useAuth } from '../features/auth/login/auth-context';
 import { RouteError } from '../shared/ui/route-error';
@@ -132,7 +132,7 @@ export const router = createBrowserRouter([
       },
       {
         path: 'cliente/menu',
-        element: <ClienteFlowGuard modoPermitido="cualquiera"><ClienteMenuPage /></ClienteFlowGuard>,
+        element: <ClienteMenuGuard><ClienteMenuPage /></ClienteMenuGuard>,
       },
       {
         path: 'cliente/comanda',

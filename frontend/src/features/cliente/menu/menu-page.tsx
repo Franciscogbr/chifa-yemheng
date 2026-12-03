@@ -359,7 +359,7 @@ export function ClienteMenuPage() {
                         <CardQuantityControl
                           name={combo.nombre}
                           quantity={cantidad}
-                          disabled={localSinMesa || !presenciaPreparada}
+                          disabled={!cliente || localSinMesa || !presenciaPreparada}
                           maxQuantity={comboError ? cantidad : unidadesDisponibles ?? undefined}
                           onDecrease={() => setComboQty(combo.id, cantidad - 1)}
                           onIncrease={() => setComboQty(combo.id, cantidad + 1)}
@@ -368,7 +368,7 @@ export function ClienteMenuPage() {
                         <button
                           className="y-plus"
                           type="button"
-                          disabled={localSinMesa || !presenciaPreparada || sinStock || comboError}
+                          disabled={!cliente || localSinMesa || !presenciaPreparada || sinStock || comboError}
                           aria-label={`Agregar ${combo.nombre} a tu pedido`}
                           onClick={() => {
                             if (!cliente) {
@@ -436,7 +436,7 @@ export function ClienteMenuPage() {
                       <CardQuantityControl
                         name={p.nombre}
                         quantity={cantidad}
-                        disabled={localSinMesa || !presenciaPreparada}
+                        disabled={!cliente || localSinMesa || !presenciaPreparada}
                         onDecrease={() => setQty(p.id, cantidad - 1)}
                         onIncrease={() => agregarProducto(p)}
                       />
@@ -444,7 +444,7 @@ export function ClienteMenuPage() {
                       <button
                         className="y-plus"
                         type="button"
-                        disabled={localSinMesa || !presenciaPreparada}
+                        disabled={!cliente || localSinMesa || !presenciaPreparada}
                         onClick={() => {
                           if (!cliente) {
                             setLoginPromptKey((key) => key + 1);

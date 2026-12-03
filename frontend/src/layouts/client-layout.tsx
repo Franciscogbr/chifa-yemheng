@@ -3,7 +3,7 @@ import { Link, NavLink, Navigate, Outlet, useNavigate, useLocation } from 'react
 import { motion, useReducedMotion } from 'framer-motion';
 import { House, CalendarDays, User, LogOut, Truck, ReceiptText, DoorOpen, ScanLine } from 'lucide-react';
 import { useClienteAuth } from '../features/cliente/auth/cliente-auth-context';
-import { limpiarModoCliente, limpiarQrValidado, useModoCliente } from '../features/cliente/auth/cliente-mode';
+import { leerQrValidado, limpiarModoCliente, limpiarQrValidado, useModoCliente } from '../features/cliente/auth/cliente-mode';
 import { useCart } from '../contexts/CartContext';
 import Logo from '../components/Logo';
 import { API_URL } from '../lib/api-url';
@@ -236,7 +236,9 @@ export default function ClientLayout() {
                 <nav className="y-nav y-nav--client" aria-label="Navegación principal">
                   <NavLink to={irAlInicio} end className={cls}>Inicio</NavLink>
                   {!cliente && <NavLink to="/cliente/qr" className={cls}>QR</NavLink>}
-                  {modo !== 'casa' && <NavLink to="/cliente/menu" className={cls}>Carta</NavLink>}
+                  {modo !== 'casa' && (!cliente || (modo === 'local' && Boolean(mesaId) && leerQrValidado())) && (
+                    <NavLink to="/cliente/menu" className={cls}>Carta</NavLink>
+                  )}
                   {cliente && modo === 'local' && mesaId && (
                     <NavLink
                       to="/cliente/mi-mesa"

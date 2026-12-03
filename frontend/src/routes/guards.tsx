@@ -247,6 +247,20 @@ export function ClienteFlowGuard({
   return <>{children}</>;
 }
 
+/** La carta es pública para consulta; con sesión requiere mesa local validada o modo delivery. */
+export function ClienteMenuGuard({ children }: { children: ReactNode }) {
+  const { token } = useClienteAuth();
+  const payload = useMemo(() => validateToken(token), [token]);
+  const modo = useModoCliente();
+  const { mesaId } = useCart();
+  const puedeVerCarta = !payload ||
+    modo === 'casa' ||
+    (modo === 'local' && Boolean(mesaId) && leerQrValidado());
+
+  if (!puedeVerCarta) return <Navigate to="/cliente/inicio" replace />;
+  return <>{children}</>;
+}
+
 /** Permite la comanda en Delivery y conserva la validación de mesa/QR en modo local. */
 export function ClienteComandaFlowGuard({ children }: { children: ReactNode }) {
   const modo = useModoCliente();
