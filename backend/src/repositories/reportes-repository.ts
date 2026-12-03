@@ -1,5 +1,6 @@
 import { supabase } from '../config/supabase.js';
 import type { ArqueoCaja, ProductoMasVendido, VentaDiaria } from '../models/reportes.js';
+import { resumirTotalesEfectivo, type MovimientoCajaTotal, type TotalesEfectivoCaja } from '../utils/caja-totales.js';
 import type {
   ReportesArqueoQuery,
   ReportesMovimientosQuery,
@@ -182,6 +183,13 @@ interface AperturaResumenRow {
   caja: { n_caja: string }[] | null;
 }
 
+interface MovimientoCajaResumenRow {
+  id_aperturacaja: number;
+  monto: number;
+  afecta_efectivo: string;
+  tipo_movimiento_caja: { n_tipomovimiento: string }[] | { n_tipomovimiento: string } | null;
+}
+
 async function cargarTodasLasFilas<T>(
   crearConsulta: (desde: number, hasta: number) => PromiseLike<{
     data: T[] | null;
@@ -198,6 +206,45 @@ async function cargarTodasLasFilas<T>(
     rows.push(...page);
     if (page.length < pageSize) return rows;
   }
+}
+
+async function totalesEfectivoPorApertura(
+  aperturaIds: number[],
+): Promise<Map<number, TotalesEfectivoCaja>> {
+  const porApertura = new Map<number, MovimientoCajaTotal[]>();
+  const totales = new Map<number, TotalesEfectivoCaja>(
+    aperturaIds.map((id) => [id, { ingresos: 0, egresos: 0 }]),
+  );
+
+  for (let index = 0; index < aperturaIds.length; index += 200) {
+    const grupoIds = aperturaIds.slice(index, index + 200);
+    const rows = await cargarTodasLasFilas<MovimientoCajaResumenRow>((desde, hasta) =>
+      supabase
+        .from('movimiento_caja')
+        .select('id_aperturacaja, monto, afecta_efectivo, tipo_movimiento_caja(n_tipomovimiento)')
+        .in('id_aperturacaja', grupoIds)
+        .eq('estado', 'A')
+        .order('id_movimientocaja', { ascending: true })
+        .range(desde, hasta));
+
+    for (const row of rows) {
+      const relacion = Array.isArray(row.tipo_movimiento_caja)
+        ? row.tipo_movimiento_caja[0]
+        : row.tipo_movimiento_caja;
+      const movimientos = porApertura.get(row.id_aperturacaja) ?? [];
+      movimientos.push({
+        monto: Number(row.monto ?? 0),
+        tipoMovimiento: relacion?.n_tipomovimiento ?? '',
+        afectaEfectivo: row.afecta_efectivo === 'S',
+      });
+      porApertura.set(row.id_aperturacaja, movimientos);
+    }
+  }
+
+  for (const [aperturaId, movimientos] of porApertura) {
+    totales.set(aperturaId, resumirTotalesEfectivo(movimientos));
+  }
+  return totales;
 }
 
 export async function ventasDiarias(q: ReportesVentasQuery): Promise<VentaDiaria[]> {
@@ -307,6 +354,7 @@ export async function arqueoCaja(q: ReportesArqueoQuery): Promise<ArqueoCaja[]> 
     if (q.hasta) query = query.lte('f_apertura', `${q.hasta}T23:59:59`);
     return query.range(desde, hasta);
   });
+  const totalesEfectivo = await totalesEfectivoPorApertura(rows.map((row) => row.id_aperturacaja));
   return rows.map((r) => ({
     turnoId: r.id_aperturacaja,
     caja: r.n_caja,
@@ -316,8 +364,8 @@ export async function arqueoCaja(q: ReportesArqueoQuery): Promise<ArqueoCaja[]> 
     usuarioApertura: r.usuario_apertura,
     usuarioCierre: r.usuario_cierre,
     montoInicial: Number(r.monto_inicial ?? 0),
-    totalIngresos: Number(r.total_ingresos ?? 0),
-    totalEgresos: Number(r.total_egresos ?? 0),
+    totalIngresos: totalesEfectivo.get(r.id_aperturacaja)?.ingresos ?? 0,
+    totalEgresos: totalesEfectivo.get(r.id_aperturacaja)?.egresos ?? 0,
     montoSistema: Number(r.monto_sistema ?? 0),
     montoDeclarado: Number(r.monto_declarado ?? 0),
     diferencia: Number(r.diferencia ?? 0),
@@ -364,18 +412,80 @@ export async function comprobantesEmitidos(q: ReportesMovimientosQuery) {
     if (q.usuarioId) query = query.eq('id_usuario', q.usuarioId);
     return query.range(desde, hasta);
   });
-  return rows.map((row) => ({
-    ventaId: Number(row['id_venta']),
-    fecha: String(row['fecha'] ?? ''),
-    tipoDocumento: String(row['tipo_documento'] ?? ''),
-    serie: String(row['serie'] ?? ''),
-    numero: String(row['numero'] ?? ''),
-    caja: String(row['caja'] ?? ''),
-    turno: String(row['turno'] ?? ''),
-    usuario: String(row['usuario'] ?? ''),
-    usuarioId: Number(row['id_usuario']),
-    total: Number(row['total'] ?? 0),
-  }));
+
+  const ventaIds = rows.map((row) => Number(row['id_venta']));
+  const clientePorVenta = new Map<number, string>();
+  const empresaPorVenta = new Map<number, number>();
+  const tamanoGrupo = 200;
+
+  for (let index = 0; index < ventaIds.length; index += tamanoGrupo) {
+    const grupoIds = ventaIds.slice(index, index + tamanoGrupo);
+    const [boletas, facturas] = await Promise.all([
+      cargarTodasLasFilas<Record<string, unknown>>((desde, hasta) =>
+        supabase
+          .from('boleta')
+          .select('id_venta, cliente_nombre')
+          .eq('estado', 'A')
+          .in('id_venta', grupoIds)
+          .range(desde, hasta)),
+      cargarTodasLasFilas<Record<string, unknown>>((desde, hasta) =>
+        supabase
+          .from('factura')
+          .select('id_venta, id_empresa')
+          .eq('estado', 'A')
+          .in('id_venta', grupoIds)
+          .range(desde, hasta)),
+    ]);
+
+    for (const boleta of boletas) {
+      const nombre = String(boleta['cliente_nombre'] ?? '').trim();
+      if (nombre) clientePorVenta.set(Number(boleta['id_venta']), nombre);
+    }
+    for (const factura of facturas) {
+      if (factura['id_empresa'] == null) continue;
+      const idEmpresa = Number(factura['id_empresa']);
+      if (Number.isFinite(idEmpresa)) {
+        empresaPorVenta.set(Number(factura['id_venta']), idEmpresa);
+      }
+    }
+  }
+
+  const empresaIds = [...new Set(empresaPorVenta.values())];
+  const nombrePorEmpresa = new Map<number, string>();
+  for (let index = 0; index < empresaIds.length; index += tamanoGrupo) {
+    const grupoIds = empresaIds.slice(index, index + tamanoGrupo);
+    const empresas = await cargarTodasLasFilas<Record<string, unknown>>((desde, hasta) =>
+      supabase
+        .from('empresa')
+        .select('id_empresa, razon_social')
+        .in('id_empresa', grupoIds)
+        .range(desde, hasta));
+
+    for (const empresa of empresas) {
+      const razonSocial = String(empresa['razon_social'] ?? '').trim();
+      if (razonSocial) nombrePorEmpresa.set(Number(empresa['id_empresa']), razonSocial);
+    }
+  }
+
+  return rows.map((row) => {
+    const ventaId = Number(row['id_venta']);
+    const idEmpresa = empresaPorVenta.get(ventaId);
+    return {
+      ventaId,
+      fecha: String(row['fecha'] ?? ''),
+      tipoDocumento: String(row['tipo_documento'] ?? ''),
+      serie: String(row['serie'] ?? ''),
+      numero: String(row['numero'] ?? ''),
+      clienteNombre: (idEmpresa === undefined ? undefined : nombrePorEmpresa.get(idEmpresa))
+        ?? clientePorVenta.get(ventaId)
+        ?? 'Sin nombre registrado',
+      caja: String(row['caja'] ?? ''),
+      turno: String(row['turno'] ?? ''),
+      usuario: String(row['usuario'] ?? ''),
+      usuarioId: Number(row['id_usuario']),
+      total: Number(row['total'] ?? 0),
+    };
+  });
 }
 
 export async function movimientosCajaReporte(q: ReportesMovimientosQuery) {
@@ -714,6 +824,9 @@ export async function analisisComercial(q: ReportesAnalisisQuery) {
     if (q.hasta) query = query.lte('f_apertura', `${q.hasta}T23:59:59`);
     return query.range(desde, hasta);
   });
+  const totalesEfectivo = await totalesEfectivoPorApertura(
+    aperturas.map((apertura) => apertura.id_aperturacaja),
+  );
 
   let ventasPrevias: { total: number }[] = [];
   let rangoComparacionAnterior: { desde: string; hasta: string } | null = null;
@@ -890,8 +1003,8 @@ export async function analisisComercial(q: ReportesAnalisisQuery) {
       fechaCierre: apertura.f_cierre,
       situacion: apertura.situacion,
       ventasRegistradas: ventasPorApertura.get(apertura.id_aperturacaja) ?? 0,
-      ingresosTurno: Number(apertura.total_ingresos ?? 0),
-      egresosTurno: Number(apertura.total_egresos ?? 0),
+      ingresosTurno: totalesEfectivo.get(apertura.id_aperturacaja)?.ingresos ?? 0,
+      egresosTurno: totalesEfectivo.get(apertura.id_aperturacaja)?.egresos ?? 0,
       montoSistema: Number(apertura.monto_sistema ?? 0),
       montoDeclarado: Number(apertura.monto_declarado ?? 0),
       diferencia: Number(apertura.diferencia ?? 0),

@@ -39,8 +39,7 @@ export function CajaArqueo({ cajaId, aperturaId, cajaNombre, onHecho, onBlocked 
       });
   }, [aperturaId]);
 
-  const contadoDelSistema = resumen?.total ?? 0;
-  const totalTransacciones = resumen?.movimientos.reduce((sum, m) => sum + m.cantidad, 0) ?? 0;
+  const totalTransacciones = resumen?.totalMovimientos ?? 0;
 
   const enviar = useCallback(async () => {
     setError(null);
@@ -114,7 +113,9 @@ export function CajaArqueo({ cajaId, aperturaId, cajaNombre, onHecho, onBlocked 
               >
                 <th style={{ padding: '8px 4px' }}>Medio de pago</th>
                 <th style={{ padding: '8px 4px', textAlign: 'right' }}>Transacciones</th>
-                <th style={{ padding: '8px 4px', textAlign: 'right' }}>Monto</th>
+                <th style={{ padding: '8px 4px', textAlign: 'right' }}>Ingresos</th>
+                <th style={{ padding: '8px 4px', textAlign: 'right' }}>Egresos</th>
+                <th style={{ padding: '8px 4px', textAlign: 'right' }}>Neto efectivo</th>
               </tr>
             </thead>
             <tbody>
@@ -128,17 +129,23 @@ export function CajaArqueo({ cajaId, aperturaId, cajaNombre, onHecho, onBlocked 
                     {m.cantidad}
                   </td>
                   <td style={{ padding: '8px 4px', textAlign: 'right' }}>
-                    {fmt(m.monto)}
+                    {fmt(m.ingresos)}
+                  </td>
+                  <td style={{ padding: '8px 4px', textAlign: 'right' }}>
+                    {fmt(m.egresos)}
+                  </td>
+                  <td style={{ padding: '8px 4px', textAlign: 'right' }}>
+                    {fmt(m.netoEfectivo)}
                   </td>
                 </tr>
               ))}
               {resumen?.movimientos.length === 0 && (
                 <tr>
                   <td
-                    colSpan={3}
+                    colSpan={5}
                     style={{ padding: '8px 4px', color: 'var(--text-muted)' }}
                   >
-                    No hay movimientos de ingreso registrados en este turno.
+                    No hay movimientos registrados en este turno.
                   </td>
                 </tr>
               )}
@@ -148,16 +155,22 @@ export function CajaArqueo({ cajaId, aperturaId, cajaNombre, onHecho, onBlocked 
                   borderTop: '2px solid var(--border)',
                 }}
               >
-                <td style={{ padding: '8px 4px' }}>Total teórico del sistema</td>
+                <td style={{ padding: '8px 4px' }}>Totales del turno</td>
                 <td style={{ padding: '8px 4px', textAlign: 'right' }}>
                   {totalTransacciones}
                 </td>
+                <td style={{ padding: '8px 4px', textAlign: 'right' }}>{fmt(resumen?.totalIngresosEfectivo ?? 0)}</td>
+                <td style={{ padding: '8px 4px', textAlign: 'right' }}>{fmt(resumen?.totalEgresosEfectivo ?? 0)}</td>
                 <td style={{ padding: '8px 4px', textAlign: 'right' }}>
-                  {fmt(contadoDelSistema)}
+                  {fmt((resumen?.totalIngresosEfectivo ?? 0) - (resumen?.totalEgresosEfectivo ?? 0))}
                 </td>
               </tr>
             </tbody>
           </table>
+          <p style={{ color: 'var(--text-muted)', fontSize: 12, margin: '8px 0 0' }}>
+            Saldo inicial {fmt(resumen?.saldoInicial ?? 0)} · saldo teórico final {fmt(resumen?.saldoTeorico ?? 0)}.
+            Los medios digitales se muestran en sus columnas, pero no modifican el efectivo físico.
+          </p>
 
           <label
             style={{

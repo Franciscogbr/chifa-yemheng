@@ -125,13 +125,24 @@ export function ComprobanteFactura({
   const comprobante = registro(data.comprobante);
   const emisor = registro(data.emisor);
   const fechaRaw = texto(comprobante?.['f_emision'], texto(venta?.['f_venta'], ''));
-  const fecha = fechaRaw ? new Date(fechaRaw) : null;
+  const fecha = fechaRaw
+    ? new Date(/(?:Z|[+-]\d{2}:?\d{2})$/i.test(fechaRaw) ? fechaRaw : `${fechaRaw}Z`)
+    : null;
   const fechaValida = Boolean(fecha && Number.isFinite(fecha.getTime()));
   const fechaTexto = fechaValida
-    ? fecha!.toLocaleDateString('es-PE', { day: '2-digit', month: 'long', year: 'numeric' })
+    ? fecha!.toLocaleDateString('es-PE', {
+      day: '2-digit',
+      month: 'long',
+      year: 'numeric',
+      timeZone: 'America/Lima',
+    })
     : '—';
   const horaTexto = fechaValida
-    ? fecha!.toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit' })
+    ? fecha!.toLocaleTimeString('es-PE', {
+      hour: '2-digit',
+      minute: '2-digit',
+      timeZone: 'America/Lima',
+    })
     : '—';
   const serie = texto(comprobante?.['serie']);
   const numero = texto(comprobante?.['numero']);

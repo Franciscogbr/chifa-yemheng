@@ -227,17 +227,6 @@ export function HtmlReportPdfViewer({
             {subtitle && <p style={{ margin: '3px 0 0', fontSize: 12, opacity: .85 }}>{subtitle}</p>}
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            {pdfUrl && (
-              <a
-                href={pdfUrl}
-                download={nombreDescarga}
-                className="y-btn"
-                style={{ display: 'inline-flex', alignItems: 'center', gap: 7, minHeight: 36, padding: '7px 10px', color: '#fff', borderColor: 'rgba(255,255,255,.4)', background: 'rgba(255,255,255,.1)', whiteSpace: 'nowrap' }}
-              >
-                <Download size={16} aria-hidden="true" />
-                <span>Descargar PDF</span>
-              </a>
-            )}
             <button
               type="button"
               className="y-icon-btn"

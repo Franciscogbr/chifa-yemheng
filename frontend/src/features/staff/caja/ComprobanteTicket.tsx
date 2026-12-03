@@ -125,13 +125,24 @@ export function ComprobanteTicket({
         : 'Presencial (Salón)';
   const mesaTexto = data.mesa || texto(pedido?.['id_mesa']);
   const fechaRaw = texto(comprobante?.['f_emision'], texto(venta?.['f_venta']));
-  const fecha = fechaRaw ? new Date(fechaRaw) : null;
+  const fecha = fechaRaw
+    ? new Date(/(?:Z|[+-]\d{2}:?\d{2})$/i.test(fechaRaw) ? fechaRaw : `${fechaRaw}Z`)
+    : null;
   const fechaValida = fecha && Number.isFinite(fecha.getTime());
   const fechaTexto = fechaValida
-    ? fecha.toLocaleDateString('es-PE', { day: '2-digit', month: '2-digit', year: 'numeric' })
+    ? fecha.toLocaleDateString('es-PE', {
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+      timeZone: 'America/Lima',
+    })
     : '—';
   const horaTexto = fechaValida
-    ? fecha.toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+    ? fecha.toLocaleTimeString('es-PE', {
+      hour: '2-digit',
+      minute: '2-digit',
+      timeZone: 'America/Lima',
+    })
     : '—';
   const serie = texto(comprobante?.['serie'], '—');
   const numero = texto(comprobante?.['numero'], '—');

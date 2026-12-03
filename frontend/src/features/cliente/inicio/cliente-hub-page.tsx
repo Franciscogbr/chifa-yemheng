@@ -149,18 +149,18 @@ export function ClienteHubPage() {
             </div>
             <p>Disfruta el sabor de Yemheng desde casa o ven a compartir con nosotros. ¿Cómo te gustaría disfrutarlo hoy?</p>
             <div className="y-tiles y-cliente-tiles y-cliente-casa-options" aria-label="Opciones disponibles">
-              <article className="y-tile y-cliente-info-card y-cliente-home-info-card y-cliente-home-info-card--delivery">
+              <Link to="/cliente/delivery" className="y-tile y-cliente-info-card y-cliente-home-info-card y-cliente-home-info-card--delivery">
                 <div className="ic"><Truck size={20} /></div>
                 <b>Delivery a tu ritmo</b>
                 <span>Explora la carta, elige tus platos favoritos y recibe tu pedido en la dirección que indiques.</span>
                 <small>El estado de tu pedido estará disponible para seguimiento.</small>
-              </article>
-              <article className="y-tile y-cliente-info-card y-cliente-home-info-card y-cliente-home-info-card--reservation">
+              </Link>
+              <Link to="/cliente/reservas" className="y-tile y-cliente-info-card y-cliente-home-info-card y-cliente-home-info-card--reservation">
                 <div className="ic"><CalendarDays size={20} /></div>
                 <b>Tu próxima visita</b>
                 <span>Consulta las reservas asociadas a tu cuenta y revisa el estado de tu visita.</span>
-                <small>Accede a Mis reservas desde el menú.</small>
-              </article>
+                <small>Consulta y gestiona tus reservas desde aquí.</small>
+              </Link>
             </div>
           </section>
         )}

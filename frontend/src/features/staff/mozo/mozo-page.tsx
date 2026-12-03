@@ -15,12 +15,12 @@ import {
   agregarLinea,
   cancelarAperturaMesaVacia,
   cerrarMesaCuentasPagadas,
+  finalizarPedidoCaja,
   listarCuentasMesaMozo,
   listarCombosMozo,
   listarReservasEsperandoMozo,
   listarPedidoPorMesa,
   pedirCuenta,
-  solicitarCuentaParticipante,
   verComprobante,
   type CuentaMesaMozo,
   type ComboMozo,
@@ -111,10 +111,15 @@ function describirError(error: unknown, fallback: string): Omit<MozoFeedback, 'o
       title: 'Falta solicitar la cuenta',
       description: 'La Caja solo puede cobrar una cuenta individual que el mozo haya solicitado.',
     },
+    PLATOS_PENDIENTES: {
+      kind: 'warning',
+      title: 'Hay platos pendientes',
+      description: 'Cierra este pedido cuando todos los platos y combos de la cuenta estén listos.',
+    },
     CIERRE_MESA_NO_DISPONIBLE: {
       kind: 'warning',
       title: 'Aún no se puede cerrar la mesa',
-      description: 'Confirma que todas las cuentas estén pagadas y que todos los platos estén listos.',
+      description: 'Cierra todos los pedidos cuando sus platos estén listos. Además, todas las cuentas deben estar pagadas y no debe haber productos pendientes de enviar.',
     },
     PRODUCTO_NO_DISPONIBLE: {
       kind: 'warning',
@@ -510,17 +515,18 @@ export function StaffMozoPage() {
               });
             }
           }}
-          onSolicitarCuentaParticipante={async (pedidoId, cuentaId) => {
+          onFinalizarPedidoParticipante={async (pedidoId, clienteId) => {
             try {
-              await solicitarCuentaParticipante(pedidoId, cuentaId);
+              await finalizarPedidoCaja(pedidoId, clienteId);
+              await cargarComanda(abierta);
               await cargarMesas();
               setFeedback({
                 kind: 'success',
-                title: 'Cuenta solicitada',
-                description: 'Caja recibió la solicitud de esta cuenta. Las demás cuentas de la mesa siguen activas.',
+                title: 'Pedido cerrado',
+                description: 'La persona ya no podrá agregar más platos. El cobro se realiza desde Caja.',
               });
             } catch (error) {
-              mostrarError(error, 'No se pudo solicitar la cuenta. Actualiza el estado e inténtalo nuevamente.', async () => {
+              mostrarError(error, 'No se pudo cerrar el pedido. Actualiza el estado e inténtalo nuevamente.', async () => {
                 await cargarMesas();
                 await cargarComanda(abierta);
               });
@@ -716,7 +722,7 @@ function MozoDetalles({
   onAgregarCombo,
   onSolicitarApertura,
   onCerrarApertura,
-  onSolicitarCuentaParticipante,
+  onFinalizarPedidoParticipante,
   onCerrarMesaFinal,
   onPedirCuenta,
   onError,
@@ -730,7 +736,7 @@ function MozoDetalles({
   onAgregarCombo: (pedidoId: number, comboId: number, cantidad: number, nota: string, clienteId?: number) => Promise<void>;
   onSolicitarApertura: () => void;
   onCerrarApertura: (pedidoId: number) => Promise<void>;
-  onSolicitarCuentaParticipante: (pedidoId: number, cuentaId: number) => Promise<void>;
+  onFinalizarPedidoParticipante: (pedidoId: number, clienteId: number) => Promise<void>;
   onCerrarMesaFinal: (pedidoId: number) => Promise<void>;
   onPedirCuenta: (pedidoId: number) => Promise<void>;
   onError: (error: unknown) => void;
@@ -751,7 +757,7 @@ function MozoDetalles({
   const [cargandoCuentas, setCargandoCuentas] = useState(false);
   const [errorCuentas, setErrorCuentas] = useState<string | null>(null);
   const [errorComprobante, setErrorComprobante] = useState<string | null>(null);
-  const [solicitandoCuentaId, setSolicitandoCuentaId] = useState<number | null>(null);
+  const [finalizandoPedidoClienteId, setFinalizandoPedidoClienteId] = useState<number | null>(null);
   const [cargandoComprobanteCuentaId, setCargandoComprobanteCuentaId] = useState<number | null>(null);
   const [comprobanteCuenta, setComprobanteCuenta] = useState<{ ventaId: number; tipoDocumento: '01' | '03' } | null>(null);
   const pedidoDigital = activo?.canalOrigen === 'QR' || activo?.canalOrigen === 'WEB';
@@ -782,10 +788,17 @@ function MozoDetalles({
   const cuentasPagadas = cuentas.length > 0 && cuentas.every((cuenta) => cuenta.estadoCuenta === 'PAGADA');
   const hayBorrador = tandaProductos.length > 0 || tandaCombos.length > 0;
   const platosListos = detallesActivos.every(({ detalle }) => detalle.estadoPreparacion === 'L');
+  const todosLosPedidosCerrados = Boolean(
+    (activo?.participantes?.length ?? 0) > 0 &&
+    activo?.participantes?.every((participante) => participante.pedidoFinalizado === true),
+  );
+  const noHayOtrosPedidosActivos = activos.length === 1;
   const puedeCerrarMesaFinal = Boolean(
     requiereAsignacion &&
+    noHayOtrosPedidosActivos &&
     cuentasPagadas &&
     platosListos &&
+    todosLosPedidosCerrados &&
     tandaProductos.length === 0 &&
     tandaCombos.length === 0,
   );
@@ -798,10 +811,6 @@ function MozoDetalles({
     participantes.find((participante) => participante.clienteId === clienteId)?.nombre ?? '';
   const antiguedadPedido = activo ? timeAgo(activo.fecha) : '';
   const cuentaDetalle = cuentas.find((cuenta) => cuenta.idCuenta === cuentaDetalleId) ?? null;
-  const cuentaListaParaSolicitar = (cuenta: CuentaMesaMozo) =>
-    cuenta.items.length > 0 &&
-    cuenta.items.every((item) => item.estadoPreparacion === 'L' || item.estadoPreparacion === 'A');
-
   const abrirComprobanteCuenta = async (cuenta: CuentaMesaMozo) => {
     if (cuenta.idVenta === null) return;
     setCargandoComprobanteCuentaId(cuenta.idCuenta);
@@ -1111,7 +1120,11 @@ function MozoDetalles({
                     <strong>Cliente</strong>
                     <strong>Acción</strong>
                   </div>
-                  {cuentas.map((cuenta) => (
+                  {cuentas.map((cuenta) => {
+                    const platosActivos = cuenta.items.filter((item) => item.estadoPreparacion !== 'A');
+                    const cuentaListaParaCerrar = platosActivos.length > 0 &&
+                      platosActivos.every((item) => item.estadoPreparacion === 'L');
+                    return (
                     <div className="mozo-account-row" key={cuenta.idCuenta}>
                       <strong>{cuenta.nombre}</strong>
                       <div className="mozo-account-row-actions">
@@ -1131,29 +1144,37 @@ function MozoDetalles({
                           </button>
                         ) : cuenta.solicitudCuenta ? (
                           <span className="mozo-account-status is-requested">Esperando cobro en Caja</span>
+                        ) : activo.participantes?.find((participante) => participante.clienteId === cuenta.clienteId)?.pedidoFinalizado ? (
+                          <span className="mozo-account-status">Pedido cerrado · pendiente de pago</span>
                         ) : (
                           <button
                             type="button"
-                            className={`btn mozo-account-action ${cuentaListaParaSolicitar(cuenta) && cuenta.saldoPendiente > 0 ? 'mozo-account-action--request' : 'mozo-account-action--blocked'}`}
-                            disabled={
-                              solicitandoCuentaId === cuenta.idCuenta ||
-                              cuenta.saldoPendiente <= 0 ||
-                              !cuentaListaParaSolicitar(cuenta)
-                            }
-                            title={!cuentaListaParaSolicitar(cuenta) ? 'Todos los platos deben estar listos antes de pedir la cuenta.' : undefined}
+                            className={`btn mozo-account-action ${cuenta.saldoPendiente > 0 ? 'mozo-account-action--request' : 'mozo-account-action--blocked'}`}
+                            disabled={finalizandoPedidoClienteId === cuenta.clienteId || cuenta.saldoPendiente <= 0}
+                            aria-disabled={!cuentaListaParaCerrar}
+                            title={!cuentaListaParaCerrar
+                              ? 'Todos los platos de esta cuenta deben estar listos.'
+                              : cuenta.saldoPendiente <= 0
+                                ? 'Esta cuenta no tiene saldo pendiente.'
+                                : undefined}
                             onClick={() => {
-                              setSolicitandoCuentaId(cuenta.idCuenta);
-                              void onSolicitarCuentaParticipante(activo.id, cuenta.idCuenta)
-                                .then(() => cargarCuentas())
-                                .finally(() => setSolicitandoCuentaId(null));
+                              if (!cuentaListaParaCerrar) {
+                                onError(new Error('PLATOS_PENDIENTES'));
+                                return;
+                              }
+                              if (!window.confirm(`¿Confirmas que ${cuenta.nombre} terminó de pedir? Ya no podrá agregar más platos.`)) return;
+                              setFinalizandoPedidoClienteId(cuenta.clienteId);
+                              void onFinalizarPedidoParticipante(activo.id, cuenta.clienteId)
+                                .finally(() => setFinalizandoPedidoClienteId(null));
                             }}
                           >
-                            {solicitandoCuentaId === cuenta.idCuenta ? 'Solicitando…' : 'Pedir cuenta'}
+                            {finalizandoPedidoClienteId === cuenta.clienteId ? 'Cerrando…' : 'Cerrar pedido'}
                           </button>
                         )}
                       </div>
                     </div>
-                  ))}
+                    );
+                  })}
                 </div>
                 {cuentasPagadas && !platosListos && (
                   <p className="mozo-close-hint">Todas las cuentas están pagadas, pero aún hay platos pendientes en cocina.</p>
@@ -1172,18 +1193,34 @@ function MozoDetalles({
                         ? 'Todas las cuentas están pagadas y los platos están listos; la mesa quedará libre.'
                         : hayBorrador
                           ? 'Envía o descarta los productos pendientes antes de cerrar la mesa.'
-                          : 'Se habilitará cuando todas las cuentas estén pagadas y los platos estén listos.'}</p>
+                          : !noHayOtrosPedidosActivos
+                            ? 'Cierra los otros pedidos activos antes de liberar la mesa.'
+                          : !todosLosPedidosCerrados
+                            ? 'Cierra cada pedido cuando todos los platos de su cuenta estén listos.'
+                            : !cuentasPagadas
+                              ? 'Todas las cuentas deben estar pagadas desde Caja.'
+                              : 'Espera a que todos los platos estén listos.'}</p>
                     </div>
                   )}
                   <button
                     type="button"
                     className={aperturaVacia ? 'btn mozo-cancel-opening-button' : 'btn btn-gold'}
-                    disabled={!aperturaVacia && !puedeCerrarMesaFinal}
+                    aria-disabled={!aperturaVacia && !puedeCerrarMesaFinal}
+                    title={!aperturaVacia && !puedeCerrarMesaFinal
+                      ? 'Cierra todos los pedidos, paga las cuentas y espera a que todos los platos estén listos.'
+                      : undefined}
                     onClick={() => {
+                      if (!aperturaVacia && !puedeCerrarMesaFinal) {
+                        onError(new Error('CIERRE_MESA_NO_DISPONIBLE'));
+                        return;
+                      }
                       setVerEstado(false);
                       setConfirmarCerrarMesa(true);
                     }}
-                  >{aperturaVacia ? 'Cancelar apertura' : 'Cerrar mesa'}</button>
+                  >
+                    {!aperturaVacia && <Ico n={puedeCerrarMesaFinal ? 'ok' : 'lock'} />}
+                    {aperturaVacia ? 'Cancelar apertura' : 'Cerrar mesa'}
+                  </button>
                 </div>
               </>
             ) : (

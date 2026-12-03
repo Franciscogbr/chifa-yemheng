@@ -1,22 +1,9 @@
-import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Ico } from '../../components/Icon';
-import { Loading } from '../../components/ui';
 import { motion, useScroll, useTransform } from 'framer-motion';
 import { ScanLine, ClipboardList, HandPlatter, ChefHat, Smile, ArrowRight, ShieldCheck, Zap, Flame, MapPin, Phone, Clock, MessageCircle } from 'lucide-react';
 
 const HERO_IMG = '/img/fachada-yemheng.webp';
-import { API_URL } from '../../lib/api-url';
-
-interface ProductoLanding {
-  id: number;
-  nombre: string;
-  precio: number;
-  disponible: boolean;
-  imagen: string | null;
-  detalle: string | null;
-  estado: string;
-}
 
 const steps = [[ScanLine, 'Escanea'], [ClipboardList, 'Elige'], [HandPlatter, 'Pide'], [ChefHat, 'Cocina'], [Smile, 'Disfruta']] as const;
 const lines = [['El', 'sabor', 'del', 'wok'], ['en', 'tu', 'mesa,']];
@@ -34,36 +21,7 @@ export default function Landing() {
   const { scrollY } = useScroll();
   const bgY = useTransform(scrollY, [0, 700], [0, 140]);
   const textY = useTransform(scrollY, [0, 500], [0, -40]);
-  const [platos, setPlatos] = useState<ProductoLanding[]>([]);
-  const [loadingPlatos, setLoadingPlatos] = useState(true);
-  const [errorPlatos, setErrorPlatos] = useState(false);
   let n = 0;
-
-  useEffect(() => {
-    const controller = new AbortController();
-    fetch(`${API_URL}/productos?limit=100&carta=S`, { signal: controller.signal })
-      .then(async (response) => {
-        if (!response.ok) throw new Error('No se pudo cargar la carta.');
-        return response.json() as Promise<{ data?: ProductoLanding[] } | ProductoLanding[]>;
-      })
-      .then((body) => {
-        const list = Array.isArray(body) ? body : body.data;
-        if (!Array.isArray(list)) throw new Error('La respuesta de la carta no es válida.');
-        setPlatos(list.filter((producto) => producto.disponible && producto.estado === 'A').slice(0, 100));
-      })
-      .catch((error: unknown) => {
-        if (controller.signal.aborted || (error instanceof DOMException && error.name === 'AbortError')) return;
-        setErrorPlatos(true);
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setLoadingPlatos(false);
-      });
-
-    return () => controller.abort();
-  }, []);
-
-  const productosVisibles = platos.slice(0, 6);
-  const franjaProductos = [...platos.slice(0, 6), ...platos.slice(0, 6)];
 
   return (
     <div className="y-shell y-landing-page">
@@ -110,62 +68,6 @@ export default function Landing() {
         </motion.div>
         <div className="y-scroll" />
       </section>
-
-      {franjaProductos.length > 0 && (
-        <div className="y-marquee" aria-label="Platos disponibles en la carta">
-          <div className="t">
-            {franjaProductos.map((producto, i) => (
-              <span key={`${producto.id}-${i}`}>
-                {producto.nombre} <span style={{ color: 'var(--red2)', marginLeft: 46 }}><Ico n="spark" /></span>
-              </span>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* Productos disponibles */}
-      {loadingPlatos ? (
-        <section className="y-landing-section" aria-live="polite">
-          <Loading text="Cargando la carta…" />
-        </section>
-      ) : errorPlatos ? (
-        <section className="y-landing-section" aria-live="polite">
-          <div className="y-panel y-landing-status" role="status">
-            No se pudo cargar la carta. Puedes volver a intentarlo más adelante.
-            <Link className="y-btn red sm" to="/cliente/inicio">Empezar</Link>
-          </div>
-        </section>
-      ) : productosVisibles.length === 0 ? (
-        <section className="y-landing-section" aria-live="polite">
-          <div className="y-panel y-landing-status">No hay productos disponibles en la carta por el momento.</div>
-        </section>
-      ) : (
-        <section className="y-landing-section">
-          <motion.div className="y-landing-section-heading" initial={{ opacity: 0, y: 20 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true }}>
-            <h2 className="font-d" style={{ fontSize: 32, margin: '0 0 6px' }}>Disponibles en la carta</h2>
-            <p style={{ color: 'var(--muted)', marginTop: 0 }}>Una muestra de los productos disponibles actualmente.</p>
-          </motion.div>
-          <div className="y-landing-dishes">
-            {productosVisibles.map((p, i) => (
-              <motion.div key={p.id} className="y-dish y-panel" initial={{ opacity: 0, y: 40 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true }} transition={{ delay: i * 0.1, duration: 0.5 }}>
-                {p.imagen ? (
-                  <img src={p.imagen} alt={p.nombre} loading="lazy" decoding="async" />
-                ) : (
-                  <div className="y-ph" role="img" aria-label={`Imagen no disponible para ${p.nombre}`} />
-                )}
-                <div className="b">
-                  <b style={{ fontSize: 14 }}>{p.nombre}</b>
-                  {p.detalle && <p style={{ fontSize: 12, color: 'var(--muted)', margin: 0, lineHeight: 1.4 }}>{p.detalle}</p>}
-                  <div className="row">
-                    <span className="y-price">S/ {Number(p.precio).toFixed(2)}</span>
-                    <Link to="/cliente/inicio" className="y-plus" aria-label={`Elegir modo para pedir ${p.nombre}`}><ArrowRight size={17} /></Link>
-                  </div>
-                </div>
-              </motion.div>
-            ))}
-          </div>
-        </section>
-      )}
 
       {/* Sobre Yemheng */}
       <section className="y-landing-section y-landing-section--compact">
@@ -229,7 +131,7 @@ export default function Landing() {
           </div>
           <nav className="y-landing-footer__column" aria-label="Enlaces del sitio">
             <h2>Explora</h2>
-            <Link to="/cliente/inicio">Carta</Link>
+            <Link to="/cliente/menu">Carta</Link>
             <Link to="/cliente/inicio">Reservar mesa</Link>
             <Link to="/cliente/inicio">Pedir delivery</Link>
           </nav>

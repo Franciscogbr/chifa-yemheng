@@ -472,13 +472,20 @@ export interface ArqueoResultado {
 export interface MovimientoResumenItem {
   medio: string;
   cantidad: number;
-  monto: number;
-  afectaEfectivo: boolean;
+  ingresos: number;
+  egresos: number;
+  ingresosEfectivo: number;
+  egresosEfectivo: number;
+  netoEfectivo: number;
 }
 
 export interface MovimientoResumen {
   movimientos: MovimientoResumenItem[];
-  total: number;
+  totalMovimientos: number;
+  totalIngresosEfectivo: number;
+  totalEgresosEfectivo: number;
+  saldoInicial: number;
+  saldoTeorico: number;
 }
 
 export interface MovimientoCajaTurno {
@@ -586,6 +593,7 @@ export interface ComprobanteHistorialItem {
   tipoDocumento: '01' | '03';
   serie: string;
   numero: string;
+  clienteNombre?: string | null;
   total: number;
   anulada: boolean;
 }

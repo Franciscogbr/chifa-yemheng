@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, NavLink, Navigate, Outlet, useNavigate, useLocation } from 'react-router-dom';
 import { motion, useReducedMotion } from 'framer-motion';
-import { House, BookOpen, CalendarDays, User, LogOut, Truck, ReceiptText, DoorOpen, ScanLine } from 'lucide-react';
+import { House, CalendarDays, User, LogOut, Truck, ReceiptText, DoorOpen, ScanLine } from 'lucide-react';
 import { useClienteAuth } from '../features/cliente/auth/cliente-auth-context';
 import { limpiarModoCliente, limpiarQrValidado, useModoCliente } from '../features/cliente/auth/cliente-mode';
 import { useCart } from '../contexts/CartContext';
@@ -331,7 +331,6 @@ export default function ClientLayout() {
         <nav className="y-bnav">
         <NavLink to={irAlInicio} end className={cls}><House size={20} /><span>Inicio</span></NavLink>
         {!cliente && <NavLink to="/cliente/qr" className={cls}><ScanLine size={20} /><span>QR</span></NavLink>}
-        <NavLink to="/cliente/menu" className={cls}><BookOpen size={20} /><span>Carta</span></NavLink>
         {cliente && modo === 'local' && mesaId && (
           <NavLink
             to="/cliente/mi-mesa"

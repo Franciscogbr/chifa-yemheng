@@ -127,7 +127,7 @@ interface VentaDiaria { fecha: string; tipodocumento: string; comprobantes: numb
 interface ProductoMasVendido { productoId: number; producto: string; categoria: string; cantidad: number; total: number; }
 interface ArqueoCaja { turnoId: number; caja: string; numeroTurno: number; fechaApertura: string; fechaCierre: string | null; usuarioApertura: string; usuarioCierre: string | null; montoInicial: number; totalIngresos: number; totalEgresos: number; montoSistema: number; montoDeclarado: number; diferencia: number; situacion: string; }
 interface PagoMedio { fecha: string; metodoPagoId: number; metodoPago: string; usuarioId: number; usuario: string; comprobantes: number; operaciones: number; total: number; efectivoFisico: boolean; }
-interface Comprobante { ventaId: number; fecha: string; tipoDocumento: string; serie: string; numero: string; caja: string; turno: string; usuario: string; usuarioId: number; total: number; }
+interface Comprobante { ventaId: number; fecha: string; tipoDocumento: string; serie: string; numero: string; clienteNombre: string; caja: string; turno: string; usuario: string; usuarioId: number; total: number; }
 interface MovimientoCaja { id: number; fecha: string; caja: string; turno: string; tipoMovimiento: string; concepto: string; metodoPago: string; monto: number; afectaEfectivo: boolean; descripcion: string | null; referencia: string | null; banco: string | null; usuario: string; usuarioId: number; }
 interface VentaCategoria { categoriaId: number | null; categoria: string; cantidadProductos: number; unidades: number; total: number; }
 interface ReservaReporte { id: number; cliente: string; mesa: string; responsable: string; fecha: string; personas: number; adelanto: number; estado: string; observacion: string | null; }
@@ -319,7 +319,7 @@ export function AdminReportesPage() {
     (!cajaFiltro || row.caja === cajaFiltro)
     && (!responsableComprobanteFiltro || row.usuario === responsableComprobanteFiltro)
     && (!tipoDocumentoFiltro || row.tipoDocumento === tipoDocumentoFiltro)
-    && (!termino || `${row.serie} ${row.numero} ${row.usuario} ${row.caja}`.toLocaleLowerCase('es').includes(termino))
+    && (!termino || `${row.serie} ${row.numero} ${row.clienteNombre} ${row.usuario} ${row.caja}`.toLocaleLowerCase('es').includes(termino))
     && cumpleRango(row.total, montoDesde, montoHasta));
   const movimientosFiltrados = movimientos.filter((row) =>
     (!cajaFiltro || row.caja === cajaFiltro)
@@ -456,10 +456,10 @@ export function AdminReportesPage() {
       id: 'comprobantes',
       title: 'Comprobantes emitidos',
       sheetName: 'Comprobantes',
-      columns: ['Fecha', 'Tipo', 'Serie', 'Número', 'Caja', 'Turno', 'Responsable', 'Total'],
+      columns: ['Fecha', 'Tipo', 'Serie', 'Número', 'A nombre de', 'Caja', 'Turno', 'Responsable', 'Total'],
       rows: comprobantesFiltrados.map((row) => [
         formatoFecha(row.fecha), tipoDocumento(row.tipoDocumento), row.serie, row.numero,
-        row.caja, row.turno, row.usuario, row.total,
+        row.clienteNombre, row.caja, row.turno, row.usuario, row.total,
       ]),
     },
     {
@@ -693,6 +693,19 @@ export function AdminReportesPage() {
     nota?: string;
     alinearDerecha?: number[];
   }>> = {
+    'notas-credito': {
+      columnas: ['Fecha', 'Nota', 'Comprobante referenciado', 'Motivo', 'Monto', 'Estado SUNAT registrado'],
+      filas: notasCreditoFiltradas.map((row) => [
+        formatoFecha(row.fecha),
+        `${row.serie}-${row.numero}`,
+        `${row.tipoDocumentoReferencia} ${row.serieReferencia}-${row.numeroReferencia}`,
+        row.motivo,
+        fmt(row.monto),
+        row.estadoSunat ?? 'Sin estado registrado',
+      ]),
+      mensajeVacio: 'No hay notas de crédito que coincidan con los filtros.',
+      alinearDerecha: [4],
+    },
     mesas: {
       columnas: ['Ambiente', 'Mesa', 'Comprobantes', 'Total vendido'],
       filas: ventasPorMesaFiltradas.map((row) => [row.ambiente, row.mesa, row.comprobantes, fmt(row.total)]),
@@ -1000,8 +1013,8 @@ export function AdminReportesPage() {
                 </select>
               </label>
               <label style={filterLabel}>
-                Buscar serie, número o responsable
-                <input className="input" value={busqueda} onChange={(event) => setBusqueda(event.target.value)} placeholder="Ej. B001, 00001234" />
+                Buscar cliente, serie, número o responsable
+                <input className="input" value={busqueda} onChange={(event) => setBusqueda(event.target.value)} placeholder="Nombre, B001 o 00001234" />
               </label>
             </>
           )}
@@ -1173,10 +1186,11 @@ export function AdminReportesPage() {
         />
       ) : tab === 'comprobantes' ? (
         <TablaReporte
-          columnas={['Fecha', 'Comprobante', 'Caja / turno', 'Responsable', 'Total', ...(puedeVerComprobante ? ['Ver'] : [])]}
+          columnas={['Fecha', 'Comprobante', 'A nombre de', 'Caja / turno', 'Responsable', 'Total', ...(puedeVerComprobante ? ['Ver'] : [])]}
           filas={comprobantesFiltrados.map((c) => [
             new Date(c.fecha).toLocaleString('es-PE'),
             `${tipoDocumento(c.tipoDocumento)} ${c.serie}-${c.numero}`,
+            c.clienteNombre,
             `${c.caja} / ${c.turno}`,
             c.usuario,
             fmt(c.total),
@@ -1189,7 +1203,7 @@ export function AdminReportesPage() {
               : []),
           ])}
           mensajeVacio="No hay comprobantes que coincidan con los filtros."
-          alinearDerecha={[4]}
+          alinearDerecha={[5]}
         />
       ) : tab === 'movimientos' ? (
         <TablaReporte

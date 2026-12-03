@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+  resumirMovimientosCajaPorMedio,
   resumirMovimientosPorMedio,
+  resumirTotalesEfectivo,
   type MovimientoMedio,
 } from '../../../../utils/caja-totales.js';
 
@@ -55,5 +57,47 @@ describe('Caja blanca - caja-totales', () => {
 
     const result = resumirMovimientosPorMedio(movimientos);
     expect(result[0].total).toBe(60);
+  });
+
+  it('separa ingresos y egresos del saldo que afecta el efectivo físico', () => {
+    const movimientos = [
+      { medio: 'EFECTIVO', monto: 100, tipoMovimiento: 'INGRESO', afectaEfectivo: true },
+      { medio: 'EFECTIVO', monto: 25, tipoMovimiento: 'EGRESO', afectaEfectivo: true },
+      { medio: 'YAPE', monto: 50, tipoMovimiento: 'INGRESO', afectaEfectivo: false },
+      { medio: 'YAPE', monto: 10, tipoMovimiento: 'EGRESO', afectaEfectivo: false },
+    ];
+
+    expect(resumirTotalesEfectivo(movimientos)).toEqual({ ingresos: 100, egresos: 25 });
+    expect(resumirMovimientosCajaPorMedio(movimientos)).toEqual({
+      movimientos: [
+        {
+          medio: 'EFECTIVO',
+          cantidad: 2,
+          ingresos: 100,
+          egresos: 25,
+          ingresosEfectivo: 100,
+          egresosEfectivo: 25,
+          netoEfectivo: 75,
+        },
+        {
+          medio: 'YAPE',
+          cantidad: 2,
+          ingresos: 50,
+          egresos: 10,
+          ingresosEfectivo: 0,
+          egresosEfectivo: 0,
+          netoEfectivo: 0,
+        },
+      ],
+      totalMovimientos: 4,
+      totalIngresosEfectivo: 100,
+      totalEgresosEfectivo: 25,
+    });
+  });
+
+  it('rechaza importes negativos en el resumen de caja', () => {
+    expect(() => resumirTotalesEfectivo([
+      { monto: -1, tipoMovimiento: 'INGRESO', afectaEfectivo: true },
+    ])).toThrow('MOVIMIENTO_CAJA_INVALIDO');
   });
 });

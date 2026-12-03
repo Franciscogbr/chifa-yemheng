@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { NumericInput } from '../../../components/numeric-input';
 import { ErrorBox, Loading } from '../../../components/ui';
 import { Ico } from '../../../components/Icon';
@@ -63,7 +64,7 @@ function mensajeCaja(codigo: string): string {
     MONTO_INVALIDO: 'Ingresa un monto válido.',
     APORTES_PENDIENTES: 'Asigna a cada participante pagos que cubran exactamente su consumo.',
     ASIGNACION_INCOMPLETA: 'Asigna cada plato o combo antes de guardar el reparto.',
-    PLATOS_PENDIENTES: 'Para dividir una línea en varias personas, espera a que sus platos estén listos.',
+    PLATOS_PENDIENTES: 'Todos los platos asignados deben estar listos antes de terminar el pedido.',
     PAGOS_NO_CUBREN_TOTAL: 'La suma de los medios de pago debe cubrir exactamente la cuenta.',
     BANCO_REQUERIDO: 'Selecciona o ingresa el banco de la transferencia.',
     PAGADOR_REQUERIDO: 'Asigna cada pago al integrante que lo realiza.',
@@ -478,9 +479,36 @@ export function StaffCajaPage() {
   }, [cajaSel, montoInicial, observacionApertura, cargar]);
 
   const finalizarParticipantes = useCallback(async (ticket: Ticket, clienteId?: number) => {
+    if (guardandoAsignacion || asignacionModificada) {
+      setFeedback({
+        kind: 'warning',
+        title: 'Espera a que se guarde el reparto',
+        description: 'No se puede terminar el pedido mientras hay cambios de asignación pendientes.',
+      });
+      return;
+    }
+
+    const unidades = unidadesTicket(ticket);
+    const unidadesObjetivo = clienteId == null
+      ? unidades
+      : unidades.filter((unidad) => asignacionValores[unidad.key] === String(clienteId));
+    const platosPendientes = unidadesObjetivo.filter((unidad) => unidad.estadoPreparacion !== 'L');
+    if (unidadesObjetivo.length === 0 || platosPendientes.length > 0) {
+      setFeedback({
+        kind: 'warning',
+        title: 'No se puede terminar todavía',
+        description: unidadesObjetivo.length === 0
+          ? 'Asigna los platos a la cuenta antes de terminar el pedido.'
+          : `Todos los platos deben estar listos.${platosPendientes.length > 0
+            ? ` Pendientes: ${platosPendientes.map((unidad) => unidad.etiqueta).join(', ')}.`
+            : ''}`,
+      });
+      return;
+    }
+
     const confirmacion = clienteId == null
-      ? '¿Confirmas que todos los integrantes ya terminaron de pedir?'
-      : '¿Confirmas que este integrante ya terminó de pedir?';
+      ? '¿Confirmas que todos los pedidos están listos y se pueden terminar?'
+      : '¿Confirmas que todos los platos de este integrante están listos y se puede terminar su pedido?';
     if (!window.confirm(confirmacion)) return;
     try {
       await finalizarPedidoCaja(ticket.id, clienteId);
@@ -499,7 +527,7 @@ export function StaffCajaPage() {
         description: error instanceof Error ? mensajeCaja(error.message) : 'Inténtalo nuevamente.',
       });
     }
-  }, [cargar, toast]);
+  }, [asignacionModificada, asignacionValores, cargar, guardandoAsignacion, setFeedback, toast]);
 
   const guardarAsignacion = useCallback(async (
     valores: Record<string, string>,
@@ -679,6 +707,16 @@ export function StaffCajaPage() {
       !bloquearAsignacion &&
       !unidad.cantidadNoEntera &&
       !ticket.facturado?.includes('S');
+    const estadoTexto = unidad.estadoPreparacion === 'L'
+      ? 'Listo'
+      : unidad.estadoPreparacion === 'A'
+        ? 'Anulado'
+        : 'En cocina';
+    const estadoColor = unidad.estadoPreparacion === 'L'
+      ? { color: '#166534', background: '#dcfce7' }
+      : unidad.estadoPreparacion === 'A'
+        ? { color: '#475569', background: '#e2e8f0' }
+        : { color: '#92400e', background: '#fef3c7' };
     return (
       <div
         key={unidad.key}
@@ -702,9 +740,24 @@ export function StaffCajaPage() {
           cursor: puedeArrastrar ? 'grab' : 'default',
         }}
       >
-        <span style={{ fontSize: 12, fontWeight: 600 }}>
-          {unidad.etiqueta} · {fmtPEN(unidad.importe)}
-        </span>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'start', gap: 8 }}>
+          <span style={{ fontSize: 12, fontWeight: 600 }}>
+            {unidad.etiqueta} · {fmtPEN(unidad.importe)}
+          </span>
+          <span
+            aria-label={`Estado: ${estadoTexto}`}
+            style={{
+              flexShrink: 0,
+              borderRadius: 999,
+              padding: '2px 7px',
+              fontSize: 10,
+              fontWeight: 700,
+              ...estadoColor,
+            }}
+          >
+            {estadoTexto}
+          </span>
+        </div>
         {unidad.cantidadNoEntera && (
           <small style={{ color: '#b45309' }}>Cantidad fraccionada: no se puede repartir por unidad.</small>
         )}
@@ -907,11 +960,12 @@ export function StaffCajaPage() {
               </div>
             ) : (
               <div className="card" style={{ overflowX: 'auto', border: '1px solid var(--border)' }}>
-                <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 560 }}>
+                <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 680 }}>
                   <thead>
                     <tr style={{ textAlign: 'left', background: 'var(--surface-subtle, #f5f5f5)' }}>
                       <th style={{ padding: 12 }}>Hora</th>
                       <th style={{ padding: 12 }}>Comprobante</th>
+                      <th style={{ padding: 12 }}>Cliente</th>
                       <th style={{ padding: 12 }}>Tipo</th>
                       <th style={{ padding: 12, textAlign: 'right' }}>Total</th>
                       <th style={{ padding: 12 }}>Acción</th>
@@ -922,6 +976,7 @@ export function StaffCajaPage() {
                       <tr key={comprobante.idVenta} style={{ borderTop: '1px solid var(--border)' }}>
                         <td style={{ padding: 12 }}>{new Date(Date.parse(/(?:Z|[+-]\d{2}:?\d{2})$/i.test(comprobante.fecha) ? comprobante.fecha : `${comprobante.fecha}Z`)).toLocaleTimeString('es-PE', { timeZone: 'America/Lima', hour: '2-digit', minute: '2-digit' })}</td>
                         <td style={{ padding: 12 }}>{comprobante.serie}-{comprobante.numero}</td>
+                        <td style={{ padding: 12 }}>{comprobante.clienteNombre || 'Cliente varios'}</td>
                         <td style={{ padding: 12 }}>{comprobante.tipoDocumento === '01' ? 'Factura' : 'Boleta'}{comprobante.anulada ? ' · Anulada' : ''}</td>
                         <td style={{ padding: 12, textAlign: 'right' }}>{fmtPEN(comprobante.total)}</td>
                         <td style={{ padding: 12 }}>
@@ -1258,6 +1313,8 @@ export function StaffCajaPage() {
                     !participante.pedidoFinalizado &&
                     participante.consumoEstimado > 0,
                 );
+                const todosLosPlatosListos = unidades.length > 0 &&
+                  unidades.every((unidad) => unidad.estadoPreparacion === 'L');
                 const itemGeneral: CobroPendienteItem = {
                   key: String(ticket.id),
                   ticket,
@@ -1278,10 +1335,16 @@ export function StaffCajaPage() {
                       {ticket.modoPagoMesa === 'POR_CONSUMO' && participantesPorFinalizar.length > 0 && (
                         <button
                           className="btn btn-ghost"
-                          disabled={!cajaSel || cajaSel.aperturada !== 'S'}
+                          disabled={
+                            !cajaSel || cajaSel.aperturada !== 'S' ||
+                            asignacionModificada || guardandoAsignacion
+                          }
+                          title={!todosLosPlatosListos
+                            ? 'Todos los platos del pedido deben estar listos antes de terminar a todos.'
+                            : undefined}
                           onClick={() => void finalizarParticipantes(ticket)}
                         >
-                          Terminar todos
+                          Cerrar todos los pedidos
                         </button>
                       )}
                     </div>
@@ -1332,6 +1395,16 @@ export function StaffCajaPage() {
                               combosParticipante.reduce((total, combo) => total + combo.subTotal, 0);
                             const listoParaCobrar = asignadas.length > 0 &&
                               asignadas.every((unidad) => unidad.estadoPreparacion === 'L');
+                            const platosPendientes = asignadas.filter((unidad) => unidad.estadoPreparacion !== 'L');
+                            const puedeCobrarParticipante = Boolean(
+                              cajaSel &&
+                              cajaSel.aperturada === 'S' &&
+                              !asignacionModificada &&
+                              !guardandoAsignacion &&
+                              listoParaCobrar &&
+                              participante.pedidoFinalizado &&
+                              totalAsignado > 0,
+                            );
                             const itemParticipante: CobroPendienteItem = {
                               key: `${ticket.id}-${participante.clienteId}`,
                               ticket,
@@ -1369,11 +1442,17 @@ export function StaffCajaPage() {
                                     participante.consumoEstimado > 0 && (
                                     <button
                                       className="btn btn-ghost"
-                                      disabled={!cajaSel || cajaSel.aperturada !== 'S'}
+                                      disabled={
+                                        !cajaSel || cajaSel.aperturada !== 'S' ||
+                                        asignacionModificada || guardandoAsignacion
+                                      }
+                                      title={platosPendientes.length > 0
+                                        ? 'Todos los platos de esta persona deben estar listos.'
+                                        : undefined}
                                       onClick={() => void finalizarParticipantes(ticket, participante.clienteId)}
                                       style={{ padding: '5px 8px', fontSize: 11 }}
                                     >
-                                      Terminar
+                                      Cerrar pedido
                                     </button>
                                   )}
                                 </div>
@@ -1403,14 +1482,43 @@ export function StaffCajaPage() {
                                         className="btn btn-gold"
                                         disabled={
                                           !cajaSel || cajaSel.aperturada !== 'S' ||
-                                          asignacionModificada || !listoParaCobrar ||
-                                          guardandoAsignacion || totalAsignado <= 0
+                                          asignacionModificada || guardandoAsignacion
                                         }
-                                        onClick={() => setSeleccion(itemParticipante)}
-                                        style={{ width: '100%', marginTop: 10 }}
-                                        title={!listoParaCobrar ? 'Solo se cobra cuando todos sus platos estén listos.' : undefined}
+                                        onClick={() => {
+                                          if (!listoParaCobrar) {
+                                            setFeedback({
+                                              kind: 'warning',
+                                              title: 'No se puede cobrar todavía',
+                                              description: platosPendientes.length > 0
+                                                ? `Debes terminar el pedido y esperar a que estén listos todos sus platos. Pendientes: ${platosPendientes.map((unidad) => unidad.etiqueta).join(', ')}.`
+                                                : 'Asigna los platos a esta persona antes de cobrar.',
+                                            });
+                                            return;
+                                          }
+                                          if (!participante.pedidoFinalizado) {
+                                            setFeedback({
+                                              kind: 'warning',
+                                              title: 'Pedido sin terminar',
+                                              description: `Debes terminar el pedido de ${participante.nombre} antes de cobrar.`,
+                                            });
+                                            return;
+                                          }
+                                          setSeleccion(itemParticipante);
+                                        }}
+                                        style={{
+                                          width: '100%',
+                                          marginTop: 10,
+                                          opacity: puedeCobrarParticipante ? 1 : 0.58,
+                                          cursor: 'pointer',
+                                        }}
+                                        aria-disabled={!puedeCobrarParticipante}
+                                        title={!listoParaCobrar
+                                          ? 'Todos los platos deben estar listos.'
+                                          : !participante.pedidoFinalizado
+                                            ? 'Primero debes terminar el pedido.'
+                                            : undefined}
                                       >
-                                        {listoParaCobrar ? `Cobrar cuenta · ${fmtPEN(totalAsignado)}` : 'Esperando platos listos'}
+                                        {`Cobrar cuenta · ${fmtPEN(totalAsignado)}`}
                                       </button>
                                     )}
                                   </>
@@ -2016,7 +2124,7 @@ function CajaMovimientoForm({
       {feedback && (
         <StaffFeedbackModal feedback={feedback} onClose={() => setFeedback(null)} />
       )}
-      {rendicionAbierta && (
+      {rendicionAbierta && createPortal(
         <div className="rendicion-modal-veil" onClick={() => setRendicionAbierta(false)}>
           <section
             className="rendicion-modal"
@@ -2037,7 +2145,8 @@ function CajaMovimientoForm({
               <RendicionRegistro />
             </div>
           </section>
-        </div>
+        </div>,
+        document.body,
       )}
     </section>
   );

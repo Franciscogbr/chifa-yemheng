@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { StickyNote, X } from 'lucide-react';
 import { NumericInput } from '../../../components/numeric-input';
 import { ErrorBox, Loading, PageHeader } from '../../../components/ui';
 import { Ico } from '../../../components/Icon';
@@ -540,64 +541,131 @@ function DetalleLinea({
   onMove: (t: number, d: number, e: EstadoPreparacion) => Promise<void>;
 }) {
   const estado = d.estadoPreparacion;
+  const [notaAbierta, setNotaAbierta] = useState(false);
+
+  useEffect(() => {
+    if (!notaAbierta) return;
+    const cerrarConEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setNotaAbierta(false);
+    };
+    window.addEventListener('keydown', cerrarConEscape);
+    return () => window.removeEventListener('keydown', cerrarConEscape);
+  }, [notaAbierta]);
+
   return (
-    <div style={{
-      display: 'flex',
-      flexDirection: 'column',
-      gap: 10,
-      padding: '12px 16px',
-      border: '1px solid var(--border)',
-      borderRadius: 12,
-      background: '#fff',
-    }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-        <span style={{
-          display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-          minWidth: 32, height: 32, borderRadius: 8, background: '#fef3c7', color: '#92400e',
-          fontWeight: 800, fontSize: 16,
-        }}>
-          {d.cantidad}×
-        </span>
-        <span style={{ flex: 1, fontSize: 20, fontWeight: 700, color: '#111827' }}>{d.producto}</span>
+    <>
+      <div style={{
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 10,
+        padding: '12px 16px',
+        border: '1px solid var(--border)',
+        borderRadius: 12,
+        background: '#fff',
+      }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <span style={{
+            display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+            minWidth: 32, height: 32, borderRadius: 8, background: '#fef3c7', color: '#92400e',
+            fontWeight: 800, fontSize: 16,
+          }}>
+            {d.cantidad}×
+          </span>
+          <span style={{ flex: 1, fontSize: 20, fontWeight: 700, color: '#111827' }}>{d.producto}</span>
+          {d.notaCocina?.trim() && (
+            <button
+              type="button"
+              aria-label={`Ver nota de ${d.producto}`}
+              title="Ver nota del cliente"
+              onClick={() => setNotaAbierta(true)}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                flex: 'none',
+                width: 40,
+                height: 40,
+                marginLeft: 'auto',
+                border: '1px solid #fbbf24',
+                borderRadius: 10,
+                background: '#fffbeb',
+                color: '#92400e',
+                cursor: 'pointer',
+              }}
+            >
+              <StickyNote size={19} aria-hidden="true" />
+            </button>
+          )}
+        </div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: 'var(--text-muted)', fontSize: 13 }}>
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>📋</span>
+          <span style={{ fontWeight: 600, color: '#374151' }}>
+            {ticket.mesaId !== null ? `Mesa ${ticket.mesaNumero ?? ticket.mesaId}` : 'Delivery'}
+          </span>
+        </div>
+        {d.nombreComboSnapshot && (
+          <div style={{
+            display: 'inline-flex', alignItems: 'center', gap: 4,
+            borderRadius: 8, background: 'var(--surface-low)', border: '1px solid var(--line2)',
+            padding: '3px 8px', fontSize: 11, fontWeight: 800, color: 'var(--text-muted)',
+          }}>
+            Combo: {d.nombreComboSnapshot}
+            {d.comboNumeroUnidad ? ` · Unidad ${d.comboNumeroUnidad}` : ''}
+          </div>
+        )}
+        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 6 }}>
+          {estado !== 'L' && estado !== 'A' && (
+            <button
+              className="btn btn-ghost"
+              disabled={busy}
+              style={{
+                color: '#dc2626', border: '1px solid #fca5a5', background: '#fff',
+                padding: '8px 16px', borderRadius: 8, fontWeight: 600, fontSize: 14,
+              }}
+              onClick={() => void onMove(ticket.id, d.id, 'A')}
+            >
+              ❌ Anular
+            </button>
+          )}
+          {estado === 'P' && (
+            <button className="btn btn-gold" disabled={busy} onClick={() => void onMove(ticket.id, d.id, 'L')}
+              style={{ background: '#16a34a', borderColor: '#16a34a', color: '#fff', padding: '8px 16px', borderRadius: 8, fontWeight: 600, fontSize: 14 }}>
+              ✅ Marcar listo
+            </button>
+          )}
+        </div>
       </div>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: 'var(--text-muted)', fontSize: 13 }}>
-        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>📋</span>
-        <span style={{ fontWeight: 600, color: '#374151' }}>
-          {ticket.mesaId !== null ? `Mesa ${ticket.mesaNumero ?? ticket.mesaId}` : 'Delivery'}
-        </span>
-      </div>
-      {d.nombreComboSnapshot && (
-        <div style={{
-          display: 'inline-flex', alignItems: 'center', gap: 4,
-          borderRadius: 8, background: 'var(--surface-low)', border: '1px solid var(--line2)',
-          padding: '3px 8px', fontSize: 11, fontWeight: 800, color: 'var(--text-muted)',
-        }}>
-          Combo: {d.nombreComboSnapshot}
-          {d.comboNumeroUnidad ? ` · Unidad ${d.comboNumeroUnidad}` : ''}
+      {notaAbierta && (
+        <div
+          className="ys-veil"
+          style={{ position: 'fixed', inset: 0, zIndex: 80, display: 'grid', placeItems: 'center', padding: 16, background: 'rgba(0,0,0,.45)' }}
+          onClick={() => setNotaAbierta(false)}
+        >
+          <section
+            className="card"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby={`cocina-nota-title-${d.id}`}
+            style={{ width: 'min(420px, 100%)', padding: 22 }}
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+              <h2 id={`cocina-nota-title-${d.id}`} style={{ margin: 0 }}>Nota del cliente</h2>
+              <button
+                type="button"
+                className="btn btn-ghost"
+                aria-label="Cerrar nota"
+                onClick={() => setNotaAbierta(false)}
+              >
+                <X size={18} aria-hidden="true" />
+              </button>
+            </div>
+            <p style={{ margin: '18px 0 0', color: d.notaCocina ? 'var(--text)' : 'var(--text-muted)', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
+              {d.notaCocina || 'El cliente no dejó una nota para este plato.'}
+            </p>
+          </section>
         </div>
       )}
-      {d.notaCocina && <p style={{ margin: 0, fontSize: 12, color: 'var(--gold-light)' }}>{d.notaCocina}</p>}
-      <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 6 }}>
-        {estado !== 'L' && estado !== 'A' && (
-          <button
-            className="btn btn-ghost"
-            disabled={busy}
-            style={{
-              color: '#dc2626', border: '1px solid #fca5a5', background: '#fff',
-              padding: '8px 16px', borderRadius: 8, fontWeight: 600, fontSize: 14,
-            }}
-            onClick={() => void onMove(ticket.id, d.id, 'A')}
-          >
-            ❌ Anular
-          </button>
-        )}
-        {estado === 'P' && (
-          <button className="btn btn-gold" disabled={busy} onClick={() => void onMove(ticket.id, d.id, 'L')}
-            style={{ background: '#16a34a', borderColor: '#16a34a', color: '#fff', padding: '8px 16px', borderRadius: 8, fontWeight: 600, fontSize: 14 }}>
-            ✅ Marcar listo
-          </button>
-        )}
-      </div>
-    </div>
+    </>
   );
 }

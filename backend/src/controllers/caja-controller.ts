@@ -417,7 +417,7 @@ export async function postCajaMovimiento(req: Request, res: Response): Promise<v
     const movimientoResult = await registrarMovimientoCajaService({ ...parsed.data, usuarioId: s.id });
     crearLogAuditoria(
       req,
-      AuditAction.INVENTARIO_MOVIMIENTO,
+      AuditAction.CAJA_MOVIMIENTO,
       `Movimiento de caja ${parsed.data.cajaId}: ${parsed.data.descripcion}`,
       'caja',
       {

@@ -1,6 +1,6 @@
 import { supabase } from '../config/supabase.js';
 import { createAudit } from '../utils/auditoria.js';
-import { resumirMovimientosPorMedio } from '../utils/caja-totales.js';
+import { resumirMovimientosPorMedio, resumirTotalesEfectivo } from '../utils/caja-totales.js';
 
 export interface Caja {
   id: number;
@@ -1172,6 +1172,7 @@ export interface ComprobanteHistorialItem {
   tipoDocumento: '01' | '03';
   serie: string;
   numero: string;
+  clienteNombre?: string | null;
   total: number;
   anulada: boolean;
 }
@@ -1193,7 +1194,7 @@ async function listarComprobantesVenta(
 ): Promise<ComprobanteHistorialPagina> {
   let query = supabase
     .from('venta')
-    .select('id_venta, f_venta, tipodocumento, total, anulada', { count: 'exact' })
+    .select('id_venta, f_venta, tipodocumento, total, anulada, cliente:cliente(persona:persona!fk_cliente_persona(nombre, ap_paterno, ap_materno))', { count: 'exact' })
     .eq('estado', 'A')
     .in('tipodocumento', ['01', '03'])
     .order('f_venta', { ascending: false })
@@ -1235,12 +1236,20 @@ async function listarComprobantesVenta(
       const idVenta = Number(venta['id_venta']);
       const tipoDocumento = String(venta['tipodocumento']).trim() as '01' | '03';
       const documento = documentos.get(idVenta);
+      const cliente = venta['cliente'] as Record<string, unknown> | null;
+      const persona = cliente?.['persona'] as Record<string, unknown> | null;
+      const clienteNombre = [
+        persona?.['nombre'],
+        persona?.['ap_paterno'],
+        persona?.['ap_materno'],
+      ].map((parte) => String(parte ?? '').trim()).filter(Boolean).join(' ') || null;
       return {
         idVenta,
         fecha: String(venta['f_venta'] ?? ''),
         tipoDocumento,
         serie: String(documento?.['serie'] ?? '').trim(),
         numero: String(documento?.['numero'] ?? '').trim(),
+        clienteNombre,
         total: Number(venta['total'] ?? 0),
         anulada: venta['anulada'] === 'S',
       };
@@ -2058,7 +2067,7 @@ export async function actaCierre(aperturaId: number): Promise<ActaCierre | null>
   const row = (data ?? null) as unknown as Record<string, unknown> | null;
   if (!row) return null;
 
-  const [conteo, validador] = await Promise.all([
+  const [conteo, validador, movimientos] = await Promise.all([
     supabase
       .from('arqueo_denominacion')
       .select('valor, tipo, cantidad')
@@ -2067,9 +2076,24 @@ export async function actaCierre(aperturaId: number): Promise<ActaCierre | null>
     Number(row['id_usuariocierre'] ?? 0)
       ? logeoUsuarioMax([Number(row['id_usuariocierre'])])
       : Promise.resolve(new Map<number, string>()),
+    supabase
+      .from('movimiento_caja')
+      .select('monto, afecta_efectivo, tipo_movimiento_caja(n_tipomovimiento)')
+      .eq('id_aperturacaja', aperturaId)
+      .eq('estado', 'A'),
   ]);
 
+  if (movimientos.error) throw new Error(`DB_MOVIMIENTOS_TURNO_FAIL: ${movimientos.error.message}`);
   const conteoRows = ((conteo?.data ?? []) as unknown as Record<string, unknown>[]);
+  const movimientosRows = ((movimientos.data ?? []) as unknown as Record<string, unknown>[]);
+  const totalesEfectivo = resumirTotalesEfectivo(movimientosRows.map((movimiento) => {
+    const tipo = movimiento['tipo_movimiento_caja'] as Record<string, unknown> | null;
+    return {
+      monto: Number(movimiento['monto'] ?? 0),
+      tipoMovimiento: String(tipo?.['n_tipomovimiento'] ?? ''),
+      afectaEfectivo: String(movimiento['afecta_efectivo'] ?? 'N') === 'S',
+    };
+  }));
   const personal = (row['usuario'] ?? null) as Record<string, unknown> | null;
   const empleado = (personal?.['empleado'] ?? null) as Record<string, unknown> | null;
   const persona = (empleado?.['persona'] ?? null) as Record<string, unknown> | null;
@@ -2085,8 +2109,8 @@ export async function actaCierre(aperturaId: number): Promise<ActaCierre | null>
     fechaApertura: row['f_apertura'] == null ? null : new Date(String(row['f_apertura'])).toISOString(),
     fechaCierre: row['f_cierre'] == null ? null : new Date(String(row['f_cierre'])).toISOString(),
     saldoInicial: Number(row['monto_inicial'] ?? 0),
-    totalIngresos: Number(row['total_ingresos'] ?? 0),
-    totalEgresos: Number(row['total_egresos'] ?? 0),
+    totalIngresos: totalesEfectivo.ingresos,
+    totalEgresos: totalesEfectivo.egresos,
     saldoTeorico: Number(row['monto_sistema'] ?? 0),
     dineroContado: Number(row['monto_declarado'] ?? 0),
     diferencia,
