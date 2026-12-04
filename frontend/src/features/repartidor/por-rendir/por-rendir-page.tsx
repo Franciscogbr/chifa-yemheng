@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { RefreshCw, WalletCards } from 'lucide-react';
+import { WalletCards } from 'lucide-react';
 import { Loading } from '@/components/ui';
 import { PageHero } from '@/components/PageHero';
 import { fmtPEN } from '@/lib/format';
 import { api } from '@/shared/services/api-client';
 import type { EstadoRendicionPedido, PorRendirShared } from '@/shared/types/delivery';
+
+const PAGE_SIZE = 10;
 
 const ESTADO_LABEL: Record<EstadoRendicionPedido, string> = {
   P: 'Por rendir',
@@ -32,6 +34,7 @@ export function PorRendirPage() {
   const [error, setError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
   const [filtro, setFiltro] = useState<FiltroEstado>('T');
+  const [pagina, setPagina] = useState(1);
 
   const cargar = useCallback(async () => {
     setLoading(true);
@@ -56,6 +59,9 @@ export function PorRendirPage() {
     () => (filtro === 'T' ? pedidos : pedidos.filter((item) => item.estadoRendicion === filtro)),
     [pedidos, filtro],
   );
+  const totalPaginas = Math.max(1, Math.ceil(lista.length / PAGE_SIZE));
+  const paginaActual = Math.min(pagina, totalPaginas);
+  const listaPaginada = lista.slice((paginaActual - 1) * PAGE_SIZE, paginaActual * PAGE_SIZE);
 
   const pendientes = pedidos.filter((item) => item.estadoRendicion === 'P');
   const totalPendiente = pendientes.reduce((suma, item) => suma + item.total, 0);
@@ -67,32 +73,6 @@ export function PorRendirPage() {
         eyebrow="Caja y rendiciones"
         title="Efectivo por rendir"
         description="Consulta el estado de tus entregas en efectivo. Caja es quien registra la rendición y marca cada pedido como rendido o no rendido."
-        actions={(
-          <div className="flex flex-wrap items-center gap-3">
-            <label className="flex items-center gap-2 text-sm text-[var(--hero-ink)]">
-              <span>Estado</span>
-              <select
-                value={filtro}
-                onChange={(e) => setFiltro(e.target.value as FiltroEstado)}
-                className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900"
-              >
-                <option value="T">Todos</option>
-                <option value="P">Por rendir</option>
-                <option value="R">Rendido</option>
-                <option value="N">No rindió</option>
-              </select>
-            </label>
-            <button
-              type="button"
-              className="y-btn red inline-flex items-center gap-2"
-              onClick={actualizar}
-              disabled={loading}
-            >
-              <RefreshCw size={16} className={loading ? 'animate-spin' : ''} />
-              Actualizar
-            </button>
-          </div>
-        )}
         stats={[
           {
             label: 'Efectivo por rendir',
@@ -130,6 +110,24 @@ export function PorRendirPage() {
 
       {!loading && pedidos.length > 0 && (
         <section className="y-panel overflow-x-auto p-4" aria-label="Pedidos en efectivo del repartidor">
+          <div className="mb-3 flex items-center justify-start">
+            <label className="flex items-center gap-2 text-sm font-medium text-gray-700">
+              <span>Estado</span>
+              <select
+                value={filtro}
+                onChange={(e) => {
+                  setFiltro(e.target.value as FiltroEstado);
+                  setPagina(1);
+                }}
+                className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900"
+              >
+                <option value="T">Todos</option>
+                <option value="P">Por rendir</option>
+                <option value="R">Rendido</option>
+                <option value="N">No rindió</option>
+              </select>
+            </label>
+          </div>
           <table className="w-full min-w-[820px] text-left text-sm">
             <thead>
               <tr className="border-b text-xs uppercase text-gray-500">
@@ -142,7 +140,7 @@ export function PorRendirPage() {
               </tr>
             </thead>
             <tbody>
-              {lista.map((item) => (
+              {listaPaginada.map((item) => (
                 <tr key={item.idPedidoDelivery} className="border-b last:border-0">
                   <td className="p-3 font-semibold">#{item.pedidoId}</td>
                   <td className="p-3">
@@ -172,10 +170,32 @@ export function PorRendirPage() {
               )}
             </tbody>
           </table>
-          <p className="mb-0 mt-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
-            Solo Caja puede marcar el estado de cada pedido. Una vez que registren la rendición o marquen que no
-            rendiste, el estado se actualizará aquí.
-          </p>
+          {lista.length > PAGE_SIZE && (
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t pt-4 text-sm">
+              <span className="text-gray-500">
+                Mostrando {(paginaActual - 1) * PAGE_SIZE + 1}–{Math.min(paginaActual * PAGE_SIZE, lista.length)} de {lista.length} pedidos
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  className="y-btn line"
+                  disabled={paginaActual <= 1}
+                  onClick={() => setPagina(paginaActual - 1)}
+                >
+                  Anterior
+                </button>
+                <span>Página {paginaActual} de {totalPaginas}</span>
+                <button
+                  type="button"
+                  className="y-btn line"
+                  disabled={paginaActual >= totalPaginas}
+                  onClick={() => setPagina(paginaActual + 1)}
+                >
+                  Siguiente
+                </button>
+              </div>
+            </div>
+          )}
         </section>
       )}
     </div>

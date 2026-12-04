@@ -15,6 +15,9 @@
   "devDependencies": {
     "concurrently": "^9.2.5"
   },
+  "overrides": {
+    "@types/express": "4.17.25"
+  },
   "allowScripts": {
     "core-js@3.51.0": true,
     "protobufjs": true,

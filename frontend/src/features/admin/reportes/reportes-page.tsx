@@ -128,7 +128,7 @@ interface ProductoMasVendido { productoId: number; producto: string; categoria: 
 interface ArqueoCaja { turnoId: number; caja: string; numeroTurno: number; fechaApertura: string; fechaCierre: string | null; usuarioApertura: string; usuarioCierre: string | null; montoInicial: number; totalIngresos: number; totalEgresos: number; montoSistema: number; montoDeclarado: number; diferencia: number; situacion: string; }
 interface PagoMedio { fecha: string; metodoPagoId: number; metodoPago: string; usuarioId: number; usuario: string; comprobantes: number; operaciones: number; total: number; efectivoFisico: boolean; }
 interface Comprobante { ventaId: number; fecha: string; tipoDocumento: string; serie: string; numero: string; clienteNombre: string; caja: string; turno: string; usuario: string; usuarioId: number; total: number; }
-interface MovimientoCaja { id: number; fecha: string; caja: string; turno: string; tipoMovimiento: string; concepto: string; metodoPago: string; monto: number; afectaEfectivo: boolean; descripcion: string | null; referencia: string | null; banco: string | null; usuario: string; usuarioId: number; }
+interface MovimientoCaja { id: number; fecha: string; caja: string; turno: string; tipoMovimiento: string; concepto: string; metodoPago: string; monto: number; afectaEfectivo: boolean; descripcion: string | null; referencia: string | null; banco: string | null; tieneComprobante: boolean; usuario: string; usuarioId: number; }
 interface VentaCategoria { categoriaId: number | null; categoria: string; cantidadProductos: number; unidades: number; total: number; }
 interface ReservaReporte { id: number; cliente: string; mesa: string; responsable: string; fecha: string; personas: number; adelanto: number; estado: string; observacion: string | null; }
 interface DeliveryReporte { id: number; pedido: string; distritoId: number | null; distrito: string; repartidorId: number | null; repartidor: string; estado: string; costoEnvio: number; fechaCreacion: string; fechaSalida: string | null; fechaEntrega: string | null; }
@@ -181,6 +181,45 @@ async function fetchReporte<T>(path: string, params: Record<string, string>): Pr
   });
   if (!res.ok) throw new Error('NETWORK_ERROR');
   return res.json();
+}
+
+function MovimientoComprobanteLink({ movimientoId }: { movimientoId: number }) {
+  const [cargando, setCargando] = useState(false);
+  const [error, setError] = useState(false);
+
+  const abrir = async () => {
+    const ventana = window.open('about:blank', '_blank');
+    if (!ventana) {
+      setError(true);
+      return;
+    }
+    ventana.opener = null;
+    setCargando(true);
+    setError(false);
+    try {
+      const response = await fetch(`${BASE}/movimientos-caja/${movimientoId}/comprobante`, {
+        headers: { Authorization: `Bearer ${leerToken() ?? ''}` },
+      });
+      if (!response.ok) throw new Error('COMPROBANTE_NO_DISPONIBLE');
+      const result = await response.json() as { url?: string };
+      if (!result.url) throw new Error('COMPROBANTE_NO_DISPONIBLE');
+      ventana.location.replace(result.url);
+    } catch {
+      ventana.close();
+      setError(true);
+    } finally {
+      setCargando(false);
+    }
+  };
+
+  return (
+    <span>
+      <button type="button" className="text-[#7F1518] hover:underline" disabled={cargando} onClick={() => void abrir()}>
+        {cargando ? 'Abriendo…' : 'Ver comprobante'}
+      </button>
+      {error && <span className="ml-2 text-xs text-red-700" role="alert">No se pudo abrir.</span>}
+    </span>
+  );
 }
 
 export function AdminReportesPage() {
@@ -1207,8 +1246,8 @@ export function AdminReportesPage() {
         />
       ) : tab === 'movimientos' ? (
         <TablaReporte
-          columnas={['Fecha', 'Caja / turno', 'Tipo / concepto', 'Medio', 'Detalle', 'Responsable', 'Monto']}
-          filas={movimientosFiltrados.map((m) => [new Date(m.fecha).toLocaleString('es-PE'), `${m.caja} / ${m.turno}`, `${m.tipoMovimiento} · ${m.concepto}`, m.metodoPago, `${m.descripcion ?? ''}${m.banco ? ` · ${m.banco}` : ''}${m.referencia ? ` · ${m.referencia}` : ''}`, m.usuario, fmt(m.monto)])}
+          columnas={['Fecha', 'Caja / turno', 'Tipo / concepto', 'Medio', 'Detalle', 'Responsable', 'Monto', 'Comprobante']}
+          filas={movimientosFiltrados.map((m) => [new Date(m.fecha).toLocaleString('es-PE'), `${m.caja} / ${m.turno}`, `${m.tipoMovimiento} · ${m.concepto}`, m.metodoPago, `${m.descripcion ?? ''}${m.banco ? ` · ${m.banco}` : ''}${m.referencia ? ` · ${m.referencia}` : ''}`, m.usuario, fmt(m.monto), m.tieneComprobante ? <MovimientoComprobanteLink movimientoId={m.id} /> : '—'])}
           mensajeVacio="No hay movimientos que coincidan con los filtros."
           alinearDerecha={[6]}
         />
@@ -1243,7 +1282,7 @@ export function AdminReportesPage() {
             fmt(a.montoDeclarado),
             fmt(a.diferencia),
             a.situacion === 'C' ? 'Cerrado' : 'Abierto',
-            ...(puedeVerActa ? [<button key={a.turnoId} type="button" className="y-btn line sm" onClick={() => setActaAbierta(a.turnoId)}>Ver acta Z</button>] : []),
+            ...(puedeVerActa ? [<button key={a.turnoId} type="button" className="y-btn line sm" onClick={() => setActaAbierta(a.turnoId)}>Ver acta de cierre</button>] : []),
           ])}
           mensajeVacio="No hay arqueos que coincidan con los filtros."
           alinearDerecha={[4, 5, 6, 7, 8, 9]}

@@ -32,9 +32,7 @@ import { KardexPage } from '../features/admin/inventario/kardex-page';
 import { RecetasPage } from '../features/admin/recetas/recetas-page';
 import { AdminReservasPage } from '../features/admin/reservas-admin/reservas-admin-page';
 import { ParametrosDeliveryPage } from '../features/admin/parametros-delivery/parametros-delivery-page';
-// import { PedidosDeliveryPage } from '../features/admin/pedidos-delivery/PedidosDeliveryPage';
 import { CombosPage } from '../features/admin/combos/combos-page';
-import { AdminPedidosPage } from '../features/admin/pedidos/pedidos-page';
 
 // Staff Pages
 import { StaffMozoPage } from '../features/staff/mozo/mozo-page';
@@ -231,14 +229,6 @@ export const router = createBrowserRouter([
       {
         path: 'delivery/seguimiento',
         element: <RoleGuard roles={ADMIN_ROLES.delivery}><StaffSeguimientoPage /></RoleGuard>,
-      },
-      {
-        path: 'pedidos',
-        element: <RoleGuard roles={ADMIN_ROLES.orders}><AdminPedidosPage /></RoleGuard>,
-      },
-      {
-        path: 'pedidos-delivery',
-        element: <Navigate to="/admin/delivery" replace />,
       },
       {
         path: 'reportes',

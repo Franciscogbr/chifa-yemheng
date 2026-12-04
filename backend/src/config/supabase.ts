@@ -16,3 +16,5 @@ export const supabase: SupabaseClient = createClient(
   env.SUPABASE_SERVICE_ROLE_KEY,
   { auth: { persistSession: false } },
 );
+
+export const CAJA_COMPROBANTES_BUCKET = 'caja-comprobantes';

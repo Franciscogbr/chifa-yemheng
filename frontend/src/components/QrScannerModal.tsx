@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import jsQR from 'jsqr';
 import { codigoQrCanonico } from '../lib/utils';
 
@@ -168,7 +169,7 @@ export function QrScannerModal({ open, onClose, onScan }: QrScannerModalProps) {
 
   if (!open) return null;
 
-  return (
+  return createPortal(
     <div
       role="dialog"
       aria-modal="true"
@@ -248,6 +249,7 @@ export function QrScannerModal({ open, onClose, onScan }: QrScannerModalProps) {
           </button>
         )}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

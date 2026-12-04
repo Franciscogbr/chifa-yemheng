@@ -513,6 +513,7 @@ export async function movimientosCajaReporte(q: ReportesMovimientosQuery) {
     descripcion: row['descripcion'] ? String(row['descripcion']) : null,
     referencia: row['numero_operacion'] ? String(row['numero_operacion']) : null,
     banco: row['banco'] ? String(row['banco']) : null,
+    tieneComprobante: typeof row['comprobante_path'] === 'string' && row['comprobante_path'].length > 0,
     usuario: String(row['usuario'] ?? ''),
     usuarioId: Number(row['id_usuario']),
   }));

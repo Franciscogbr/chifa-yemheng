@@ -111,7 +111,7 @@ export function CajaArqueo({ cajaId, aperturaId, cajaNombre, onHecho, onBlocked 
                   borderBottom: '1px solid var(--border)',
                 }}
               >
-                <th style={{ padding: '8px 4px' }}>Medio de pago</th>
+                <th style={{ padding: '8px 4px' }}>Concepto / medio</th>
                 <th style={{ padding: '8px 4px', textAlign: 'right' }}>Transacciones</th>
                 <th style={{ padding: '8px 4px', textAlign: 'right' }}>Ingresos</th>
                 <th style={{ padding: '8px 4px', textAlign: 'right' }}>Egresos</th>
@@ -119,6 +119,21 @@ export function CajaArqueo({ cajaId, aperturaId, cajaNombre, onHecho, onBlocked 
               </tr>
             </thead>
             <tbody>
+              <tr
+                style={{
+                  fontWeight: 600,
+                  background: 'var(--surface-subtle, #f8fafc)',
+                  borderBottom: '1px solid var(--border)',
+                }}
+              >
+                <td style={{ padding: '8px 4px' }}>Saldo inicial</td>
+                <td style={{ padding: '8px 4px', textAlign: 'right' }}>—</td>
+                <td style={{ padding: '8px 4px', textAlign: 'right' }}>—</td>
+                <td style={{ padding: '8px 4px', textAlign: 'right' }}>—</td>
+                <td style={{ padding: '8px 4px', textAlign: 'right' }}>
+                  {fmt(resumen?.saldoInicial ?? 0)}
+                </td>
+              </tr>
               {resumen?.movimientos.map((m) => (
                 <tr
                   key={m.medio}
@@ -168,7 +183,7 @@ export function CajaArqueo({ cajaId, aperturaId, cajaNombre, onHecho, onBlocked 
             </tbody>
           </table>
           <p style={{ color: 'var(--text-muted)', fontSize: 12, margin: '8px 0 0' }}>
-            Saldo inicial {fmt(resumen?.saldoInicial ?? 0)} · saldo teórico final {fmt(resumen?.saldoTeorico ?? 0)}.
+            Saldo teórico final {fmt(resumen?.saldoTeorico ?? 0)}.
             Los medios digitales se muestran en sus columnas, pero no modifican el efectivo físico.
           </p>
 

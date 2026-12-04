@@ -7,6 +7,7 @@ import {
   getReporteDelivery,
   getReporteReservas,
   getMovimientosCaja,
+  getMovimientoCajaComprobante,
   getPagosPorMedio,
   getProductosMasVendidos,
   getVentasPorCategoria,
@@ -26,6 +27,7 @@ reportesRouter.get('/pagos-por-medio', requirePermisos('REP_VER'), asyncHandler(
 reportesRouter.get('/comprobantes', requirePermisos('REP_VER'), asyncHandler(getComprobantes));
 reportesRouter.get('/comprobantes/:id', requirePermisos('REP_VER'), asyncHandler(getComprobanteReporte));
 reportesRouter.get('/movimientos-caja', requirePermisos('REP_VER'), asyncHandler(getMovimientosCaja));
+reportesRouter.get('/movimientos-caja/:id/comprobante', requirePermisos('REP_VER'), asyncHandler(getMovimientoCajaComprobante));
 reportesRouter.get('/ventas-por-categoria', requirePermisos('REP_VER'), asyncHandler(getVentasPorCategoria));
 reportesRouter.get('/reservas', requirePermisos('REP_VER'), asyncHandler(getReporteReservas));
 reportesRouter.get('/delivery', requirePermisos('REP_VER'), asyncHandler(getReporteDelivery));

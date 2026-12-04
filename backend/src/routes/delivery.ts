@@ -13,7 +13,7 @@ deliveryRouter.get('/repartidores-disponibles', requirePermisos('DELIVERY_ASIGNA
 deliveryRouter.patch('/:id/asignar', requirePermisos('DELIVERY_ASIGNAR'), asyncHandler(patchAsignar));
 deliveryRouter.patch(
   '/:id/solicitud',
-  requirePermisosORoles([], ['ADMIN', 'ADMINISTRADOR', 'GERENTE', 'SUPERVISOR']),
+  requirePermisosORoles([], ['ADMIN', 'ADMINISTRADOR', 'GERENTE', 'SUPERVISOR', 'CAJERO', 'MOZO']),
   asyncHandler(patchSolicitud),
 );
 deliveryRouter.patch('/:id/despachar', requirePermisos('DELIVERY_DESPACHAR'), asyncHandler(patchDespachar));

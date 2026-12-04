@@ -10,7 +10,7 @@ interface Props {
   onClose: () => void;
 }
 
-/** S5: acta de cierre (Z) — blanca y negra, imprimible como en los templates A4. */
+/** S5: acta interna de cierre de caja — blanca y negra, lista para imprimir. */
 export function CajaActa({ aperturaId, onClose }: Props) {
   const reportRef = useRef<HTMLDivElement>(null);
   const [acta, setActa] = useState<ActaCierreInfo | null>(null);
@@ -29,7 +29,7 @@ export function CajaActa({ aperturaId, onClose }: Props) {
     <div ref={reportRef} className="acta-z" style={{ background: '#fff', color: '#1f1f1f', border: '1px solid #dcdcdc', borderRadius: 12, padding: '18px 14px', maxWidth: 340, margin: '0 auto', fontFamily: '"Plus Jakarta Sans", system-ui, sans-serif', fontSize: 11.5, lineHeight: 1.45 }}>
       <div style={{ textAlign: 'center', borderBottom: '2px solid #1f1f1f', paddingBottom: 8, marginBottom: 10 }}>
         <div style={{ fontSize: 14, fontWeight: 800, letterSpacing: '0.15em' }}>YEMHENG</div>
-        <div style={{ fontSize: 9.5, color: '#737373', marginTop: 2 }}>ACTA DE CIERRE DE CAJA (Z) ·={}</div>
+        <div style={{ fontSize: 9.5, color: '#737373', marginTop: 2 }}>ACTA DE CIERRE DE CAJA</div>
       </div>
 
       <div style={{ borderBottom: '1px solid #dcdcdc', paddingBottom: 8, marginBottom: 8 }}>
@@ -88,7 +88,7 @@ export function CajaActa({ aperturaId, onClose }: Props) {
       </button>
     </div>
     <HtmlReportPdfViewer
-      title={`Acta Z · turno ${acta.numeroTurno ?? aperturaId}`}
+      title={`Acta de cierre · turno ${acta.numeroTurno ?? aperturaId}`}
       pdfUrl={pdf.url}
       loading={pdf.loading}
       error={pdf.error}

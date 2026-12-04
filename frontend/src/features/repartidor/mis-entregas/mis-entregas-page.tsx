@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Bike, ChevronLeft, ChevronRight, MapPin, Phone, RefreshCw } from 'lucide-react';
+import { Bike, ChevronLeft, ChevronRight, MapPin, Phone } from 'lucide-react';
 import { Loading } from '@/components/ui';
 import { PageHero } from '@/components/PageHero';
 import { fmtPEN } from '@/lib/format';
@@ -130,17 +130,6 @@ export function MisEntregasPage() {
               ? 'Sigue tus entregas activas y mantén al cliente al tanto de su pedido.'
               : 'Consulta las entregas completadas y el historial de pedidos.'
         }
-        actions={(
-          <button
-            type="button"
-            className="y-btn red inline-flex items-center gap-2"
-            onClick={actualizar}
-            disabled={loading || sesionRevocada}
-          >
-            <RefreshCw size={16} className={loading ? 'animate-spin' : ''} />
-            Actualizar
-          </button>
-        )}
         stats={[
           {
             label: 'Entregas en esta vista',

@@ -431,12 +431,13 @@ export function PersonalPage() {
         <>
           <div className="hidden overflow-hidden rounded-xl bg-white shadow-sm md:block">
             <div className="max-h-[60vh] overflow-auto">
-              <table className="w-full min-w-[1120px] border-collapse text-left">
+              <table className="w-full min-w-[1200px] border-collapse text-left">
                 <thead className="sticky top-0 z-10">
                   <tr className="bg-[#F5F5F5] text-[11px] tracking-wider text-[#333333]/60 uppercase">
                     <th className="px-4 py-3">Colaborador</th>
                     <th className="px-4 py-3">Documento</th>
-                    <th className="px-4 py-3">Cargo &amp; Área</th>
+                    <th className="px-4 py-3">Tipo doc</th>
+                    <th className="px-4 py-3">Cargo</th>
                     <th className="px-4 py-3">Distrito</th>
                     <th className="px-4 py-3">Turno</th>
                     <th className="px-4 py-3">Ingreso</th>
@@ -460,15 +461,12 @@ export function PersonalPage() {
                           </div>
                         </div>
                       </td>
-                      <td className="px-4 py-4">
-                        <div className="font-mono">{p.documento}</div>
-                        <div className="text-[11px] tracking-wider text-[#333333]/50 uppercase">{p.tipoDoc}</div>
-                      </td>
+                      <td className="px-4 py-4 font-mono">{p.documento}</td>
+                      <td className="px-4 py-4">{p.tipoDoc}</td>
                       <td className="px-4 py-4">
                         <span className="rounded-full bg-[#F5F5F5] px-2.5 py-1 text-[11px] font-bold">
                           {p.cargo || '—'}
                         </span>
-                        <div className="mt-0.5 text-xs text-[#333333]/50">{p.area}</div>
                       </td>
                       <td className="px-4 py-4">{p.distrito || '—'}</td>
                       <td className="px-4 py-4">{p.turno || '—'}</td>
@@ -498,13 +496,6 @@ export function PersonalPage() {
                             titulo={p.estado === 'A' ? 'Cesar' : 'Reactivar'}
                             onClick={() => void toggleEstado(p)}
                           />
-                          <button
-                            title="Crear usuario (módulo Usuarios, futuro)"
-                            disabled
-                            className="cursor-not-allowed rounded-lg bg-[#F5F5F5] px-2.5 py-1.5 text-[11px] font-bold text-[#333333]/40"
-                          >
-                            Crear usuario
-                          </button>
                         </div>
                       </td>
                     </tr>

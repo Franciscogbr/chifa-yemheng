@@ -21,7 +21,10 @@ import {
   ventasPorCategoriaService,
   ventasDiariasService,
 } from '../services/reportes-service.js';
-import { getComprobanteService } from '../services/caja-service.js';
+import {
+  getComprobanteService,
+  urlComprobanteMovimientoCajaService,
+} from '../services/caja-service.js';
 
 export async function getVentasDiarias(req: Request, res: Response): Promise<void> {
   const parsed = reportesVentasQuerySchema.safeParse(req.query);
@@ -82,6 +85,20 @@ export async function getMovimientosCaja(req: Request, res: Response): Promise<v
     return;
   }
   res.json(await movimientosCajaService(parsed.data));
+}
+
+export async function getMovimientoCajaComprobante(req: Request, res: Response): Promise<void> {
+  const movimientoId = Number(req.params['id']);
+  if (!Number.isInteger(movimientoId) || movimientoId <= 0) {
+    res.status(400).json({ error: 'VALIDATION_ERROR' });
+    return;
+  }
+  const url = await urlComprobanteMovimientoCajaService(movimientoId);
+  if (!url) {
+    res.status(404).json({ error: 'COMPROBANTE_NO_ENCONTRADO' });
+    return;
+  }
+  res.json({ url });
 }
 
 export async function getVentasPorCategoria(req: Request, res: Response): Promise<void> {

@@ -1,8 +1,7 @@
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../features/auth/login/auth-context';
 import { useState } from 'react';
-import { Bike, Bell, BellOff, LogOut, WalletCards } from 'lucide-react';
-import { usePushToken } from '../shared/hooks/usePushToken';
+import { Bike, LogOut, WalletCards } from 'lucide-react';
 
 type RepartidorNavLink = { to: string; label: string; icon: typeof Bike };
 
@@ -16,7 +15,6 @@ export default function RepartidorLayout() {
   const navigate = useNavigate();
   const location = useLocation();
   const [showLogoutModal, setShowLogoutModal] = useState(false);
-  const push = usePushToken();
   const nombreUsuario = usuario?.empleado || usuario?.logeo || 'Personal delivery';
 
   const handleLogout = () => {
@@ -76,22 +74,6 @@ export default function RepartidorLayout() {
             </div>
             <button
               type="button"
-              onClick={() => void (push.registered ? push.unregisterToken() : push.registerToken())}
-              disabled={push.loading}
-              aria-label={push.registered ? 'Desactivar avisos de entrega' : 'Activar avisos de entrega'}
-              title={push.registered ? 'Desactivar avisos' : 'Activar avisos'}
-              className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-white/20 text-white transition-colors hover:bg-white/10 disabled:cursor-wait disabled:opacity-50"
-            >
-              {push.loading ? (
-                <Bell size={18} className="animate-pulse" aria-hidden="true" />
-              ) : push.registered ? (
-                <BellOff size={18} aria-hidden="true" />
-              ) : (
-                <Bell size={18} aria-hidden="true" />
-              )}
-            </button>
-            <button
-              type="button"
               onClick={() => setShowLogoutModal(true)}
               className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-[#F2C94C] px-3 text-sm font-bold text-[#3D1710] transition-colors hover:bg-[#F8D96F]"
             >
@@ -100,17 +82,6 @@ export default function RepartidorLayout() {
             </button>
           </div>
         </div>
-        {push.error &&
-          push.error !== 'FIREBASE_WEB_CONFIG_MISSING' &&
-          push.error !== 'FIREBASE_VAPID_KEY_MISSING' && (
-          <div className="border-t border-white/15 bg-[#5E1114] px-4 py-2 text-center text-xs text-white sm:text-sm" role="alert">
-            {push.error === 'PUSH_PERMISSION_NOT_GRANTED'
-              ? 'Permite las notificaciones en el navegador para activarlas.'
-              : push.error === 'PUSH_NOT_SUPPORTED'
-                ? 'Este navegador no admite notificaciones push.'
-                : 'No se pudieron configurar las notificaciones. Revisa la conexión e inténtalo otra vez.'}
-          </div>
-        )}
       </header>
 
       <main className="w-full flex-1 px-4 py-6 sm:px-6 lg:py-8">

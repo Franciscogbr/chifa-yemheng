@@ -405,37 +405,41 @@ export function AdminReservasPage() {
         </button>
       </div>
 
-      <div className="mt-6 rounded-xl bg-white shadow-sm overflow-hidden">
+      <div className="mt-4 flex flex-wrap items-center gap-2">
+        <select
+          value={filtros.estado}
+          onChange={(e) => setFiltros({ ...filtros, estado: e.target.value as '' | EstadoReserva, page: 1 })}
+          className="rounded-lg bg-white px-3 py-2 text-sm shadow-sm outline-none"
+          aria-label="Estado"
+        >
+          <option value="">Todos los estados</option>
+          {(Object.keys(ESTADO_RESERVA) as EstadoReserva[]).map((k) => (
+            <option key={k} value={k}>{ESTADO_RESERVA[k]}</option>
+          ))}
+        </select>
+        <select
+          value={filtros.mesaId}
+          onChange={(e) => setFiltros({ ...filtros, mesaId: e.target.value === '' ? '' : Number(e.target.value), page: 1 })}
+          className="rounded-lg bg-white px-3 py-2 text-sm shadow-sm outline-none"
+          aria-label="Mesa"
+        >
+          <option value="">Todas las mesas</option>
+          {mesas.map((mesa) => <option key={mesa.id} value={mesa.id}>Mesa {mesa.numero}</option>)}
+        </select>
+        <input
+          type="date"
+          value={filtros.fecha}
+          onChange={(e) => setFiltros({ ...filtros, fecha: e.target.value, page: 1 })}
+          className="rounded-lg bg-white px-3 py-2 text-sm shadow-sm outline-none"
+          aria-label="Fecha"
+        />
+      </div>
+
+      <div className="mt-3 rounded-xl bg-white shadow-sm overflow-hidden">
         <div className="flex items-center justify-between p-4 border-b border-[#F5F5F5]">
           <h2 className="font-d text-xl font-medium text-[#7F1518]" style={{ margin: 0 }}>
             {total > 0 ? 'Reservas' : 'No hay reservas registradas'}
           </h2>
-          <div className="flex gap-2">
-            <select
-              value={filtros.estado}
-              onChange={(e) => setFiltros({ ...filtros, estado: e.target.value as '' | EstadoReserva, page: 1 })}
-              className="rounded-lg bg-[#F5F5F5] px-3 py-2 text-sm outline-none"
-            >
-              <option value="">Todos los estados</option>
-              {(Object.keys(ESTADO_RESERVA) as EstadoReserva[]).map((k) => (
-                <option key={k} value={k}>{ESTADO_RESERVA[k]}</option>
-              ))}
-            </select>
-            <select
-              value={filtros.mesaId}
-              onChange={(e) => setFiltros({ ...filtros, mesaId: e.target.value === '' ? '' : Number(e.target.value), page: 1 })}
-              className="rounded-lg bg-[#F5F5F5] px-3 py-2 text-sm outline-none"
-            >
-              <option value="">Todas las mesas</option>
-              {mesas.map((mesa) => <option key={mesa.id} value={mesa.id}>Mesa {mesa.numero}</option>)}
-            </select>
-            <input
-              type="date"
-              value={filtros.fecha}
-              onChange={(e) => setFiltros({ ...filtros, fecha: e.target.value, page: 1 })}
-              className="rounded-lg bg-[#F5F5F5] px-3 py-2 text-sm outline-none"
-            />
-          </div>
         </div>
 
         {(cargando && !refrescando) ? (

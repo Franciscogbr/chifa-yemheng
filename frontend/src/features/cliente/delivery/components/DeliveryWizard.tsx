@@ -1,6 +1,5 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { ArrowRight, ShoppingBag } from 'lucide-react';
+import { Navigate, useNavigate } from 'react-router-dom';
 import { useCart } from '@/contexts/CartContext';
 import { Stepper } from '@/shared/ui/Stepper';
 import { DireccionStep } from './DireccionStep';
@@ -211,17 +210,7 @@ export function DeliveryWizard({
   };
 
   if (items.length === 0 && comboItems.length === 0) {
-    return (
-      <section className="y-delivery-empty-cart" aria-labelledby="delivery-empty-title">
-        <span className="y-delivery-empty-cart__icon"><ShoppingBag size={26} aria-hidden="true" /></span>
-        <span className="y-cliente-kicker">Tu pedido empieza en la carta</span>
-        <h2 id="delivery-empty-title">Aún no agregaste platos</h2>
-        <p>Explora la carta, agrega tus favoritos y vuelve aquí para indicar dónde los entregamos.</p>
-        <Link to="/cliente/menu" className="y-btn red y-delivery-empty-cart__link">
-          Ir a la carta <ArrowRight size={17} aria-hidden="true" />
-        </Link>
-      </section>
-    );
+    return <Navigate to="/cliente/menu" replace />;
   }
 
   return (

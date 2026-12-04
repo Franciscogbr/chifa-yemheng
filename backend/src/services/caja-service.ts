@@ -24,6 +24,7 @@ import {
   listarComprobantesCliente,
   listarComprobantesTurno,
   listarComprobantesCajaDia,
+  urlComprobanteMovimientoCaja,
   type ComprobanteHistorialPagina,
   hayCajaAbierta,
 } from '../repositories/caja-repository.js';
@@ -348,6 +349,7 @@ export async function registrarMovimientoCajaService(args: {
   descripcion: string;
   referencia: string;
   banco: string;
+  comprobante?: { buffer: Buffer; mimetype: string };
 }): Promise<{ movimientoId: number }> {
   const turno = await turnoAbiertoDeCaja(args.cajaId);
   if (!turno) throw new Error('NO_CAJA_ABIERTA');
@@ -362,6 +364,10 @@ export async function registrarMovimientoCajaService(args: {
     aperturaId: turno.id,
   });
   return { movimientoId };
+}
+
+export function urlComprobanteMovimientoCajaService(movimientoId: number): Promise<string | null> {
+  return urlComprobanteMovimientoCaja(movimientoId);
 }
 
 export async function listarMovimientosTurnoService(aperturaId: number) {

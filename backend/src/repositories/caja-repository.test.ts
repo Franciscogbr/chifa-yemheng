@@ -4,9 +4,16 @@ const mocks = vi.hoisted(() => ({
   from: vi.fn(),
   select: vi.fn(),
   eq: vi.fn(),
+  ilike: vi.fn(),
+  gte: vi.fn(),
+  lt: vi.fn(),
   maybeSingle: vi.fn(),
   not: vi.fn(),
   rpc: vi.fn(),
+  storageFrom: vi.fn(),
+  storageUpload: vi.fn(),
+  storageRemove: vi.fn(),
+  storageCreateSignedUrl: vi.fn(),
   insert: vi.fn(),
   in: vi.fn(),
   order: vi.fn(),
@@ -18,9 +25,11 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('../config/supabase.js', () => ({
+  CAJA_COMPROBANTES_BUCKET: 'caja-comprobantes',
   supabase: {
     from: mocks.from,
     rpc: mocks.rpc,
+    storage: { from: mocks.storageFrom },
   },
 }));
 
@@ -29,9 +38,12 @@ import {
   buscarComprobanteMesaCliente,
   cobrarAtomicMixto,
   clienteTieneCuentaVenta,
+  listarComprobantesCajaDia,
   listarComprobantesCliente,
   listarComprobantesMesaCliente,
   listarComprobantesTurno,
+  registrarMovimientoCaja,
+  urlComprobanteMovimientoCaja,
 } from './caja-repository.js';
 
 describe('agruparCombosComprobante', () => {
@@ -211,6 +223,9 @@ function crearQueryBuilder(tabla: string) {
   const queryBuilder = {
     select: mocks.select,
     eq: mocks.eq,
+    ilike: mocks.ilike,
+    gte: mocks.gte,
+    lt: mocks.lt,
     maybeSingle: mocks.maybeSingle,
     not: mocks.not,
     insert: mocks.insert,
@@ -228,6 +243,9 @@ function crearQueryBuilder(tabla: string) {
   };
   mocks.select.mockReturnValue(queryBuilder);
   mocks.eq.mockReturnValue(queryBuilder);
+  mocks.ilike.mockReturnValue(queryBuilder);
+  mocks.gte.mockReturnValue(queryBuilder);
+  mocks.lt.mockReturnValue(queryBuilder);
   mocks.not.mockReturnValue(queryBuilder);
   mocks.in.mockReturnValue(queryBuilder);
   mocks.order.mockReturnValue(queryBuilder);
@@ -409,6 +427,74 @@ describe('cobrarAtomicMixto factura por RUC', () => {
 
     expect(mocks.eq).toHaveBeenCalledWith('id_aperturacaja', 7);
   });
+
+  it('identifica deliveries, sus medios de pago y el efectivo pendiente de rendición', async () => {
+    mocks.queryResults = {
+      apertura_caja: { data: [{ id_aperturacaja: 7 }], error: null },
+      venta: {
+        data: [
+          { id_venta: 31, id_pedido: 55, f_venta: '2026-12-03T19:00:00', tipodocumento: '03', total: 25, anulada: 'N' },
+          { id_venta: 32, id_pedido: 56, f_venta: '2026-12-03T18:00:00', tipodocumento: '03', total: 18, anulada: 'N' },
+          { id_venta: 33, id_pedido: 57, f_venta: '2026-12-03T17:00:00', tipodocumento: '03', total: 22, anulada: 'N' },
+          { id_venta: 34, id_pedido: 58, f_venta: '2026-12-03T16:00:00', tipodocumento: '03', total: 19, anulada: 'N' },
+        ],
+        count: 4,
+        error: null,
+      },
+      boleta: {
+        data: [
+          { id_venta: 31, serie: 'B001', numero: '00000031' },
+          { id_venta: 32, serie: 'B001', numero: '00000032' },
+          { id_venta: 33, serie: 'B001', numero: '00000033' },
+          { id_venta: 34, serie: 'B001', numero: '00000034' },
+        ],
+        error: null,
+      },
+      factura: { data: [], error: null },
+      pedido_delivery: {
+        data: [
+          { id_pedido: 55, f_entrega: '2026-12-03T19:00:00', f_no_rendido: null },
+          { id_pedido: 56, f_entrega: null, f_no_rendido: null },
+          { id_pedido: 57, f_entrega: '2026-12-03T17:00:00', f_no_rendido: null },
+          { id_pedido: 58, f_entrega: '2026-12-03T16:00:00', f_no_rendido: null },
+        ],
+        error: null,
+      },
+      pago_venta: {
+        data: [
+          { id_venta: 31, metodo_pago: { n_metodopago: 'Efectivo', afecta_efectivo: 'S' } },
+          { id_venta: 32, metodo_pago: { n_metodopago: 'Yape', afecta_efectivo: 'N' } },
+          { id_venta: 33, metodo_pago: { n_metodopago: 'Efectivo', afecta_efectivo: 'S' } },
+          { id_venta: 34, metodo_pago: { n_metodopago: 'Efectivo', afecta_efectivo: 'S' } },
+        ],
+        error: null,
+      },
+      rendicion_delivery_detalle: {
+        data: [{ id_pedido: 57, rendicion: { estado: 'O' } }],
+        error: null,
+      },
+      movimiento_caja: { data: [{ id_pedido: 58 }], error: null },
+    };
+
+    const pagina = await listarComprobantesCajaDia(2, 4, '2026-12-03', 0, 10);
+
+    expect(pagina.data).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        idVenta: 31,
+        esDelivery: true,
+        metodoPago: 'Efectivo',
+        estadoRendicion: 'P',
+      }),
+      expect.objectContaining({
+        idVenta: 32,
+        esDelivery: true,
+        metodoPago: 'Yape',
+        estadoRendicion: null,
+      }),
+      expect.objectContaining({ idVenta: 33, estadoRendicion: 'O' }),
+      expect.objectContaining({ idVenta: 34, estadoRendicion: 'R' }),
+    ]));
+  });
 });
 
 describe('buscarComprobanteMesaCliente', () => {
@@ -488,5 +574,113 @@ describe('clienteTieneCuentaVenta', () => {
     expect(mocks.select).toHaveBeenCalledWith('id');
     expect(mocks.eq).toHaveBeenCalledWith('id_venta', 31);
     expect(mocks.eq).toHaveBeenCalledWith('id_cliente', 42);
+  });
+});
+
+describe('registrarMovimientoCaja con comprobante', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.storageFrom.mockReturnValue({
+      upload: mocks.storageUpload,
+      remove: mocks.storageRemove,
+      createSignedUrl: mocks.storageCreateSignedUrl,
+    });
+    mocks.storageUpload.mockResolvedValue({ error: null });
+    mocks.storageRemove.mockResolvedValue({ error: null });
+    mocks.rpc.mockResolvedValue({ data: 301, error: null });
+  });
+
+  it('sube un PDF privado y registra su ruta junto al movimiento', async () => {
+    const pdf = { buffer: Buffer.from('%PDF-1.7 contenido de prueba'), mimetype: 'application/pdf' };
+    const id = await registrarMovimientoCaja({
+      aperturaId: 21,
+      usuarioId: 7,
+      conceptoId: 3,
+      metodoPagoId: 1,
+      monto: 18.5,
+      descripcion: 'Compra de insumos',
+      referencia: '',
+      banco: '',
+      comprobante: pdf,
+    });
+
+    expect(id).toBe(301);
+    expect(mocks.storageFrom).toHaveBeenCalledWith('caja-comprobantes');
+    expect(mocks.storageUpload).toHaveBeenCalledWith(
+      expect.stringMatching(/^21\/[0-9a-f-]+\.pdf$/),
+      pdf.buffer,
+      { contentType: 'application/pdf', upsert: false },
+    );
+    expect(mocks.rpc).toHaveBeenCalledWith(
+      'fn_registrar_movimiento_caja_con_comprobante_atomic',
+      expect.objectContaining({
+        p_apertura: 21,
+        p_comprobante_path: expect.stringMatching(/^21\/[0-9a-f-]+\.pdf$/),
+      }),
+    );
+  });
+
+  it('rechaza un archivo cuyo contenido no coincide con su MIME', async () => {
+    await expect(registrarMovimientoCaja({
+      aperturaId: 21,
+      usuarioId: 7,
+      conceptoId: 3,
+      metodoPagoId: 1,
+      monto: 18.5,
+      descripcion: 'Compra de insumos',
+      referencia: '',
+      banco: '',
+      comprobante: { buffer: Buffer.from('%PDF-1.7'), mimetype: 'image/png' },
+    })).rejects.toThrow('COMPROBANTE_CONTENIDO_INVALIDO');
+
+    expect(mocks.storageUpload).not.toHaveBeenCalled();
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+
+  it('elimina el archivo subido si la base de datos no registra el movimiento', async () => {
+    mocks.rpc.mockResolvedValue({ data: null, error: { message: 'database unavailable' } });
+
+    await expect(registrarMovimientoCaja({
+      aperturaId: 21,
+      usuarioId: 7,
+      conceptoId: 3,
+      metodoPagoId: 1,
+      monto: 18.5,
+      descripcion: 'Compra de insumos',
+      referencia: '',
+      banco: '',
+      comprobante: { buffer: Buffer.from('%PDF-1.7'), mimetype: 'application/pdf' },
+    })).rejects.toThrow('DB_MOVIMIENTO_REGISTER_FAIL: database unavailable');
+
+    expect(mocks.storageRemove).toHaveBeenCalledWith([
+      expect.stringMatching(/^21\/[0-9a-f-]+\.pdf$/),
+    ]);
+  });
+});
+
+describe('urlComprobanteMovimientoCaja', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.from.mockImplementation((tabla: string) => crearQueryBuilder(tabla));
+    mocks.maybeSingle.mockResolvedValue({
+      data: { comprobante_path: '21/archivo.pdf' },
+      error: null,
+    });
+    mocks.storageFrom.mockReturnValue({
+      createSignedUrl: mocks.storageCreateSignedUrl,
+    });
+    mocks.storageCreateSignedUrl.mockResolvedValue({
+      data: { signedUrl: 'https://storage.example/signed-file' },
+      error: null,
+    });
+  });
+
+  it('solo firma el archivo privado asociado a un movimiento activo', async () => {
+    await expect(urlComprobanteMovimientoCaja(301)).resolves.toBe('https://storage.example/signed-file');
+
+    expect(mocks.from).toHaveBeenCalledWith('movimiento_caja');
+    expect(mocks.eq).toHaveBeenCalledWith('id_movimientocaja', 301);
+    expect(mocks.eq).toHaveBeenCalledWith('estado', 'A');
+    expect(mocks.storageCreateSignedUrl).toHaveBeenCalledWith('21/archivo.pdf', 300);
   });
 });

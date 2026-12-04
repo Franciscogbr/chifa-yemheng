@@ -18,7 +18,6 @@ const SECTIONS: { title: string; links: L[] }[] = [
   { title: 'Operación', links: [
     { to: '/admin', label: 'Dashboard', roles: ADMIN_ROLES.adminSupervisor, icon: LayoutDashboard },
     { to: '/admin/mesas', label: 'Mesas', roles: ADMIN_ROLES.adminSupervisor, icon: LayoutGrid },
-    { to: '/admin/pedidos', label: 'Pedidos', roles: ADMIN_ROLES.orders, icon: ShoppingBag },
     { to: '/admin/cocina', label: 'Cocina KDS', roles: ADMIN_ROLES.kitchen, icon: Flame },
     { to: '/admin/mozo', label: 'Mozo', roles: ADMIN_ROLES.waiter, icon: Users },
     { to: '/admin/caja', label: 'Caja', roles: ADMIN_ROLES.cashier, icon: Wallet },

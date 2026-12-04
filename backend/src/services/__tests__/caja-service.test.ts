@@ -7,6 +7,8 @@ const mocks = vi.hoisted(() => ({
   turnoAbiertoDeCaja: vi.fn(),
   cobrarAtomicMixto: vi.fn(),
   listarMetodosPago: vi.fn(),
+  listarConceptosCaja: vi.fn(),
+  registrarMovimientoCaja: vi.fn(),
   obtenerPedido: vi.fn(),
   listarPedidosPorCobrar: vi.fn(),
   solicitarCierreArqueo: vi.fn(),
@@ -41,8 +43,8 @@ vi.mock('../../repositories/caja-repository.js', () => ({
   cobrarAtomicMixto: mocks.cobrarAtomicMixto,
   listarCajas: vi.fn(),
   listarMetodosPago: mocks.listarMetodosPago,
-  listarConceptosCaja: vi.fn(),
-  registrarMovimientoCaja: vi.fn(),
+  listarConceptosCaja: mocks.listarConceptosCaja,
+  registrarMovimientoCaja: mocks.registrarMovimientoCaja,
   solicitarCierreArqueo: mocks.solicitarCierreArqueo,
   solicitarCierreCaja: mocks.solicitarCierreCaja,
   turnoAbiertoDeCaja: mocks.turnoAbiertoDeCaja,
@@ -56,6 +58,7 @@ vi.mock('../../repositories/pedidos-repository.js', () => ({
 import {
   arqueoCierreService,
   cobrarService,
+  registrarMovimientoCajaService,
   solicitarCierreCajaService,
 } from '../caja-service.js';
 import { cajaRouter } from '../../routes/caja.js';
@@ -74,6 +77,37 @@ describe('servicios de caja', () => {
       requiereReferencia: false,
       estadoRegistro: 'A',
     }]);
+    mocks.listarConceptosCaja.mockResolvedValue([{ id: 4, nombre: 'INGRESO ADICIONAL' }]);
+    mocks.registrarMovimientoCaja.mockResolvedValue(301);
+  });
+
+  it('pasa el comprobante opcional al repositorio del movimiento', async () => {
+    const comprobante = { buffer: Buffer.from('%PDF-1.7 prueba'), mimetype: 'application/pdf' };
+    const resultado = await registrarMovimientoCajaService({
+      cajaId: 2,
+      usuarioId: 7,
+      conceptoId: 4,
+      metodoPagoId: 1,
+      monto: 18.5,
+      descripcion: 'Compra de insumos',
+      referencia: '',
+      banco: '',
+      comprobante,
+    });
+
+    expect(resultado).toEqual({ movimientoId: 301 });
+    expect(mocks.registrarMovimientoCaja).toHaveBeenCalledWith({
+      cajaId: 2,
+      aperturaId: 21,
+      usuarioId: 7,
+      conceptoId: 4,
+      metodoPagoId: 1,
+      monto: 18.5,
+      descripcion: 'Compra de insumos',
+      referencia: '',
+      banco: '',
+      comprobante,
+    });
   });
 
   it('no permite aportes individuales cuando la cuenta es única', async () => {

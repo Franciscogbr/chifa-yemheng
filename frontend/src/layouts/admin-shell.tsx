@@ -52,7 +52,6 @@ const GRUPOS: Grupo[] = [
   {
     titulo: 'Operaciones',
     items: [
-      { to: '/admin/pedidos', icono: 'point_of_sale', label: 'Pedidos', roles: ADMIN_ROLES.orders },
       { to: '/admin/delivery', icono: 'delivery_dining', label: 'Pedidos Delivery', roles: ADMIN_ROLES.delivery },
       { to: '/admin/parametros-delivery', icono: 'pin_drop', label: 'Parámetros Delivery', roles: ADMIN_ROLES.admin },
       { to: '/admin/cocina', icono: 'kitchen', label: 'Cocina', roles: ADMIN_ROLES.kitchen },

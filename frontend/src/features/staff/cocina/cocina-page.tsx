@@ -542,6 +542,7 @@ function DetalleLinea({
 }) {
   const estado = d.estadoPreparacion;
   const [notaAbierta, setNotaAbierta] = useState(false);
+  const [confirmarAnulacion, setConfirmarAnulacion] = useState(false);
 
   useEffect(() => {
     if (!notaAbierta) return;
@@ -622,9 +623,9 @@ function DetalleLinea({
                 color: '#dc2626', border: '1px solid #fca5a5', background: '#fff',
                 padding: '8px 16px', borderRadius: 8, fontWeight: 600, fontSize: 14,
               }}
-              onClick={() => void onMove(ticket.id, d.id, 'A')}
+              onClick={() => setConfirmarAnulacion(true)}
             >
-              ❌ Anular
+              ❌ Anular plato
             </button>
           )}
           {estado === 'P' && (
@@ -663,6 +664,52 @@ function DetalleLinea({
             <p style={{ margin: '18px 0 0', color: d.notaCocina ? 'var(--text)' : 'var(--text-muted)', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
               {d.notaCocina || 'El cliente no dejó una nota para este plato.'}
             </p>
+          </section>
+        </div>
+      )}
+      {confirmarAnulacion && (
+        <div
+          className="ys-veil"
+          style={{ position: 'fixed', inset: 0, zIndex: 80, display: 'grid', placeItems: 'center', padding: 16, background: 'rgba(0,0,0,.45)' }}
+          onClick={() => {
+            if (!busy) setConfirmarAnulacion(false);
+          }}
+        >
+          <section
+            className="card"
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby={`cocina-anular-title-${d.id}`}
+            aria-describedby={`cocina-anular-description-${d.id}`}
+            style={{ width: 'min(420px, 100%)', padding: 22 }}
+            onClick={(event) => event.stopPropagation()}
+          >
+            <h2 id={`cocina-anular-title-${d.id}`} style={{ margin: 0 }}>Confirmar anulación</h2>
+            <p id={`cocina-anular-description-${d.id}`} style={{ margin: '14px 0 0', color: 'var(--text-muted)' }}>
+              ¿Anular {d.cantidad} × {d.producto} del pedido #{ticket.id}? Esta acción retirará el plato de Cocina.
+            </p>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 20 }}>
+              <button
+                type="button"
+                className="btn btn-ghost"
+                disabled={busy}
+                onClick={() => setConfirmarAnulacion(false)}
+              >
+                Volver
+              </button>
+              <button
+                type="button"
+                className="btn"
+                disabled={busy}
+                style={{ color: '#dc2626', border: '1px solid #fca5a5', background: '#fff' }}
+                onClick={async () => {
+                  await onMove(ticket.id, d.id, 'A');
+                  setConfirmarAnulacion(false);
+                }}
+              >
+                {busy ? 'Anulando…' : 'Confirmar anulación'}
+              </button>
+            </div>
           </section>
         </div>
       )}

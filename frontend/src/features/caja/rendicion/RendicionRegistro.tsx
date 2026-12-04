@@ -13,7 +13,7 @@ const MAX_PEDIDOS = 100;
  * Registro de rendición de repartidor: grilla paginable de pedidos pendientes con
  * selección (uno a uno o en bloque) y confirmación del efectivo recibido.
  */
-export function RendicionRegistro() {
+export function RendicionRegistro({ onChange }: { onChange?: () => void } = {}) {
   const { toast } = useToast();
   const [repartidores, setRepartidores] = useState<RepartidorRendicion[]>([]);
   const [repartidorId, setRepartidorId] = useState('');
@@ -182,6 +182,7 @@ export function RendicionRegistro() {
       setMultiConfirmado(false);
       setObservaciones('');
       setReloadKey((k) => k + 1);
+      onChange?.();
     } catch (e) {
       toast({ title: 'No se pudo registrar la rendición', description: (e as Error).message, variant: 'destructive' });
     } finally {
@@ -207,6 +208,7 @@ export function RendicionRegistro() {
       setNoRendidoTarget(null);
       setNoRendidoMotivo('');
       setReloadKey((k) => k + 1);
+      onChange?.();
     } catch (e) {
       toast({ title: 'No se pudo marcar como no rendido', description: (e as Error).message, variant: 'destructive' });
     } finally {

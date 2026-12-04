@@ -46,6 +46,8 @@ const T_SIN_PERMISOS = token([])
 const T_DELIVERY = token(['DELIVERY_VER', 'DELIVERY_ENTREGAR'], 1, ['DELIVERY'])
 const T_DELIVERY_SIN_VER = token([], 1, ['DELIVERY'])
 const T_DELIVERY_SIN_ENTREGAR = token(['DELIVERY_VER'], 1, ['DELIVERY'])
+const T_MOZO = token(['DELIVERY_VER'], 1, ['MOZO'])
+const T_CAJERO = token(['DELIVERY_VER'], 1, ['CAJERO'])
 const T_CLIENTE = jwt.sign(
   { sub: 1, rol: 'CLIENTE', email: 'cliente-test', nombre: 'Cliente test' },
   env.JWT_SECRET,
@@ -108,7 +110,18 @@ describe('Delivery · autenticación y permisos', () => {
     expect(res.body).toHaveProperty('error', 'VALIDATION_ERROR')
   })
 
-  it('solo permite que administración revise una solicitud delivery', async () => {
+  it('permite que mozo y cajero revisen solicitudes delivery desde la pantalla operativa', async () => {
+    for (const authorizedToken of [T_MOZO, T_CAJERO]) {
+      const res = await request(app)
+        .patch('/api/v1/delivery/1/solicitud')
+        .set('Authorization', `Bearer ${authorizedToken}`)
+        .send({ decision: 'POSPONER' })
+      expect(res.status).toBe(400)
+      expect(res.body).toHaveProperty('error', 'VALIDATION_ERROR')
+    }
+  })
+
+  it('no permite que un repartidor revise solicitudes delivery', async () => {
     const res = await request(app)
       .patch('/api/v1/delivery/1/solicitud')
       .set('Authorization', `Bearer ${T_DELIVERY}`)

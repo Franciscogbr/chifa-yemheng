@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { NumericInput } from './numeric-input';
 import { motion } from 'framer-motion';
 import { ArrowRight, Minus, Plus, CalendarCheck, CalendarDays, Check, ClipboardCheck, Clock3, Coins, Loader2, MapPin, MessageSquareText, Pencil, UsersRound, X } from 'lucide-react';
@@ -116,8 +117,12 @@ export function ReservaCard({
 
 export function ReservaForm({ onDone, baseUrl, token }: { onDone: () => void; baseUrl?: string; token?: string | null }) {
   const endpoint = baseUrl ?? `${API_URL}/cliente/reservas`;
-  const [fecha, setFecha] = useState('');
-  const [hora, setHora] = useState('20:00');
+  const [fecha, setFecha] = useState(() => {
+    const manana = new Date();
+    manana.setDate(manana.getDate() + 1);
+    return `${manana.getFullYear()}-${String(manana.getMonth() + 1).padStart(2, '0')}-${String(manana.getDate()).padStart(2, '0')}`;
+  });
+  const [hora, setHora] = useState('19:00');
   const [personas, setPersonas] = useState(2);
   const [capacidadMaxima, setCapacidadMaxima] = useState<number | null>(null);
   const [errorCapacidad, setErrorCapacidad] = useState<string | null>(null);
@@ -132,6 +137,15 @@ export function ReservaForm({ onDone, baseUrl, token }: { onDone: () => void; ba
   const [msg, setMsg] = useState('');
   const [ok, setOk] = useState(false);
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (!modalMesasAbierto) return;
+    const cerrarConEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setModalMesasAbierto(false);
+    };
+    window.addEventListener('keydown', cerrarConEscape);
+    return () => window.removeEventListener('keydown', cerrarConEscape);
+  }, [modalMesasAbierto]);
 
   const hoy = new Date();
   const fechaMinima = `${hoy.getFullYear()}-${String(hoy.getMonth() + 1).padStart(2, '0')}-${String(hoy.getDate()).padStart(2, '0')}`;
@@ -436,9 +450,9 @@ export function ReservaForm({ onDone, baseUrl, token }: { onDone: () => void; ba
         {!busy && <CalendarCheck size={18} />}
       </button>
       {msg && <p className="y-reserva-form__message" role="alert"><Txt>{msg}</Txt></p>}
-      {modalMesasAbierto && (
+      {modalMesasAbierto && createPortal(
         <div
-          className="fixed inset-0 z-[70] flex items-center justify-center bg-black/55 p-4 backdrop-blur-[2px]"
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/55 p-2 sm:p-4 backdrop-blur-[2px]"
           onMouseDown={(event) => {
             if (event.target === event.currentTarget) setModalMesasAbierto(false);
           }}
@@ -447,9 +461,9 @@ export function ReservaForm({ onDone, baseUrl, token }: { onDone: () => void; ba
             role="dialog"
             aria-modal="true"
             aria-labelledby="elegir-mesa-reserva-title"
-            className="max-h-[85vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-5 shadow-2xl"
+            className="flex max-h-[calc(100dvh-1rem)] w-full max-w-2xl flex-col overflow-hidden rounded-2xl bg-white p-3 shadow-2xl sm:max-h-[calc(100dvh-2rem)] sm:p-5"
           >
-            <div className="mb-4 flex items-start justify-between gap-3">
+            <div className="mb-3 flex shrink-0 items-start justify-between gap-3 border-b border-gray-100 pb-3 sm:mb-4">
               <div>
                 <h3 id="elegir-mesa-reserva-title" className="text-xl font-bold text-[#7F1518]">Elige tu mesa</h3>
                 <p className="mt-1 text-sm text-gray-600">
@@ -460,59 +474,62 @@ export function ReservaForm({ onDone, baseUrl, token }: { onDone: () => void; ba
                 type="button"
                 aria-label="Cerrar selección de mesa"
                 onClick={() => setModalMesasAbierto(false)}
-                className="rounded-lg p-2 text-gray-500 hover:bg-gray-100"
+                className="shrink-0 rounded-lg p-2 text-gray-500 hover:bg-gray-100"
               >
                 <X size={18} />
               </button>
             </div>
-            {mesasReserva.length === 0 ? (
-              <p className="rounded-xl bg-amber-50 p-4 text-sm text-amber-900">
-                No hay mesas disponibles para este horario y cantidad de personas. Prueba otro horario.
-              </p>
-            ) : (
-              <>
-                <div className="mb-4 flex flex-wrap gap-3 text-xs text-gray-600" aria-label="Disponibilidad de mesas">
-                  <span><b className="mr-1 inline-block h-2.5 w-2.5 rounded-full bg-emerald-500" />Disponible</span>
-                  <span><b className="mr-1 inline-block h-2.5 w-2.5 rounded-full bg-gray-400" />No disponible</span>
-                </div>
-                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-                  {mesasReserva.map((mesa) => {
-                    const seleccionada = mesaSeleccionadaId === mesa.mesaId;
-                    return (
-                      <button
-                        key={mesa.mesaId}
-                        type="button"
-                        disabled={!mesa.disponible}
-                        aria-pressed={seleccionada}
-                        onClick={() => {
-                          setMesaSeleccionadaId(mesa.mesaId);
-                          setMsg('');
-                          setModalMesasAbierto(false);
-                        }}
-                        className={`rounded-xl border p-4 text-left transition ${
-                          !mesa.disponible
-                            ? 'cursor-not-allowed border-gray-200 bg-gray-100 text-gray-500'
-                            : seleccionada
-                              ? 'border-[#7F1518] bg-red-50 ring-2 ring-[#7F1518]/20'
-                              : 'border-emerald-300 bg-emerald-50 hover:border-emerald-500 hover:bg-emerald-100'
-                        }`}
-                      >
-                        <span className="flex items-center justify-between gap-2">
-                          <strong className="text-base text-gray-900">Mesa {mesa.numero}</strong>
-                          {seleccionada && <Check size={17} className="text-[#7F1518]" />}
-                        </span>
-                        <span className="mt-1 block text-xs">{mesa.capacidad} personas{mesa.ambiente ? ` · ${mesa.ambiente}` : ''}</span>
-                        <span className={`mt-2 block text-xs font-semibold ${mesa.disponible ? 'text-emerald-700' : 'text-gray-500'}`}>
-                          {mesa.disponible ? (seleccionada ? 'Seleccionada' : 'Elegir') : mesa.razon ?? 'No disponible'}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </>
-            )}
+            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pr-1">
+              {mesasReserva.length === 0 ? (
+                <p className="rounded-xl bg-amber-50 p-4 text-sm text-amber-900">
+                  No hay mesas disponibles para este horario y cantidad de personas. Prueba otro horario.
+                </p>
+              ) : (
+                <>
+                  <div className="mb-3 flex flex-wrap gap-3 text-xs text-gray-600" aria-label="Disponibilidad de mesas">
+                    <span><b className="mr-1 inline-block h-2.5 w-2.5 rounded-full bg-emerald-500" />Disponible</span>
+                    <span><b className="mr-1 inline-block h-2.5 w-2.5 rounded-full bg-gray-400" />No disponible</span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3">
+                    {mesasReserva.map((mesa) => {
+                      const seleccionada = mesaSeleccionadaId === mesa.mesaId;
+                      return (
+                        <button
+                          key={mesa.mesaId}
+                          type="button"
+                          disabled={!mesa.disponible}
+                          aria-pressed={seleccionada}
+                          onClick={() => {
+                            setMesaSeleccionadaId(mesa.mesaId);
+                            setMsg('');
+                            setModalMesasAbierto(false);
+                          }}
+                          className={`min-w-0 rounded-xl border p-3 text-left transition sm:p-4 ${
+                            !mesa.disponible
+                              ? 'cursor-not-allowed border-gray-200 bg-gray-100 text-gray-500'
+                              : seleccionada
+                                ? 'border-[#7F1518] bg-red-50 ring-2 ring-[#7F1518]/20'
+                                : 'border-emerald-300 bg-emerald-50 hover:border-emerald-500 hover:bg-emerald-100'
+                          }`}
+                        >
+                          <span className="flex items-center justify-between gap-2">
+                            <strong className="text-sm text-gray-900 sm:text-base">Mesa {mesa.numero}</strong>
+                            {seleccionada && <Check size={17} className="text-[#7F1518]" />}
+                          </span>
+                          <span className="mt-1 block text-xs">{mesa.capacidad} personas{mesa.ambiente ? ` · ${mesa.ambiente}` : ''}</span>
+                          <span className={`mt-2 block text-xs font-semibold ${mesa.disponible ? 'text-emerald-700' : 'text-gray-500'}`}>
+                            {mesa.disponible ? (seleccionada ? 'Seleccionada' : 'Elegir') : mesa.razon ?? 'No disponible'}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </>
+              )}
+            </div>
           </section>
-        </div>
+        </div>,
+        document.body,
       )}
     </form>
   );

@@ -273,7 +273,7 @@ export function MesasPage() {
             : codigo === 'TIPO_INVALIDO'
               ? 'Tipo de mesa inválido.'
               : codigo === 'QR_DESINCRONIZADO'
-                ? 'Cambiaste el número pero mantienes el QR viejo. Activa “Regenerar por seguridad” o revierte el número.'
+              ? 'Cambiaste el número pero mantienes el QR viejo. Activa “Regenerar” o revierte el número.'
                 : codigo === 'NETWORK_ERROR'
                   ? 'Sin conexión con el servidor. Revisa la red e IP del backend.'
                   : 'No se pudo guardar. Reintente.',
@@ -1242,7 +1242,7 @@ export function MesasPage() {
                         onClick={() => setForm({ ...form, regenerarQr: true })}
                         className={`rounded-lg px-3 py-1.5 text-xs font-bold transition-colors ${form.regenerarQr ? 'bg-[#A61E22] text-white shadow-sm' : 'bg-white text-[#333333]/60 shadow-sm hover:bg-white'}`}
                       >
-                        Regenerar por seguridad
+                        Regenerar
                       </button>
                     </div>
                     {form.regenerarQr ? (
@@ -1251,7 +1251,7 @@ export function MesasPage() {
                       </p>
                     ) : cambioNumero ? (
                       <p className="text-[11px] text-[#D4A017]">
-                        Ojo: cambiaste el número a {numeroNuevo}. Para guardar debes activar “Regenerar por seguridad” (el QR viejo quedará invalidado) o revertir el número.
+                        Ojo: cambiaste el número a {numeroNuevo}. Para guardar debes activar “Regenerar” (el QR viejo quedará invalidado) o revertir el número.
                       </p>
                     ) : (
                       <p className="text-[11px] text-[#333333]/50">Se mantiene el QR actual.</p>

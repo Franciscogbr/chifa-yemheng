@@ -690,14 +690,6 @@ export function ClienteLoginPage() {
                 <div className="flex items-center justify-between pt-1">
                   {modoCorreo === 'login' ? (
                     <>
-                      <label className="flex cursor-pointer items-center gap-2 select-none">
-                        <input
-                          type="checkbox"
-                          defaultChecked
-                          className="h-4 w-4 cursor-pointer rounded border-[#5b403d] bg-[#250d09] accent-[#b91c1c]"
-                        />
-                        <span className="text-xs text-[#ffdcc3]/90">Recordarme</span>
-                      </label>
                       <button
                         type="button"
                         disabled={cargandoCorreo}

@@ -156,6 +156,9 @@ test('el cajero registra un arqueo con diferencia y cierra la caja', async ({
 
   const arqueoDialog = page.getByRole('dialog');
   await expect(arqueoDialog).toBeVisible();
+  const primeraFila = arqueoDialog.getByRole('table').getByRole('row').nth(1);
+  await expect(primeraFila).toContainText('Saldo inicial');
+  await expect(primeraFila.getByRole('cell').nth(4)).toHaveText('S/ 10.00');
   await arqueoDialog
     .getByRole('button', { name: 'Registrar arqueo y cerrar caja' })
     .click();

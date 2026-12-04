@@ -1,12 +1,9 @@
 import { Router } from 'express';
 import {
-  getPedido,
-  getPedidos,
   getCocina,
   getCuentasMesaMozo,
   getEntregasMozo,
   getReservasEsperandoMozo,
-  patchAnular,
   patchCancelarAperturaMesaVacia,
   patchCerrarMesaCuentasPagadas,
   patchPedirCuenta,
@@ -46,8 +43,6 @@ pedidosRouter.post(
   requirePermisosORoles(['PED_REGISTRAR'], ['MOZO']),
   asyncHandler(postAbrirPedidoReservaMozo),
 );
-pedidosRouter.get('/', requirePermisos('PED_VER'), asyncHandler(getPedidos));
-pedidosRouter.get('/:id', requirePermisos('PED_VER'), asyncHandler(getPedido));
 pedidosRouter.get(
   '/:id/cuentas',
   requirePermisosORoles(['PED_VER'], ['MOZO']),
@@ -71,7 +66,6 @@ pedidosRouter.patch(
   requirePermisos('PED_EDITAR', 'PED_REGISTRAR'),
   asyncHandler(patchPedirCuenta),
 );
-pedidosRouter.patch('/:id/anular', requirePermisos('PED_ANULAR'), asyncHandler(patchAnular));
 pedidosRouter.patch(
   '/:id/cancelar-apertura-mesa-vacia',
   requirePermisosORoles(['PED_ANULAR'], ['MOZO']),

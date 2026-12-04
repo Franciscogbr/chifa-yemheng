@@ -59,6 +59,7 @@ const CODIGOS_409 = new Set([
   'CONSUMO_YA_COBRADO',
   'CONSUMO_NO_ENCONTRADO',
 ]);
+const CODIGOS_400 = new Set(['COMPROBANTE_CONTENIDO_INVALIDO']);
 const CODIGOS_422 = new Set([
   'MONTO_INVALIDO',
   'EFECTIVO_INSUFICIENTE',
@@ -93,6 +94,10 @@ const CODIGOS_422 = new Set([
 function errorCaja(res: Response, err: unknown): void {
   const msg = err instanceof Error ? err.message : String(err);
   const base = msg.includes(': ') ? msg.slice(msg.indexOf(': ') + 2) : msg;
+  if (CODIGOS_400.has(base)) {
+    res.status(400).json({ error: base });
+    return;
+  }
   if (base === 'MIGRACION_CAJA_PAGOS_MIXTOS_PENDIENTE') {
     res.status(503).json({ error: base });
     return;
@@ -407,14 +412,25 @@ export async function getCajaHistorialCajero(_req: Request, res: Response): Prom
 }
 
 export async function postCajaMovimiento(req: Request, res: Response): Promise<void> {
-  const parsed = movimientoCajaSchema.safeParse(req.body);
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  const parsed = movimientoCajaSchema.safeParse({
+    ...body,
+    cajaId: Number(body['cajaId']),
+    conceptoId: Number(body['conceptoId']),
+    metodoPagoId: Number(body['metodoPagoId']),
+    monto: Number(body['monto']),
+  });
   if (!parsed.success) {
     res.status(400).json({ error: 'VALIDATION_ERROR', details: parsed.error.flatten() });
     return;
   }
   const s = sesion(req);
   try {
-    const movimientoResult = await registrarMovimientoCajaService({ ...parsed.data, usuarioId: s.id });
+    const movimientoResult = await registrarMovimientoCajaService({
+      ...parsed.data,
+      usuarioId: s.id,
+      comprobante: req.file ? { buffer: req.file.buffer, mimetype: req.file.mimetype } : undefined,
+    });
     crearLogAuditoria(
       req,
       AuditAction.CAJA_MOVIMIENTO,

@@ -1,4 +1,5 @@
-import { supabase } from '../config/supabase.js';
+import { randomUUID } from 'node:crypto';
+import { CAJA_COMPROBANTES_BUCKET, supabase } from '../config/supabase.js';
 import { createAudit } from '../utils/auditoria.js';
 import { resumirMovimientosPorMedio, resumirTotalesEfectivo } from '../utils/caja-totales.js';
 
@@ -1175,6 +1176,9 @@ export interface ComprobanteHistorialItem {
   clienteNombre?: string | null;
   total: number;
   anulada: boolean;
+  esDelivery?: boolean;
+  metodoPago?: string | null;
+  estadoRendicion?: 'P' | 'R' | 'O' | 'V' | 'N' | null;
 }
 
 export interface ComprobanteHistorialPagina {
@@ -1191,10 +1195,11 @@ async function listarComprobantesVenta(
     | { aperturaIds: number[]; desde: string; hasta: string },
   offset: number,
   limit: number,
+  incluirInfoDelivery = false,
 ): Promise<ComprobanteHistorialPagina> {
   let query = supabase
     .from('venta')
-    .select('id_venta, f_venta, tipodocumento, total, anulada, cliente:cliente(persona:persona!fk_cliente_persona(nombre, ap_paterno, ap_materno))', { count: 'exact' })
+    .select('id_venta, id_pedido, f_venta, tipodocumento, total, anulada, cliente:cliente(persona:persona!fk_cliente_persona(nombre, ap_paterno, ap_materno))', { count: 'exact' })
     .eq('estado', 'A')
     .in('tipodocumento', ['01', '03'])
     .order('f_venta', { ascending: false })
@@ -1231,13 +1236,99 @@ async function listarComprobantesVenta(
     documentos.set(Number(documento['id_venta']), documento);
   }
 
+  const deliveryPorPedido = new Map<number, { fechaEntrega: string | null; noRendido: boolean }>();
+  const metodosPorVenta = new Map<number, { nombres: Set<string>; afectaEfectivo: boolean }>();
+  const estadoRendicionPorPedido = new Map<number, 'R' | 'O' | 'V'>();
+  if (incluirInfoDelivery) {
+    const pedidoIds = [...new Set(
+      filasVenta
+        .map((venta) => Number(venta['id_pedido']))
+        .filter((id) => Number.isSafeInteger(id) && id > 0),
+    )];
+    if (pedidoIds.length > 0) {
+      const { data: deliveries, error: errorDeliveries } = await supabase
+        .from('pedido_delivery')
+        .select('id_pedido, f_entrega, f_no_rendido')
+        .in('id_pedido', pedidoIds)
+        .eq('estado', 'A');
+      if (errorDeliveries) throw new Error(`DB_LIST_FAIL: ${errorDeliveries.message}`);
+
+      for (const delivery of (deliveries ?? []) as unknown as Record<string, unknown>[]) {
+        deliveryPorPedido.set(Number(delivery['id_pedido']), {
+          fechaEntrega: (delivery['f_entrega'] as string | null) ?? null,
+          noRendido: delivery['f_no_rendido'] != null,
+        });
+      }
+
+      const deliveryPedidoIds = [...deliveryPorPedido.keys()];
+      if (deliveryPedidoIds.length > 0) {
+        const deliveryVentaIds = filasVenta
+          .filter((venta) => deliveryPorPedido.has(Number(venta['id_pedido'])))
+          .map((venta) => Number(venta['id_venta']));
+        const [resultadoPagos, resultadoRendiciones, resultadoMovimientos] = await Promise.all([
+          supabase
+            .from('pago_venta')
+            .select('id_venta, metodo_pago(n_metodopago, afecta_efectivo)')
+            .in('id_venta', deliveryVentaIds),
+          supabase
+            .from('rendicion_delivery_detalle')
+            .select('id_pedido, rendicion:rendicion_delivery!fk_rendicion_detalle_cabecera(estado)')
+            .in('id_pedido', deliveryPedidoIds),
+          supabase
+            .from('movimiento_caja')
+            .select('id_pedido')
+            .in('id_pedido', deliveryPedidoIds)
+            .eq('estado', 'A')
+            .ilike('descripcion', 'Rendición delivery repartidor %'),
+        ]);
+        if (resultadoPagos.error) throw new Error(`DB_LIST_FAIL: ${resultadoPagos.error.message}`);
+        if (resultadoRendiciones.error) throw new Error(`DB_LIST_FAIL: ${resultadoRendiciones.error.message}`);
+        if (resultadoMovimientos.error) throw new Error(`DB_LIST_FAIL: ${resultadoMovimientos.error.message}`);
+
+        for (const pago of (resultadoPagos.data ?? []) as unknown as Record<string, unknown>[]) {
+          const idVenta = Number(pago['id_venta']);
+          const metodoValue = pago['metodo_pago'];
+          const metodo = Array.isArray(metodoValue)
+            ? metodoValue[0] as Record<string, unknown> | undefined
+            : metodoValue as Record<string, unknown> | null;
+          const nombre = String(metodo?.['n_metodopago'] ?? '').trim();
+          const resumen = metodosPorVenta.get(idVenta) ?? { nombres: new Set<string>(), afectaEfectivo: false };
+          if (nombre) resumen.nombres.add(nombre);
+          resumen.afectaEfectivo ||= metodo?.['afecta_efectivo'] === 'S';
+          metodosPorVenta.set(idVenta, resumen);
+        }
+
+        for (const detalle of (resultadoRendiciones.data ?? []) as unknown as Record<string, unknown>[]) {
+          const rendicionValue = detalle['rendicion'];
+          const rendicion = Array.isArray(rendicionValue)
+            ? rendicionValue[0] as Record<string, unknown> | undefined
+            : rendicionValue as Record<string, unknown> | null;
+          const estado = rendicion?.['estado'];
+          if (estado === 'R' || estado === 'O' || estado === 'V') {
+            estadoRendicionPorPedido.set(Number(detalle['id_pedido']), estado);
+          }
+        }
+        for (const movimiento of (resultadoMovimientos.data ?? []) as unknown as Record<string, unknown>[]) {
+          const pedidoId = Number(movimiento['id_pedido']);
+          if (!estadoRendicionPorPedido.has(pedidoId)) estadoRendicionPorPedido.set(pedidoId, 'R');
+        }
+      }
+    }
+  }
+
   return {
     data: filasVenta.map((venta) => {
       const idVenta = Number(venta['id_venta']);
+      const pedidoId = Number(venta['id_pedido']);
       const tipoDocumento = String(venta['tipodocumento']).trim() as '01' | '03';
       const documento = documentos.get(idVenta);
       const cliente = venta['cliente'] as Record<string, unknown> | null;
       const persona = cliente?.['persona'] as Record<string, unknown> | null;
+      const delivery = deliveryPorPedido.get(pedidoId);
+      const metodos = metodosPorVenta.get(idVenta);
+      const estadoRendicion = delivery && metodos?.afectaEfectivo
+        ? estadoRendicionPorPedido.get(pedidoId) ?? (delivery.noRendido ? 'N' : delivery.fechaEntrega ? 'P' : null)
+        : null;
       const clienteNombre = [
         persona?.['nombre'],
         persona?.['ap_paterno'],
@@ -1252,6 +1343,11 @@ async function listarComprobantesVenta(
         clienteNombre,
         total: Number(venta['total'] ?? 0),
         anulada: venta['anulada'] === 'S',
+        ...(incluirInfoDelivery ? {
+          esDelivery: delivery != null,
+          metodoPago: [...(metodos?.nombres ?? [])].join(', ') || null,
+          estadoRendicion,
+        } : {}),
       };
     }),
     total: count ?? filasVenta.length,
@@ -1490,7 +1586,7 @@ export async function listarComprobantesCajaDia(
     aperturaIds,
     desde: fechaUtcSinZona(inicioLima),
     hasta: fechaUtcSinZona(finLima),
-  }, offset, limit);
+  }, offset, limit, true);
 }
 
 export async function getComprobante(ventaId: number): Promise<ComprobanteData> {
@@ -1869,19 +1965,80 @@ export async function registrarMovimientoCaja(args: {
   descripcion: string;
   referencia: string;
   banco: string;
+  comprobante?: { buffer: Buffer; mimetype: string };
 }): Promise<number> {
-  const { data, error } = await supabase.rpc('fn_registrar_movimiento_caja_atomic', {
-    p_apertura: args.aperturaId,
-    p_usuario: args.usuarioId,
-    p_concepto: args.conceptoId,
-    p_metodo: args.metodoPagoId,
-    p_monto: args.monto,
-    p_descripcion: args.descripcion,
-    p_referencia: args.referencia,
-    p_banco: args.banco,
-  });
-  if (error) throw new Error(error.message);
-  return Number(data);
+  const comprobante = args.comprobante;
+  const extension = comprobante ? extensionComprobante(comprobante) : null;
+  if (comprobante && !extension) throw new Error('COMPROBANTE_CONTENIDO_INVALIDO');
+
+  const comprobantePath = comprobante && extension
+    ? `${args.aperturaId}/${randomUUID()}.${extension}`
+    : null;
+
+  if (comprobante && comprobantePath) {
+    const { error: uploadError } = await supabase.storage
+      .from(CAJA_COMPROBANTES_BUCKET)
+      .upload(comprobantePath, comprobante.buffer, {
+        contentType: comprobante.mimetype,
+        upsert: false,
+      });
+    if (uploadError) throw new Error(`DB_COMPROBANTE_UPLOAD_FAIL: ${uploadError.message}`);
+  }
+
+  try {
+    const { data, error } = await supabase.rpc('fn_registrar_movimiento_caja_con_comprobante_atomic', {
+      p_apertura: args.aperturaId,
+      p_usuario: args.usuarioId,
+      p_concepto: args.conceptoId,
+      p_metodo: args.metodoPagoId,
+      p_monto: args.monto,
+      p_descripcion: args.descripcion,
+      p_referencia: args.referencia,
+      p_banco: args.banco,
+      p_comprobante_path: comprobantePath,
+    });
+    if (error) throw new Error(`DB_MOVIMIENTO_REGISTER_FAIL: ${error.message}`);
+    return Number(data);
+  } catch (cause) {
+    if (comprobantePath) {
+      const { error: cleanupError } = await supabase.storage
+        .from(CAJA_COMPROBANTES_BUCKET)
+        .remove([comprobantePath]);
+      if (cleanupError) {
+        const causeMessage = cause instanceof Error ? cause.message : String(cause);
+        throw new Error(`${causeMessage}; DB_COMPROBANTE_CLEANUP_FAIL: ${cleanupError.message}`);
+      }
+    }
+    throw cause;
+  }
+}
+
+function extensionComprobante(file: { buffer: Buffer; mimetype: string }): string | null {
+  const { buffer, mimetype } = file;
+  if (mimetype === 'application/pdf' && buffer.subarray(0, 5).toString('ascii') === '%PDF-') return 'pdf';
+  if (mimetype === 'image/jpeg' && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) return 'jpg';
+  if (mimetype === 'image/png' && buffer.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))) return 'png';
+  if (mimetype === 'image/webp' && buffer.subarray(0, 4).toString('ascii') === 'RIFF' && buffer.subarray(8, 12).toString('ascii') === 'WEBP') return 'webp';
+  return null;
+}
+
+export async function urlComprobanteMovimientoCaja(movimientoId: number): Promise<string | null> {
+  const { data: movimiento, error } = await supabase
+    .from('movimiento_caja')
+    .select('comprobante_path')
+    .eq('id_movimientocaja', movimientoId)
+    .eq('estado', 'A')
+    .maybeSingle();
+
+  if (error) throw new Error(`DB_COMPROBANTE_GET_FAIL: ${error.message}`);
+  const path = movimiento?.comprobante_path;
+  if (typeof path !== 'string' || path.length === 0) return null;
+
+  const { data, error: signedUrlError } = await supabase.storage
+    .from(CAJA_COMPROBANTES_BUCKET)
+    .createSignedUrl(path, 300);
+  if (signedUrlError) throw new Error(`DB_COMPROBANTE_SIGN_FAIL: ${signedUrlError.message}`);
+  return data.signedUrl;
 }
 
 export interface MovimientoCajaHistorial {

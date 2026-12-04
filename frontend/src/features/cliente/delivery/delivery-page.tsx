@@ -174,7 +174,7 @@ export function ClienteDeliveryPage() {
     setHistorialAbierto(true);
   };
 
-  const crearPedido = () => setVista('nuevo');
+  const crearPedido = () => navigate('/cliente/menu');
   const volverDelNuevoPedido = () => {
     if (desdeComanda) {
       navigate('/cliente/comanda', { replace: true });

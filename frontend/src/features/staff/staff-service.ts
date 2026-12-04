@@ -436,7 +436,7 @@ export function registrarMovimientoCaja(input: {
 }): Promise<{ movimientoId: number }> {
   return fetch(`${BASE}/caja/movimientos`, {
     method: 'POST',
-    headers: headers(),
+    headers: { ...headers(), 'Content-Type': 'application/json' },
     body: JSON.stringify(input),
   }).then(lanzar<{ movimientoId: number }>);
 }
@@ -528,7 +528,7 @@ export function historialCajaService(): Promise<HistorialTurno[]> {
   return fetch(`${BASE}/caja/cierres/cerrados`, { headers: headers() }).then(lanzar<HistorialTurno[]>);
 }
 
-/* ------------------------- Acta Z (T15a5) ------------------------- */
+/* ------------------------- Acta de cierre (T15a5) ------------------------- */
 
 export interface ActaCierreInfo {
   aperturaId: number;
@@ -596,6 +596,9 @@ export interface ComprobanteHistorialItem {
   clienteNombre?: string | null;
   total: number;
   anulada: boolean;
+  esDelivery?: boolean;
+  metodoPago?: string | null;
+  estadoRendicion?: 'P' | 'R' | 'O' | 'V' | 'N' | null;
 }
 
 export interface ComprobanteHistorialPagina {

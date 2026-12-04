@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { Link, useNavigate } from 'react-router-dom';
-import { ArrowLeft, CalendarCheck, CalendarDays, CalendarPlus, Check, Clock3, Loader2, Pencil, UsersRound, X } from 'lucide-react';
+import { CalendarCheck, CalendarDays, CalendarPlus, Check, Clock3, History, Loader2, Pencil, UsersRound, X } from 'lucide-react';
 import { Empty, Loading } from '../../../components/ui';
 import { ReservaCard, ReservaForm } from '../../../components/ReservaParts';
 import { QrScannerModal } from '../../../components/QrScannerModal';
@@ -113,6 +114,22 @@ export function ClienteReservasPage() {
     window.addEventListener('keydown', cerrarConEscape);
     return () => window.removeEventListener('keydown', cerrarConEscape);
   }, [solicitudAbierta]);
+
+  useEffect(() => {
+    const modalActivo =
+      solicitudAbierta ||
+      historialAbierto ||
+      mapaReservaAbierto ||
+      edicionAbierta ||
+      scannerReservaAbierto;
+    if (!modalActivo) return;
+
+    const overflowAnterior = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = overflowAnterior;
+    };
+  }, [solicitudAbierta, historialAbierto, mapaReservaAbierto, edicionAbierta, scannerReservaAbierto]);
 
   async function continuarReserva(reserva: Reserva) {
     if (!token) {
@@ -296,7 +313,7 @@ export function ClienteReservasPage() {
     const fReserva = reserva.f_reserva ? String(reserva.f_reserva) : '';
     setReservaEnEdicion(reserva);
     setEditFecha(fReserva.slice(0, 10));
-    setEditHora(fReserva.slice(11, 16) || '20:00');
+    setEditHora(fReserva.slice(11, 16) || '19:00');
     setEditPersonas(Number(reserva.n_personas) || 2);
     setEditCapacidadMaxima(null);
     setEditError(null);
@@ -438,10 +455,6 @@ export function ClienteReservasPage() {
     return (
       <div className="y-shell">
         <main className="y-cliente-page">
-          <div className="y-head">
-            <Link to="/cliente/inicio" className="y-icon-btn" aria-label="Volver"><ArrowLeft size={18} /></Link>
-            <h2 className="font-d" style={{ margin: 0, fontSize: 22 }}>Reservas</h2>
-          </div>
           <section className="y-flow-hero y-cliente-flow-hero" aria-labelledby="reservas-guest-title">
             <div className="y-flow-hero__content">
               <span className="y-flow-hero__eyebrow"><CalendarDays size={14} /> Reservas</span>
@@ -490,10 +503,6 @@ export function ClienteReservasPage() {
   return (
     <div className="y-shell">
       <main className="y-cliente-page">
-        <div className="y-head">
-          <Link to="/cliente/inicio" className="y-icon-btn" aria-label="Volver"><ArrowLeft size={18} /></Link>
-          <h2 className="font-d" style={{ margin: 0, fontSize: 22 }}>Reservas</h2>
-        </div>
         <section className="y-flow-hero y-cliente-flow-hero" aria-labelledby="reservas-title">
           <div className="y-flow-hero__content">
             <span className="y-flow-hero__eyebrow">Tu cuenta</span>
@@ -526,9 +535,10 @@ export function ClienteReservasPage() {
             </div>
             <button
               type="button"
-              className="y-btn line sm"
+              className="y-btn red sm"
               onClick={() => { setPaginaHistorial(1); setHistorialAbierto(true); }}
             >
+              <History size={16} aria-hidden="true" />
               Ver historial de reservas ({reservasHistorial.length})
             </button>
           </div>
@@ -598,9 +608,9 @@ export function ClienteReservasPage() {
           )}
         </section>
       )}
-      {solicitudAbierta && puedeSolicitarReserva && (
+      {solicitudAbierta && puedeSolicitarReserva && createPortal(
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-[2px]"
+          className="fixed inset-0 z-[80] flex items-center justify-center bg-black/55 p-2 sm:p-4 backdrop-blur-[2px]"
           onMouseDown={(event) => {
             if (event.target === event.currentTarget) setSolicitudAbierta(false);
           }}
@@ -629,11 +639,12 @@ export function ClienteReservasPage() {
               }}
             />
           </section>
-        </div>
+        </div>,
+        document.body,
       )}
-      {historialAbierto && (
+      {historialAbierto && createPortal(
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          className="fixed inset-0 z-[80] flex items-center justify-center bg-black/50 p-2 sm:p-4"
           onMouseDown={(event) => {
             if (event.target === event.currentTarget) setHistorialAbierto(false);
           }}
@@ -697,11 +708,12 @@ export function ClienteReservasPage() {
               </>
             )}
           </section>
-        </div>
+        </div>,
+        document.body,
       )}
-      {mapaReservaAbierto && (
+      {mapaReservaAbierto && createPortal(
         <div
-          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/55 p-4 backdrop-blur-[2px]"
+          className="fixed inset-0 z-[90] flex items-center justify-center bg-black/55 p-2 sm:p-4 backdrop-blur-[2px]"
           onMouseDown={(event) => {
             if (event.target === event.currentTarget) setMapaReservaAbierto(false);
           }}
@@ -710,9 +722,9 @@ export function ClienteReservasPage() {
             role="dialog"
             aria-modal="true"
             aria-labelledby="mapa-reserva-title"
-            className="max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-2xl bg-white p-5 shadow-2xl"
+            className="flex max-h-[calc(100dvh-1rem)] w-full max-w-3xl flex-col overflow-hidden rounded-2xl bg-white p-3 shadow-2xl sm:max-h-[calc(100dvh-2rem)] sm:p-5"
           >
-            <div className="mb-4 flex items-start justify-between gap-3">
+            <div className="mb-3 flex shrink-0 items-start justify-between gap-3 border-b border-gray-100 pb-3 sm:mb-4">
               <div>
                 <h2 id="mapa-reserva-title" className="font-d text-xl font-bold text-[#7F1518]">
                   Elige otra mesa
@@ -725,56 +737,59 @@ export function ClienteReservasPage() {
                 type="button"
                 aria-label="Cerrar mapa de mesas"
                 onClick={() => setMapaReservaAbierto(false)}
-                className="rounded-lg p-2 text-gray-500 hover:bg-gray-100"
+                className="shrink-0 rounded-lg p-2 text-gray-500 hover:bg-gray-100"
               >
                 <X size={18} />
               </button>
             </div>
-            {mapaReservaCargando ? (
-              <Loading text="Consultando mesas disponibles…" compact />
-            ) : mesasReserva.length === 0 ? (
-              <Empty title="No hay mesas para mostrar" sub="Contacta al personal para que te ayude con tu reserva." />
-            ) : (
-              <>
-                <div className="mb-4 flex flex-wrap gap-3 text-xs text-gray-600" aria-label="Leyenda del mapa">
-                  <span><b className="mr-1 inline-block h-2.5 w-2.5 rounded-full bg-emerald-500" />Disponible</span>
-                  <span><b className="mr-1 inline-block h-2.5 w-2.5 rounded-full bg-amber-500" />Ocupada o reservada</span>
-                  <span><b className="mr-1 inline-block h-2.5 w-2.5 rounded-full bg-gray-400" />No habilitada</span>
-                </div>
-                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
-                  {mesasReserva.map((mesa) => (
-                    <button
-                      key={mesa.mesaId}
-                      type="button"
-                      disabled={!mesa.disponible || reservaAccionId != null}
-                      onClick={() => seleccionarMesaAlternativa(mesa.mesaId)}
-                      className={`rounded-xl border p-4 text-left transition ${
-                        mesa.disponible
-                          ? 'border-emerald-300 bg-emerald-50 hover:border-emerald-500 hover:bg-emerald-100'
-                          : 'cursor-not-allowed border-gray-200 bg-gray-100 text-gray-500'
-                      }`}
-                    >
-                      <strong className="block text-base text-gray-900">Mesa {mesa.numero}</strong>
-                      <span className="mt-1 block text-xs">{mesa.capacidad} personas{mesa.ambiente ? ` · ${mesa.ambiente}` : ''}</span>
-                      <span className={`mt-2 block text-xs font-semibold ${mesa.disponible ? 'text-emerald-700' : 'text-amber-700'}`}>
-                        {mesa.disponible ? 'Disponible · Elegir' : mesa.razon ?? 'No disponible'}
-                      </span>
-                    </button>
-                  ))}
-                </div>
-                {!mesasReserva.some((mesa) => mesa.disponible) && (
-                  <p className="mt-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-900" role="status">
-                    No hay mesas válidas en este momento. Tu reserva se mantiene; solicita ayuda al personal.
-                  </p>
-                )}
-              </>
-            )}
+            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pr-1">
+              {mapaReservaCargando ? (
+                <Loading text="Consultando mesas disponibles…" compact />
+              ) : mesasReserva.length === 0 ? (
+                <Empty title="No hay mesas para mostrar" sub="Contacta al personal para que te ayude con tu reserva." />
+              ) : (
+                <>
+                  <div className="mb-3 flex flex-wrap gap-3 text-xs text-gray-600" aria-label="Leyenda del mapa">
+                    <span><b className="mr-1 inline-block h-2.5 w-2.5 rounded-full bg-emerald-500" />Disponible</span>
+                    <span><b className="mr-1 inline-block h-2.5 w-2.5 rounded-full bg-amber-500" />Ocupada o reservada</span>
+                    <span><b className="mr-1 inline-block h-2.5 w-2.5 rounded-full bg-gray-400" />No habilitada</span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3 md:grid-cols-4">
+                    {mesasReserva.map((mesa) => (
+                      <button
+                        key={mesa.mesaId}
+                        type="button"
+                        disabled={!mesa.disponible || reservaAccionId != null}
+                        onClick={() => seleccionarMesaAlternativa(mesa.mesaId)}
+                        className={`min-w-0 rounded-xl border p-3 text-left transition sm:p-4 ${
+                          mesa.disponible
+                            ? 'border-emerald-300 bg-emerald-50 hover:border-emerald-500 hover:bg-emerald-100'
+                            : 'cursor-not-allowed border-gray-200 bg-gray-100 text-gray-500'
+                        }`}
+                      >
+                        <strong className="block text-sm text-gray-900 sm:text-base">Mesa {mesa.numero}</strong>
+                        <span className="mt-1 block text-xs">{mesa.capacidad} personas{mesa.ambiente ? ` · ${mesa.ambiente}` : ''}</span>
+                        <span className={`mt-2 block text-xs font-semibold ${mesa.disponible ? 'text-emerald-700' : 'text-amber-700'}`}>
+                          {mesa.disponible ? 'Disponible · Elegir' : mesa.razon ?? 'No disponible'}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                  {!mesasReserva.some((mesa) => mesa.disponible) && (
+                    <p className="mt-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-900" role="status">
+                      No hay mesas válidas en este momento. Tu reserva se mantiene; solicita ayuda al personal.
+                    </p>
+                  )}
+                </>
+              )}
+            </div>
           </section>
-        </div>
+        </div>,
+        document.body,
       )}
-      {edicionAbierta && reservaEnEdicion && (
+      {edicionAbierta && reservaEnEdicion && createPortal(
         <div
-          className="fixed inset-0 z-[65] flex items-center justify-center bg-black/55 p-4 backdrop-blur-[2px]"
+          className="fixed inset-0 z-[85] flex items-center justify-center bg-black/55 p-2 sm:p-4 backdrop-blur-[2px]"
           onMouseDown={(event) => {
             if (event.target === event.currentTarget) setEdicionAbierta(false);
           }}
@@ -923,7 +938,8 @@ export function ClienteReservasPage() {
               </button>
             </div>
           </section>
-        </div>
+        </div>,
+        document.body,
       )}
       <QrScannerModal
         open={scannerReservaAbierto}

@@ -93,6 +93,10 @@ export function StaffDeliveryPage() {
   const [guardandoAnular, setGuardandoAnular] = useState(false);
   const [noCancelableIds, setNoCancelableIds] = useState<Set<number>>(new Set());
   const [solicitudGuardandoId, setSolicitudGuardandoId] = useState<number | null>(null);
+  const [solicitudAConfirmar, setSolicitudAConfirmar] = useState<{
+    delivery: Delivery;
+    decision: 'ACEPTAR' | 'RECHAZAR';
+  } | null>(null);
 
   const cargar = useCallback(async () => {
     try {
@@ -319,11 +323,13 @@ export function StaffDeliveryPage() {
     }
   };
 
-  const handleDecisionSolicitud = async (delivery: Delivery, decision: 'ACEPTAR' | 'RECHAZAR') => {
-    if (decision === 'RECHAZAR' && !window.confirm(`¿Rechazar la solicitud del pedido #${delivery.pedidoId}?`)) return;
+  const handleDecisionSolicitud = async () => {
+    if (!solicitudAConfirmar) return;
+    const { delivery, decision } = solicitudAConfirmar;
     setSolicitudGuardandoId(delivery.id);
     try {
       await api.revisarSolicitudDelivery(delivery.id, decision);
+      setSolicitudAConfirmar(null);
       toast({
         title: decision === 'ACEPTAR' ? 'Pedido aceptado' : 'Solicitud rechazada',
         description: decision === 'ACEPTAR'
@@ -446,7 +452,7 @@ export function StaffDeliveryPage() {
                               variant="outline"
                               size="sm"
                               className="min-w-0 flex-1 whitespace-normal break-words leading-tight"
-                              onClick={() => void handleDecisionSolicitud(d, 'ACEPTAR')}
+                              onClick={() => setSolicitudAConfirmar({ delivery: d, decision: 'ACEPTAR' })}
                               disabled={solicitudGuardandoId === d.id}
                             >
                               {solicitudGuardandoId === d.id ? 'Guardando…' : 'Aceptar'}
@@ -455,7 +461,7 @@ export function StaffDeliveryPage() {
                               variant="outline"
                               size="sm"
                               className="min-w-0 flex-1 border-red-300 text-red-700 hover:bg-red-50 whitespace-normal break-words leading-tight"
-                              onClick={() => void handleDecisionSolicitud(d, 'RECHAZAR')}
+                              onClick={() => setSolicitudAConfirmar({ delivery: d, decision: 'RECHAZAR' })}
                               disabled={solicitudGuardandoId === d.id}
                             >
                               Rechazar
@@ -488,18 +494,7 @@ export function StaffDeliveryPage() {
                             Rechazado
                           </Button>
                         )}
-                        {d.estado === 'P' && !noCancelableIds.has(d.id) && (
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            className="min-w-0 flex-1 whitespace-normal break-words leading-tight"
-                            onClick={() => { setDeliveryAnularId(d.id); setFormAnular({ motivo: '' }); setModalAnular(true); }}
-                            disabled={guardandoAnular}
-                          >
-                            Anular
-                          </Button>
-                        )}
-                        {d.estado === 'R' && !noCancelableIds.has(d.id) && (
+                        {d.estado === 'P' && d.estadoSolicitud === 'A' && !noCancelableIds.has(d.id) && (
                           <Button
                             variant="outline"
                             size="sm"
@@ -700,11 +695,21 @@ export function StaffDeliveryPage() {
 
   const renderModalAnular = () => {
     if (!modalAnular) return null;
+    const delivery = deliveries.find((item) => item.id === deliveryAnularId);
     return (
       <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-        <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
-          <h2 className="text-xl font-bold text-[#DC2626] mb-4">Anular Delivery</h2>
-          <p className="text-sm text-gray-500 mb-4">Indica el motivo de la anulación.</p>
+        <div
+          className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl"
+          role="alertdialog"
+          aria-modal="true"
+          aria-labelledby="delivery-anular-title"
+        >
+          <h2 id="delivery-anular-title" className="text-xl font-bold text-[#DC2626] mb-4">
+            Confirmar anulación
+          </h2>
+          <p className="text-sm text-gray-500 mb-4">
+            ¿Anular el pedido #{delivery?.pedidoId ?? deliveryAnularId}? Se retirará de Cocina. Indica el motivo.
+          </p>
           <div className="flex flex-col gap-3">
             <label className="flex flex-col gap-1">
               <span className="text-xs font-bold uppercase opacity-60">Motivo *</span>
@@ -718,9 +723,51 @@ export function StaffDeliveryPage() {
             </label>
           </div>
           <div className="flex justify-end gap-3 mt-6">
-            <Button variant="secondary" onClick={() => setModalAnular(false)}>Cancelar</Button>
+            <Button variant="secondary" onClick={() => setModalAnular(false)} disabled={guardandoAnular}>Volver</Button>
             <Button onClick={() => void handleAnular()} disabled={guardandoAnular || !formAnular.motivo.trim()}>
-              {guardandoAnular ? 'Anulando…' : 'Anular'}
+              {guardandoAnular ? 'Anulando…' : 'Confirmar anulación'}
+            </Button>
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+  const renderModalConfirmarSolicitud = () => {
+    if (!solicitudAConfirmar) return null;
+    const { delivery, decision } = solicitudAConfirmar;
+    const aceptar = decision === 'ACEPTAR';
+    return (
+      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+        <div
+          className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl"
+          role="alertdialog"
+          aria-modal="true"
+          aria-labelledby="delivery-decision-title"
+          aria-describedby="delivery-decision-description"
+        >
+          <h2 id="delivery-decision-title" className={`mb-3 text-xl font-bold ${aceptar ? 'text-[#7F1518]' : 'text-[#DC2626]'}`}>
+            {aceptar ? 'Aceptar pedido' : 'Rechazar solicitud'}
+          </h2>
+          <p id="delivery-decision-description" className="mb-5 text-sm text-gray-600">
+            {aceptar
+              ? `¿Confirmas aceptar el pedido #${delivery.pedidoId} y enviarlo a Cocina?`
+              : `¿Confirmas rechazar la solicitud del pedido #${delivery.pedidoId}?`}
+          </p>
+          <div className="flex justify-end gap-3">
+            <Button
+              variant="secondary"
+              onClick={() => setSolicitudAConfirmar(null)}
+              disabled={solicitudGuardandoId === delivery.id}
+            >
+              Volver
+            </Button>
+            <Button
+              variant={aceptar ? 'primary' : 'destructive'}
+              onClick={() => void handleDecisionSolicitud()}
+              disabled={solicitudGuardandoId === delivery.id}
+            >
+              {solicitudGuardandoId === delivery.id ? 'Guardando…' : aceptar ? 'Confirmar aceptación' : 'Confirmar rechazo'}
             </Button>
           </div>
         </div>
@@ -902,6 +949,7 @@ export function StaffDeliveryPage() {
       {renderModal()}
       {renderModalAsignar()}
       {renderModalAnular()}
+      {renderModalConfirmarSolicitud()}
       {renderPantallaCompleta()}
     </div>
   );
