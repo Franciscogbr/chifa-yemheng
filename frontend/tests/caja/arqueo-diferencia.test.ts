@@ -29,8 +29,9 @@ async function guardarSesion(page: Page, user: TestUser) {
     empleado: user.empleado,
     cargo: user.tipo,
   };
-  await page.evaluate(
+  await page.addInitScript(
     ({ token, usuarioInicial, permisos }) => {
+      sessionStorage.setItem('chifa.app.session-started', '1');
       localStorage.setItem('chifa.token', token);
       localStorage.setItem('chifa.user', JSON.stringify(usuarioInicial));
       localStorage.setItem('chifa.permisos', JSON.stringify(permisos));
@@ -89,6 +90,8 @@ async function mockCajaApi(page: Page, state: CajaFlowState) {
         metodosPago: [],
         conceptos: [],
       };
+    } else if (path.endsWith('/notificaciones/pagos-digitales')) {
+      response = [];
     } else if (path.endsWith('/caja/cierres/pendientes')) {
       response = [];
     } else if (path.endsWith('/caja/pendientes')) {
@@ -97,20 +100,30 @@ async function mockCajaApi(page: Page, state: CajaFlowState) {
       response = [];
     } else if (path.endsWith('/caja/incidencias')) {
       response = { data: [] };
+    } else if (path.includes('/comprobantes-dia/')) {
+      response = { data: [], total: 0, limit: 100 };
     } else if (path.endsWith('/movimientos-resumen')) {
       response = {
         movimientos: [{
           medio: 'Efectivo',
-          cantidad: 1,
-          ingresos: 90,
-          egresos: 0,
-          ingresosEfectivo: 90,
-          egresosEfectivo: 0,
+          cantidad: 2,
+          ingresos: 110,
+          egresos: 20,
+          ingresosEfectivo: 110,
+          egresosEfectivo: 20,
           netoEfectivo: 90,
+        }, {
+          medio: 'Yape',
+          cantidad: 1,
+          ingresos: 76,
+          egresos: 0,
+          ingresosEfectivo: 0,
+          egresosEfectivo: 0,
+          netoEfectivo: 0,
         }],
-        totalMovimientos: 1,
-        totalIngresosEfectivo: 90,
-        totalEgresosEfectivo: 0,
+        totalMovimientos: 3,
+        totalIngresosEfectivo: 110,
+        totalEgresosEfectivo: 20,
         saldoInicial: 10,
         saldoTeorico: 100,
       };
@@ -149,16 +162,30 @@ test('el cajero registra un arqueo con diferencia y cierra la caja', async ({
     permisos: ['CAJ_CERRAR', 'CAJ_APERTURAR', 'CAJA_APERTURA'],
   };
   await mockCajaApi(page, state);
-  await page.goto('/auth/login', { waitUntil: 'domcontentloaded' });
   await guardarSesion(page, cajero);
   await page.goto('/admin/caja', { waitUntil: 'domcontentloaded' });
   await page.getByRole('button', { name: 'Cerrar Caja' }).click();
 
   const arqueoDialog = page.getByRole('dialog');
   await expect(arqueoDialog).toBeVisible();
-  const primeraFila = arqueoDialog.getByRole('table').getByRole('row').nth(1);
-  await expect(primeraFila).toContainText('Saldo inicial');
-  await expect(primeraFila.getByRole('cell').nth(4)).toHaveText('S/ 10.00');
+  const tabla = arqueoDialog.getByRole('table');
+  await expect(tabla.getByRole('columnheader', { name: 'Neto del medio' })).toBeVisible();
+  const filaEfectivo = tabla.getByRole('row').filter({ hasText: 'Efectivo' });
+  await expect(filaEfectivo.getByRole('cell').nth(2)).toHaveText('S/ 110.00');
+  await expect(filaEfectivo.getByRole('cell').nth(3)).toHaveText('S/ 20.00');
+  await expect(filaEfectivo.getByRole('cell').nth(4)).toHaveText('S/ 90.00');
+  const filaYape = tabla.getByRole('row').filter({ hasText: 'Yape' });
+  await expect(filaYape.getByRole('cell').nth(2)).toHaveText('S/ 76.00');
+  await expect(filaYape.getByRole('cell').nth(4)).toHaveText('S/ 76.00');
+  const filaTotal = tabla.getByRole('row').filter({ hasText: 'Total de movimientos' });
+  await expect(filaTotal.getByRole('cell').nth(1)).toHaveText('3');
+  await expect(filaTotal.getByRole('cell').nth(2)).toHaveText('S/ 186.00');
+  await expect(filaTotal.getByRole('cell').nth(3)).toHaveText('S/ 20.00');
+  await expect(filaTotal.getByRole('cell').nth(4)).toHaveText('S/ 166.00');
+  await expect(arqueoDialog.getByLabel('Resumen del efectivo físico')).toContainText('S/ 10.00');
+  await expect(arqueoDialog.getByLabel('Resumen del efectivo físico')).toContainText('S/ 90.00');
+  await expect(arqueoDialog.getByLabel('Resumen del efectivo físico')).toContainText('S/ 100.00');
+  await expect(arqueoDialog.getByRole('alert')).toHaveCount(0);
   await arqueoDialog
     .getByRole('button', { name: 'Registrar arqueo y cerrar caja' })
     .click();

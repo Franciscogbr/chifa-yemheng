@@ -40,6 +40,11 @@ export function CajaArqueo({ cajaId, aperturaId, cajaNombre, onHecho, onBlocked 
   }, [aperturaId]);
 
   const totalTransacciones = resumen?.totalMovimientos ?? 0;
+  const totalIngresos = resumen?.movimientos.reduce((total, movimiento) => total + movimiento.ingresos, 0) ?? 0;
+  const totalEgresos = resumen?.movimientos.reduce((total, movimiento) => total + movimiento.egresos, 0) ?? 0;
+  const netoEfectivo = (resumen?.totalIngresosEfectivo ?? 0) - (resumen?.totalEgresosEfectivo ?? 0);
+  const saldoEfectivoCalculado = (resumen?.saldoInicial ?? 0) + netoEfectivo;
+  const diferenciaSaldoTeorico = (resumen?.saldoTeorico ?? 0) - saldoEfectivoCalculado;
 
   const enviar = useCallback(async () => {
     setError(null);
@@ -115,25 +120,10 @@ export function CajaArqueo({ cajaId, aperturaId, cajaNombre, onHecho, onBlocked 
                 <th style={{ padding: '8px 4px', textAlign: 'right' }}>Transacciones</th>
                 <th style={{ padding: '8px 4px', textAlign: 'right' }}>Ingresos</th>
                 <th style={{ padding: '8px 4px', textAlign: 'right' }}>Egresos</th>
-                <th style={{ padding: '8px 4px', textAlign: 'right' }}>Neto efectivo</th>
+                <th style={{ padding: '8px 4px', textAlign: 'right' }}>Neto del medio</th>
               </tr>
             </thead>
             <tbody>
-              <tr
-                style={{
-                  fontWeight: 600,
-                  background: 'var(--surface-subtle, #f8fafc)',
-                  borderBottom: '1px solid var(--border)',
-                }}
-              >
-                <td style={{ padding: '8px 4px' }}>Saldo inicial</td>
-                <td style={{ padding: '8px 4px', textAlign: 'right' }}>—</td>
-                <td style={{ padding: '8px 4px', textAlign: 'right' }}>—</td>
-                <td style={{ padding: '8px 4px', textAlign: 'right' }}>—</td>
-                <td style={{ padding: '8px 4px', textAlign: 'right' }}>
-                  {fmt(resumen?.saldoInicial ?? 0)}
-                </td>
-              </tr>
               {resumen?.movimientos.map((m) => (
                 <tr
                   key={m.medio}
@@ -150,7 +140,7 @@ export function CajaArqueo({ cajaId, aperturaId, cajaNombre, onHecho, onBlocked 
                     {fmt(m.egresos)}
                   </td>
                   <td style={{ padding: '8px 4px', textAlign: 'right' }}>
-                    {fmt(m.netoEfectivo)}
+                    {fmt(m.ingresos - m.egresos)}
                   </td>
                 </tr>
               ))}
@@ -170,22 +160,50 @@ export function CajaArqueo({ cajaId, aperturaId, cajaNombre, onHecho, onBlocked 
                   borderTop: '2px solid var(--border)',
                 }}
               >
-                <td style={{ padding: '8px 4px' }}>Totales del turno</td>
+                <td style={{ padding: '8px 4px' }}>Total de movimientos</td>
                 <td style={{ padding: '8px 4px', textAlign: 'right' }}>
                   {totalTransacciones}
                 </td>
-                <td style={{ padding: '8px 4px', textAlign: 'right' }}>{fmt(resumen?.totalIngresosEfectivo ?? 0)}</td>
-                <td style={{ padding: '8px 4px', textAlign: 'right' }}>{fmt(resumen?.totalEgresosEfectivo ?? 0)}</td>
-                <td style={{ padding: '8px 4px', textAlign: 'right' }}>
-                  {fmt((resumen?.totalIngresosEfectivo ?? 0) - (resumen?.totalEgresosEfectivo ?? 0))}
-                </td>
+                <td style={{ padding: '8px 4px', textAlign: 'right' }}>{fmt(totalIngresos)}</td>
+                <td style={{ padding: '8px 4px', textAlign: 'right' }}>{fmt(totalEgresos)}</td>
+                <td style={{ padding: '8px 4px', textAlign: 'right' }}>{fmt(totalIngresos - totalEgresos)}</td>
               </tr>
             </tbody>
           </table>
+          <section
+            aria-label="Resumen del efectivo físico"
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))',
+              gap: 12,
+              marginTop: 14,
+              padding: 14,
+              borderRadius: 10,
+              background: 'var(--surface-subtle, #f8fafc)',
+              border: '1px solid var(--border)',
+            }}
+          >
+            <div>
+              <span style={{ display: 'block', color: 'var(--text-muted)', fontSize: 11 }}>Saldo inicial en efectivo</span>
+              <strong>{fmt(resumen?.saldoInicial ?? 0)}</strong>
+            </div>
+            <div>
+              <span style={{ display: 'block', color: 'var(--text-muted)', fontSize: 11 }}>Neto de movimientos en efectivo</span>
+              <strong>{fmt(netoEfectivo)}</strong>
+            </div>
+            <div>
+              <span style={{ display: 'block', color: 'var(--text-muted)', fontSize: 11 }}>Saldo teórico final de caja</span>
+              <strong>{fmt(resumen?.saldoTeorico ?? 0)}</strong>
+            </div>
+          </section>
           <p style={{ color: 'var(--text-muted)', fontSize: 12, margin: '8px 0 0' }}>
-            Saldo teórico final {fmt(resumen?.saldoTeorico ?? 0)}.
-            Los medios digitales se muestran en sus columnas, pero no modifican el efectivo físico.
+            El saldo final se calcula con el saldo inicial más el neto en efectivo. Los demás medios se incluyen en el total de movimientos, pero no alteran el efectivo físico.
           </p>
+          {Math.abs(diferenciaSaldoTeorico) >= 0.01 && (
+            <p role="alert" style={{ color: '#b42318', fontSize: 12, margin: '8px 0 0' }}>
+              El saldo teórico reportado ({fmt(resumen?.saldoTeorico ?? 0)}) no coincide con el cálculo del arqueo ({fmt(saldoEfectivoCalculado)}). Actualiza el resumen antes de cerrar.
+            </p>
+          )}
 
           <label
             style={{
