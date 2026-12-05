@@ -18,6 +18,8 @@ import { useAuth } from '../features/auth/login/auth-context';
 type ManualId = 'usuario' | 'programador';
 type EstadoManual = 'comprobando' | 'disponible' | 'pendiente' | 'error';
 
+const APK_URL = `${import.meta.env.BASE_URL}app-release.apk`;
+
 const MANUALES: Record<ManualId, { titulo: string; url: string; archivo: string }> = {
   usuario: {
     titulo: 'Manual de usuario',
@@ -231,6 +233,14 @@ export function ManualUsuarioHelp({ inline = false }: { inline?: boolean } = {})
                           Descargar guía
                         </a>
                       ) : null}
+                      <a
+                        href={APK_URL}
+                        download="Chifa-Yemheng.apk"
+                        className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#a61e22] px-4 py-3 text-sm font-semibold text-white transition hover:bg-[#7f1518]"
+                      >
+                        <Download size={17} aria-hidden="true" />
+                        Descargar app Android
+                      </a>
                     </div>
                   </div>
                 </div>
@@ -288,6 +298,23 @@ export function ManualUsuarioHelp({ inline = false }: { inline?: boolean } = {})
                       </button>
                     );
                   })}
+                  <a
+                    href={APK_URL}
+                    download="Chifa-Yemheng.apk"
+                    className="group rounded-2xl border border-[#eee2d8] bg-white p-5 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-[#b8574d] hover:shadow-lg sm:p-6"
+                  >
+                    <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#f8ebe2] text-[#9b2528] transition group-hover:bg-[#a61e22] group-hover:text-white">
+                      <Download size={23} aria-hidden="true" />
+                    </span>
+                    <span className="mt-4 block text-lg font-semibold text-[#321b18]">App Android</span>
+                    <span className="mt-2 block min-h-10 text-sm leading-5 text-[#725b52]">
+                      Descarga Chifa Yemheng e instálala en tu dispositivo Android.
+                    </span>
+                    <span className="mt-5 flex items-center justify-between border-t border-[#f0e5dc] pt-4 text-sm font-semibold text-[#8c1c20]">
+                      <span>Descargar APK</span>
+                      <Download size={17} aria-hidden="true" />
+                    </span>
+                  </a>
                 </div>
               </div>
             ) : estadoManual === 'disponible' && manual ? (
