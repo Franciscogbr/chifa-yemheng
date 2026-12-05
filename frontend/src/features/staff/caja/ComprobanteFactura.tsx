@@ -120,9 +120,9 @@ export function ComprobanteFactura({
   const venta = registro(data.venta);
   const pedido = registro(data.pedido);
   const cliente = registro(data.cliente);
-  const empresa = registro(cliente?.['empresa']);
-  const persona = registro(cliente?.['persona']);
   const comprobante = registro(data.comprobante);
+  const empresa = registro(comprobante?.['empresa']) ?? registro(cliente?.['empresa']);
+  const persona = registro(cliente?.['persona']);
   const emisor = registro(data.emisor);
   const fechaRaw = texto(comprobante?.['f_emision'], texto(venta?.['f_venta'], ''));
   const fecha = fechaRaw
@@ -153,7 +153,6 @@ export function ComprobanteFactura({
   const telefonoEmisor = texto(emisor?.['telefono'], '');
   const nombreCliente = texto(empresa?.['razon_social'], nombrePersona(persona) || 'CLIENTE');
   const rucCliente = texto(empresa?.['ruc'], texto(cliente?.['ruc'], texto(persona?.['n_documento'])));
-  const direccionCliente = texto(empresa?.['direccion'], texto(persona?.['direccion'], ''));
   const telefonoCliente = texto(empresa?.['telefono'], texto(persona?.['celular'], ''));
   const cajero = texto(venta?.['usuario'], texto(venta?.['cajero']));
   const anulada = venta?.['anulada'] === 'S';
@@ -262,7 +261,6 @@ export function ComprobanteFactura({
         <div className="receipt-80mm-bold">DATOS DEL CLIENTE</div>
         <div>RUC: {rucCliente}</div>
         <div>Razón social: {nombreCliente}</div>
-        {direccionCliente && direccionCliente !== '—' && <div>Dirección: {direccionCliente}</div>}
         {telefonoCliente && telefonoCliente !== '—' && <div>Teléfono: {telefonoCliente}</div>}
         <div>Venta: #{texto(venta?.['id_venta'], ventaId === undefined ? '—' : String(ventaId))}</div>
         <div>

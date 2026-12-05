@@ -334,6 +334,7 @@ export function StaffCocinaPage() {
           <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
             <button
               className="btn btn-ghost"
+              style={{ minWidth: 180 }}
               aria-expanded={mostrarConfiguracion}
               aria-controls="cocina-configurar-tiempo"
               onClick={() => {

@@ -14,12 +14,14 @@ export function StaffFeedbackModal({
   onClose,
   onAction,
   actionLabel = 'Actualizar',
+  closeLabel,
   actionErrorMessage = 'No se pudo actualizar. Inténtalo nuevamente.',
 }: {
   feedback: StaffFeedback;
   onClose: () => void;
   onAction?: () => Promise<void>;
   actionLabel?: string;
+  closeLabel?: string;
   actionErrorMessage?: string | ((error: unknown) => string);
 }) {
   const [busy, setBusy] = useState(false);
@@ -80,7 +82,7 @@ export function StaffFeedbackModal({
             </button>
           )}
           <button className="btn btn-ghost" disabled={busy} onClick={onClose}>
-            {onAction ? 'Cerrar' : 'Entendido'}
+            {closeLabel ?? (onAction ? 'Cerrar' : 'Entendido')}
           </button>
         </div>
       </section>

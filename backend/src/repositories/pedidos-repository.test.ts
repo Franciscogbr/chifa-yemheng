@@ -192,13 +192,32 @@ describe('listarPedidos de mesa', () => {
         data: [{ id_pedido: 11 }, { id_pedido: 12 }],
         error: null,
       });
+      const consultaParticipantes = crearConsulta({
+        data: [{
+          id_pedido: 10,
+          id_cliente: 21,
+          es_organizador: true,
+          pedido_finalizado: false,
+          fecha_salida: null,
+          cliente: {
+            es_comensal_temporal: false,
+            persona: { nombre: 'Ana', ap_paterno: 'Torres', ap_materno: null },
+          },
+        }],
+        error: null,
+      });
       mocks.from.mockImplementation((table: string) => (
-        table === 'pedido' ? consultaPedidos : consultaDelivery
+        table === 'pedido'
+          ? consultaPedidos
+          : table === 'pedido_delivery'
+            ? consultaDelivery
+            : consultaParticipantes
       ));
 
       const result = await listarPedidosCocina();
 
       expect(result.map((pedido) => pedido.id)).toEqual([10]);
+      expect(result[0]?.participantes?.[0]?.nombre).toBe('Ana Torres');
       expect(consultaDelivery.in).toHaveBeenCalledWith('estado_solicitud', ['P', 'R']);
       expect(consultaPedidos.select).toHaveBeenCalledWith(
         expect.stringContaining('producto:producto!fk_detpedido_producto(n_producto)'),

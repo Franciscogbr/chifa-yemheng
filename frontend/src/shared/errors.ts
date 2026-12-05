@@ -45,6 +45,7 @@ export const ERRORES: Record<string, string> = {
   RADIO_PEDIDO_QR_NO_CONFIGURADO: 'El radio para pedidos QR no está configurado correctamente. Solicita ayuda al personal.',
   FUERA_DE_RANGO_QR: 'Debes estar dentro del radio configurado del local para pedir por QR.',
   MESA_OCUPADA: 'La mesa ya está ocupada.',
+  CAPACIDAD_INSUFICIENTE: 'La mesa alcanzó su capacidad máxima. Solicita ayuda al personal.',
   YA_POR_COBRAR: 'La cuenta ya está por cobrar.',
   TIPO_INVALIDO: 'Tipo de pedido inválido.',
   SIN_CUENTA: 'No hay cuenta asociada a esta mesa.',

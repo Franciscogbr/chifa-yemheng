@@ -2179,14 +2179,13 @@ function CobroModal({
                 <div className="caja-cobro-company">
                   <p>{datosRuc.razonSocial}</p>
                   <label className="caja-cobro-field">
-                    Dirección fiscal (opcional)
+                    Dirección fiscal (consulta RUC)
                     <input
                       className="input"
                       maxLength={150}
                       value={datosRuc.direccion ?? ''}
-                      onChange={(event) => setDatosRuc((actual) => actual
-                        ? { ...actual, direccion: event.target.value }
-                        : actual)}
+                      readOnly
+                      aria-readonly="true"
                     />
                   </label>
                   {(datosRuc.direccion?.length ?? 0) > 150 && (

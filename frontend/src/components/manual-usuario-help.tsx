@@ -98,7 +98,7 @@ export function ManualUsuarioHelp({ inline = false }: { inline?: boolean } = {})
         aria-label="Abrir manuales de ayuda"
         title="Manuales de ayuda"
         className={inline
-          ? 'flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full border border-[#A61E22]/25 bg-white text-[#A61E22] shadow-sm transition hover:bg-[#fff3ef] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D4A017]'
+          ? 'flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full border border-[#A61E22]/25 bg-white text-[#A61E22] shadow-sm transition hover:bg-[#fff3ef] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D4A017] md:fixed md:right-5 md:bottom-5 md:z-[80] md:h-14 md:w-14 md:border-transparent md:bg-[#A61E22] md:text-white md:shadow-[0_8px_24px_rgba(0,0,0,0.28)] md:hover:bg-[#7F1518]'
           : 'fixed right-5 bottom-5 z-[80] flex h-14 w-14 cursor-pointer items-center justify-center rounded-full bg-[#A61E22] text-white shadow-[0_8px_24px_rgba(0,0,0,0.28)] transition hover:bg-[#7F1518] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#D4A017]'}
       >
         <CircleHelp size={inline ? 22 : 27} aria-hidden="true" />

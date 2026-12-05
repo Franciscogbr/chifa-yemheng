@@ -3,6 +3,7 @@ import {
   getCocina,
   getCuentasMesaMozo,
   getEntregasMozo,
+  getPedidos,
   getReservasEsperandoMozo,
   patchCancelarAperturaMesaVacia,
   patchCerrarMesaCuentasPagadas,
@@ -23,6 +24,11 @@ import { asyncHandler } from '../utils/async-handler.js';
 export const pedidosRouter = Router();
 
 pedidosRouter.use(authGuard);
+pedidosRouter.get(
+  '/',
+  requirePermisosORoles(['PED_VER'], ['MOZO']),
+  asyncHandler(getPedidos),
+);
 pedidosRouter.get(
   '/cocina',
   requirePermisos('PED_COCINA', 'PED_VER', 'PED_REGISTRAR'),

@@ -151,6 +151,7 @@ export function QrScannerModal({ open, onClose, onScan, beforeOpen }: QrScannerM
         iniciarEscaneo();
       } catch (e) {
         if (cancelado) return;
+        setEstado('buscando');
         const nombre = (e as Error)?.name ?? '';
         const codigo = (e as Error)?.message ?? '';
         if (

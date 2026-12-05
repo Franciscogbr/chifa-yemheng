@@ -294,6 +294,8 @@ Cliente natural.
 
 ```text
 Requiere RUC válido.
+La razón social y la dirección fiscal se cargan desde la consulta del RUC.
+La dirección fiscal es de solo lectura y no se modifica en Caja.
 ```
 
 ---

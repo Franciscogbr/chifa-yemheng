@@ -1311,7 +1311,7 @@ export async function listarPedidosCocina(): Promise<Pedido[]> {
   const pedidosNoAprobados = new Set(
     ((solicitudesNoAprobadas ?? []) as { id_pedido: number }[]).map((row) => Number(row.id_pedido)),
   );
-  return ((data ?? []) as unknown as (PedidoRow & { detalle_pedido: DetalleRow[] | null })[])
+  const pedidos = ((data ?? []) as unknown as (PedidoRow & { detalle_pedido: DetalleRow[] | null })[])
     .filter((row) => !pedidosNoAprobados.has(row.id_pedido))
     .map(
     (row) => {
@@ -1319,6 +1319,11 @@ export async function listarPedidosCocina(): Promise<Pedido[]> {
       return mapPedido(row, detalles);
     },
   );
+  const participantes = await listarParticipantesPedidos(pedidos.map((pedido) => pedido.id));
+  for (const pedido of pedidos) {
+    pedido.participantes = participantes.get(pedido.id) ?? [];
+  }
+  return pedidos;
 }
 
 /** Pedidos de mesas activas con consumos por cobrar o cuentas solicitadas. */

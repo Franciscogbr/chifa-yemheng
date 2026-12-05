@@ -1605,6 +1605,11 @@ export async function listarComprobantesCajaDia(
   }, offset, limit, true);
 }
 
+function registroRelacionado(valor: unknown): Record<string, unknown> | null {
+  const fila = Array.isArray(valor) ? valor[0] : valor;
+  return fila && typeof fila === 'object' ? fila as Record<string, unknown> : null;
+}
+
 export async function getComprobante(ventaId: number): Promise<ComprobanteData> {
   const { data: venta, error: errVenta } = await supabase
     .from('venta')
@@ -1833,13 +1838,31 @@ export async function getComprobante(ventaId: number): Promise<ComprobanteData> 
     .eq('id_venta', ventaId)
     .maybeSingle();
 
-  const { data: factura } = await supabase
+  const { data: factura, error: errFactura } = await supabase
     .from('factura')
-    .select('*')
+    .select('*, empresa:empresa!fk_factura_empresa(ruc, razon_social, direccion, telefono)')
     .eq('id_venta', ventaId)
     .maybeSingle();
+  if (errFactura) throw new Error(`DB_GET_FAIL: ${errFactura.message}`);
 
   const comprobante = venta.tipodocumento === '03' ? boleta : factura;
+
+  const { data: usuarioVenta, error: errUsuarioVenta } = await supabase
+    .from('usuario')
+    .select('logeo, empleado:empleado!fk_usuario_empleado(persona:persona!fk_empleado_persona(nombre, ap_paterno, ap_materno))')
+    .eq('id_usuario', venta.id_usuario)
+    .maybeSingle();
+  if (errUsuarioVenta) throw new Error(`DB_GET_FAIL: ${errUsuarioVenta.message}`);
+  const empleadoVenta = registroRelacionado(usuarioVenta?.empleado);
+  const personaVenta = registroRelacionado(empleadoVenta?.['persona']);
+  const nombreAtendio = [
+    personaVenta?.['nombre'],
+    personaVenta?.['ap_paterno'],
+    personaVenta?.['ap_materno'],
+  ].filter((parte): parte is string => typeof parte === 'string' && parte.trim().length > 0)
+    .map((parte) => parte.trim())
+    .join(' ');
+  const atendio = nombreAtendio || String(usuarioVenta?.logeo ?? '');
 
   const { data: emisor } = await supabase
     .from('emisor_config')
@@ -1857,7 +1880,7 @@ export async function getComprobante(ventaId: number): Promise<ComprobanteData> 
   if (errPagos) throw new Error(`DB_GET_FAIL: ${errPagos.message}`);
 
   return {
-    venta,
+    venta: { ...venta, cajero: atendio },
     pedido,
     cliente,
     cuenta,
