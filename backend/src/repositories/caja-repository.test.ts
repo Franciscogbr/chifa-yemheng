@@ -38,6 +38,7 @@ import {
   buscarComprobanteMesaCliente,
   cobrarAtomicMixto,
   clienteTieneCuentaVenta,
+  listarCajas,
   listarComprobantesCajaDia,
   listarComprobantesCliente,
   listarComprobantesMesaCliente,
@@ -255,6 +256,43 @@ function crearQueryBuilder(tabla: string) {
   mocks.neq.mockReturnValue(queryBuilder);
   return queryBuilder;
 }
+
+describe('listarCajas saldos por medio', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.queryResults = {
+      caja: {
+        data: [{ id_caja: 1, n_caja: 'CAJA 01', aperturada: 'S', monto_base: 0, estado: 'A' }],
+        error: null,
+      },
+      apertura_caja: {
+        data: [{ id_aperturacaja: 21, id_caja: 1, situacion: 'A', monto_inicial: 100, monto_sistema: 91, estado: 'A' }],
+        error: null,
+      },
+      movimiento_caja: {
+        data: [
+          { id_aperturacaja: 21, monto: 100, tipo_movimiento_caja: { n_tipomovimiento: 'INGRESO' }, metodo_pago: { n_metodopago: 'EFECTIVO' } },
+          { id_aperturacaja: 21, monto: 109, tipo_movimiento_caja: { n_tipomovimiento: 'EGRESO' }, metodo_pago: { n_metodopago: 'EFECTIVO' } },
+          { id_aperturacaja: 21, monto: 0, tipo_movimiento_caja: { n_tipomovimiento: 'INGRESO' }, metodo_pago: { n_metodopago: 'PLIN' } },
+          { id_aperturacaja: 21, monto: 12.5, tipo_movimiento_caja: { n_tipomovimiento: 'INGRESO' }, metodo_pago: { n_metodopago: 'YAPE' } },
+          { id_aperturacaja: 21, monto: 13, tipo_movimiento_caja: { n_tipomovimiento: 'EGRESO' }, metodo_pago: { n_metodopago: 'TUNKI' } },
+        ],
+        error: null,
+      },
+    };
+    mocks.from.mockImplementation((tabla: string) => crearQueryBuilder(tabla));
+  });
+
+  it('incluye el monto inicial en efectivo y omite saldos negativos', async () => {
+    const [caja] = await listarCajas();
+
+    expect(caja.netoPorMedio).toEqual([
+      { medio: 'EFECTIVO', total: 91 },
+      { medio: 'PLIN', total: 0 },
+      { medio: 'YAPE', total: 12.5 },
+    ]);
+  });
+});
 
 describe('listarMetodosPago', () => {
   beforeEach(() => {

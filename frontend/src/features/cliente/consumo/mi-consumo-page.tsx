@@ -7,6 +7,7 @@ import { Loading, Skeleton } from '../../../components/ui';
 import { useClienteAuth } from '../auth/cliente-auth-context';
 import { limpiarModoCliente, limpiarQrValidado } from '../auth/cliente-mode';
 import { useCart } from '../../../contexts/CartContext';
+import { prepararEscaneoPedidoQr } from '../mesa/qr-order-location';
 import { API_URL } from '../../../lib/api-url';
 import { fmtDate, fmtPEN } from '../../../lib/format';
 import {
@@ -787,6 +788,7 @@ export function ClienteMiConsumoPage() {
         <QrScannerModal
           open={scannerOpen}
           onClose={() => setScannerOpen(false)}
+          beforeOpen={() => prepararEscaneoPedidoQr(token)}
           onScan={(_mesaId, _ambiente, codigoQr) => {
             cargaActual.current?.abort();
             setScannerOpen(false);
@@ -1143,6 +1145,7 @@ export function ClienteMiConsumoPage() {
         <QrScannerModal
           open={scannerOpen}
           onClose={() => setScannerOpen(false)}
+          beforeOpen={() => prepararEscaneoPedidoQr(token)}
           onScan={(_mesaId, _ambiente, codigoQr) => {
             cargaActual.current?.abort();
             setScannerOpen(false);

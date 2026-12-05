@@ -53,7 +53,7 @@ export async function listarCajas(): Promise<Caja[]> {
       .order('id_caja', { ascending: false }),
     supabase
       .from('apertura_caja')
-      .select('id_aperturacaja, id_caja, situacion, monto_sistema')
+      .select('id_aperturacaja, id_caja, situacion, monto_inicial, monto_sistema')
       .eq('situacion', 'A')
       .eq('estado', 'A'),
   ]);
@@ -91,6 +91,18 @@ export async function listarCajas(): Promise<Caja[]> {
     const totals = resumirMovimientosPorMedio(grouped);
     totalsByTurn.set(turnoId, new Map(totals.map(({ medio, total }) => [medio, total])));
   }
+  for (const turno of activeTurns) {
+    const turnoId = Number(turno['id_aperturacaja']);
+    const montoInicial = Number(turno['monto_inicial'] ?? 0);
+    if (montoInicial <= 0) continue;
+
+    const totals = totalsByTurn.get(turnoId) ?? new Map<string, number>();
+    totals.set(
+      'EFECTIVO',
+      Math.round(((totals.get('EFECTIVO') ?? 0) + montoInicial) * 100) / 100,
+    );
+    totalsByTurn.set(turnoId, totals);
+  }
   const turnoPorCaja = new Map(
     ((turnos ?? []) as unknown as Record<string, unknown>[]).map((turno) => [
       Number(turno['id_caja']),
@@ -112,7 +124,7 @@ export async function listarCajas(): Promise<Caja[]> {
     netoPorMedio: Array.from(
       totalsByTurn.get(Number(turnoPorCaja.get(Number(r['id_caja']))?.['id_aperturacaja'])) ?? new Map<string, number>(),
       ([medio, monto]) => ({ medio, total: monto }),
-    ),
+    ).filter((saldo) => saldo.total >= 0),
   }));
 }
 

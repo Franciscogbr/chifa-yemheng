@@ -107,6 +107,8 @@ BR-ACC-044 (Gmail obligatorio), BR-INF-050 (identificación por correo).
 - Al elegir "Estoy en el local" o "Escanear QR de mesa", el inicio muestra un modal que invita a acercarse al local.
 - La cámara no se abre hasta que el cliente permita la ubicación y el backend confirme que está dentro del radio de pedidos QR.
 - Si deniega el permiso, se explica cómo activarlo y se ofrece reintentar. Si está fuera del radio, el modal le pide acercarse al local.
+- Los demás accesos al escáner de mesa y la continuación de una reserva también exigen verificar la ubicación antes de abrir la cámara o entrar a la mesa.
+- Durante la visita local se mantiene una comprobación de ubicación. Si se pierde el permiso, la señal o la proximidad, la actividad se bloquea con opciones para reintentar o volver al inicio.
 - Esta comprobación previa corresponde al flujo del cliente; no obliga al personal administrativo a compartir su ubicación para usar escáneres.
 
 ---
@@ -137,4 +139,10 @@ When todavía no ha permitido o no está cerca de la ubicación del local
 Then ve un modal explicativo y la cámara permanece cerrada
 When permite la ubicación y está dentro del radio
 Then se abre el escáner QR
+```
+
+```gherkin
+Given una visita local ya iniciada
+When se desactiva la ubicación o deja de confirmarse la proximidad
+Then se bloquea la actividad local y se ofrecen reintento o volver al inicio
 ```

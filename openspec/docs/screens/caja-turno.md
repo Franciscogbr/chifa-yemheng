@@ -116,6 +116,10 @@ Monto_Declarado + Diferencia + Situación (si en cierre)
 Situacion A (abierto) / C (cerrado)
 ```
 
+En «Saldo por medio de pago» el monto inicial se suma al efectivo; los egresos se
+validan contra el saldo disponible del medio seleccionado. Los saldos negativos se
+ocultan en esta tarjeta, sin alterar los cálculos de caja.
+
 Fuente:
 
 ```text

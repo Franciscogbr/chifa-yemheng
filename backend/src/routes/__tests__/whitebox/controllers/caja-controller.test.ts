@@ -152,6 +152,18 @@ describe('Caja blanca - caja-controller', () => {
       await postCajaMovimiento(mockReq, mockRes);
       expect(mockRes.status).toHaveBeenCalledWith(201);
     });
+
+    it('rechaza un egreso que supera el saldo del medio seleccionado', async () => {
+      mockReq.body = { cajaId: 1, conceptoId: 1, metodoPagoId: 1, monto: 50, descripcion: 'Gasto', referencia: '', banco: '' };
+      mockReq.user = makeMockUser({ sub: 5 });
+      vi.spyOn(cajaService, 'registrarMovimientoCajaService')
+        .mockRejectedValue(new Error('SALDO_MEDIO_INSUFICIENTE'));
+
+      await postCajaMovimiento(mockReq, mockRes);
+
+      expect(mockRes.status).toHaveBeenCalledWith(422);
+      expect(mockRes.body.error).toBe('SALDO_MEDIO_INSUFICIENTE');
+    });
   });
 
   describe('getCajaMovimientosResumen', () => {

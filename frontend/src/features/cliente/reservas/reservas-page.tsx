@@ -11,7 +11,7 @@ import { useReservasRefresco } from '../../../shared/hooks/useReservasRefresco';
 import { useCart } from '../../../contexts/CartContext';
 import { guardarModoCliente, marcarQrValidado } from '../auth/cliente-mode';
 import { limpiarVisitaSesion } from '../consumo/visita-session';
-import { verificarUbicacionPedidoQr } from '../mesa/qr-order-location';
+import { prepararEscaneoPedidoQr, verificarUbicacionPedidoQr } from '../mesa/qr-order-location';
 import { mensajeError } from '../../../shared/errors';
 
 import { API_URL } from '../../../lib/api-url';
@@ -154,6 +154,7 @@ export function ClienteReservasPage() {
         throw new Error(body.error ?? 'No se pudo continuar con esta reserva.');
       }
       if (body.pedidoId) {
+        await verificarUbicacionPedidoQr(token);
         navigate(`/cliente/pedido/${body.pedidoId}`);
         return;
       }
@@ -955,6 +956,7 @@ export function ClienteReservasPage() {
         open={scannerReservaAbierto}
         onClose={() => setScannerReservaAbierto(false)}
         onScan={procesarQrReserva}
+        beforeOpen={() => prepararEscaneoPedidoQr(token)}
       />
       </main>
     </div>

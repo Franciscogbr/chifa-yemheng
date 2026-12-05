@@ -42,7 +42,8 @@ const RETRASO_HISTORIAL_MIN_SEGUNDOS = 1;
 const RETRASO_HISTORIAL_MAX_SEGUNDOS = 600;
 function mensajeCaja(codigo: string): string {
   const mensajes: Record<string, string> = {
-    EFECTIVO_INSUFICIENTE: 'El efectivo recibido no cubre el importe asignado a efectivo.',
+    EFECTIVO_INSUFICIENTE: 'No hay efectivo suficiente en caja para completar la operación.',
+    SALDO_MEDIO_INSUFICIENTE: 'El egreso supera el saldo disponible del medio de pago seleccionado.',
     REFERENCIA_REQUERIDA: 'Ingresa el número de operación para este método de pago.',
     PEDIDO_NO_POR_COBRAR: 'La cuenta todavía no fue solicitada por la mesa.',
     PEDIDO_FACTURADO: 'Este pedido ya fue cobrado.',
@@ -352,6 +353,7 @@ export function StaffCajaPage() {
   }, [pendientes, cobrosEnTransicion, ahora]);
 
   const cajaSel = maestros?.cajas.find((c) => c.id === cajaTurno) ?? null;
+  const netosPorMedioVisibles = cajaSel?.netoPorMedio.filter((saldo) => saldo.total >= 0) ?? [];
   const cargarPendientesDelivery = useCallback(async () => {
     if (!puedeVerRendiciones) {
       setPendientesDeliveryRendicion([]);
@@ -954,9 +956,9 @@ export function StaffCajaPage() {
                 )}
                 <article className="card" style={{ padding: 16, border: '1px solid var(--border)' }}>
                   <span className="y-section-eyebrow">Saldo por medio de pago</span>
-                  {cajaSel.netoPorMedio.length ? (
+                  {netosPorMedioVisibles.length ? (
                     <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6, marginTop: 8 }}>
-                      {cajaSel.netoPorMedio.map((saldo) => (
+                      {netosPorMedioVisibles.map((saldo) => (
                         <span
                           key={saldo.medio}
                           title={`${saldo.medio}: ${fmtPEN(saldo.total)}`}
@@ -969,7 +971,7 @@ export function StaffCajaPage() {
                       ))}
                     </div>
                   ) : (
-                    <span style={{ display: 'block', marginTop: 6, color: 'var(--text-muted)', fontSize: 12 }}>Sin movimientos por medio todavía</span>
+                    <span style={{ display: 'block', marginTop: 6, color: 'var(--text-muted)', fontSize: 12 }}>Sin saldos disponibles por medio de pago</span>
                   )}
                 </article>
               </div>

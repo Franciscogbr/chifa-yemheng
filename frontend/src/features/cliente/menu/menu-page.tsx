@@ -6,7 +6,7 @@ import { useCart } from '../../../contexts/CartContext';
 import { QrScannerModal } from '../../../components/QrScannerModal';
 import { useClienteAuth } from '../auth/cliente-auth-context';
 import { useModoCliente } from '../auth/cliente-mode';
-import { obtenerUbicacionPedidoQr } from '../mesa/qr-order-location';
+import { obtenerUbicacionPedidoQr, prepararEscaneoPedidoQr } from '../mesa/qr-order-location';
 import {
   guardarPedidoMesa,
   guardarVisitaSesion,
@@ -611,6 +611,7 @@ export function ClienteMenuPage() {
       <QrScannerModal
         open={scannerOpen}
         onClose={() => setScannerOpen(false)}
+        beforeOpen={() => prepararEscaneoPedidoQr(token)}
         onScan={(_mesaId, _ambiente, codigoQr) => {
           setScannerOpen(false);
           navigate(`/cliente/mesa/${encodeURIComponent(codigoQr)}`);

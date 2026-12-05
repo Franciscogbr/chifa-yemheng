@@ -275,8 +275,9 @@ ver BR-INF-051 para digitales.)
 ## VU-CAJ-007
 
 ```text
-Los egresos no pueden exceder
-el saldo disponible.
+Los egresos no pueden exceder el saldo disponible del medio de pago seleccionado.
+El monto inicial del turno forma parte del saldo de EFECTIVO y la validación se
+realiza de forma atómica.
 ```
 
 ---
@@ -404,7 +405,7 @@ Then el saldo disponible disminuye
 ## Escenario 2
 
 ```gherkin
-Given un egreso mayor al saldo
+Given un egreso mayor al saldo disponible del medio seleccionado
 When intenta registrarse
 Then el sistema rechaza la operación
 ```

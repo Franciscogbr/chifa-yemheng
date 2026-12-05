@@ -48,6 +48,7 @@ Permite:
 - Consultar historial de reservas.
 - Ver estado de reservas.
 - Ver mesa asignada.
+- Verificar ubicación dentro del radio QR antes de continuar a la mesa asignada.
 - Anular reservas.
 - Consultar adelantos históricos de reservas anteriores.
 - Visualizar detalles completos.

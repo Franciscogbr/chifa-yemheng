@@ -20,7 +20,11 @@ async function guardarSesion(page: Page, tipo: 'CAJERO' | 'ADMINISTRADOR') {
   }, tipo);
 }
 
-async function mockCaja(page: Page, alMarcarLeida?: () => void) {
+async function mockCaja(
+  page: Page,
+  alMarcarLeida?: () => void,
+  netoPorMedio?: { medio: string; total: number }[],
+) {
   let leida = false;
   await page.route('**/api/v1/caja/**', async (route) => {
     const request = route.request();
@@ -59,7 +63,18 @@ async function mockCaja(page: Page, alMarcarLeida?: () => void) {
       return;
     }
     if (path.endsWith('/maestros')) {
-      await route.fulfill({ headers: corsHeaders, json: { cajas: [], metodosPago: [], conceptos: [] } });
+      const cajas = netoPorMedio
+        ? [{
+            id: 1,
+            nombre: 'Caja E2E',
+            aperturada: 'S',
+            montoBase: 0,
+            turnoId: 1001,
+            montoSistema: 20,
+            netoPorMedio,
+          }]
+        : [];
+      await route.fulfill({ headers: corsHeaders, json: { cajas, metodosPago: [], conceptos: [] } });
       return;
     }
     if (path.endsWith('/pendientes')) {
@@ -102,4 +117,19 @@ test('las notificaciones de pagos digitales no aparecen fuera del usuario de Caj
   await page.goto('/admin/caja', { waitUntil: 'domcontentloaded' });
 
   await expect(page.getByRole('button', { name: /notificaciones/i })).toHaveCount(0);
+});
+
+test('Caja oculta saldos negativos por medio de pago', async ({ page }) => {
+  await mockCaja(page, undefined, [
+    { medio: 'Yape', total: -9 },
+    { medio: 'Efectivo', total: 0 },
+    { medio: 'Plin', total: 12.5 },
+  ]);
+  await guardarSesion(page, 'CAJERO');
+  await page.goto('/admin/caja', { waitUntil: 'domcontentloaded' });
+
+  const saldoCard = page.locator('article.card').filter({ hasText: 'Saldo por medio de pago' });
+  await expect(saldoCard).toContainText('S/ 0.00');
+  await expect(saldoCard).toContainText('S/ 12.50');
+  await expect(saldoCard).not.toContainText('S/ -9.00');
 });

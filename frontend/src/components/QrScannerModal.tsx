@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import jsQR from 'jsqr';
 import { codigoQrCanonico } from '../lib/utils';
+import { mensajeError } from '../shared/errors';
 
 import { API_URL } from '../lib/api-url';
 
@@ -9,21 +10,25 @@ interface QrScannerModalProps {
   open: boolean;
   onClose: () => void;
   onScan: (mesaId: string, ambiente: string, codigoQr: string) => void;
+  beforeOpen?: () => Promise<void>;
 }
 
-export function QrScannerModal({ open, onClose, onScan }: QrScannerModalProps) {
+export function QrScannerModal({ open, onClose, onScan, beforeOpen }: QrScannerModalProps) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const intervalRef = useRef<number | null>(null);
   const onCloseRef = useRef(onClose);
   const onScanRef = useRef(onScan);
+  const beforeOpenRef = useRef(beforeOpen);
   const reintentarRef = useRef<(() => void) | null>(null);
   const [errorCam, setErrorCam] = useState<string | null>(null);
-  const [estado, setEstado] = useState<'buscando' | 'validando' | 'invalido'>('buscando');
+  const [errorUbicacion, setErrorUbicacion] = useState(false);
+  const [estado, setEstado] = useState<'verificando-ubicacion' | 'buscando' | 'validando' | 'invalido'>('buscando');
 
   onCloseRef.current = onClose;
   onScanRef.current = onScan;
+  beforeOpenRef.current = beforeOpen;
 
   useEffect(() => {
     if (!open) {
@@ -35,6 +40,7 @@ export function QrScannerModal({ open, onClose, onScan }: QrScannerModalProps) {
       streamRef.current = null;
       if (videoRef.current) videoRef.current.srcObject = null;
       setErrorCam(null);
+      setErrorUbicacion(false);
       setEstado('buscando');
       return;
     }
@@ -42,7 +48,8 @@ export function QrScannerModal({ open, onClose, onScan }: QrScannerModalProps) {
     let cancelado = false;
     let ultimoCodigo: string | null = null;
     setErrorCam(null);
-    setEstado('buscando');
+    setErrorUbicacion(false);
+    setEstado(beforeOpenRef.current ? 'verificando-ubicacion' : 'buscando');
 
     function detenerLoop() {
       if (intervalRef.current !== null) {
@@ -99,14 +106,18 @@ export function QrScannerModal({ open, onClose, onScan }: QrScannerModalProps) {
       detenerLoop();
       ultimoCodigo = null;
       setErrorCam(null);
+      setErrorUbicacion(false);
       setEstado('buscando');
       intervalRef.current = window.setInterval(escanear, 400);
     }
 
-    reintentarRef.current = iniciarEscaneo;
-
     async function abrir() {
       try {
+        if (beforeOpenRef.current) {
+          setEstado('verificando-ubicacion');
+          await beforeOpenRef.current();
+          if (cancelado) return;
+        }
         if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
           throw new Error('INSEGURO');
         }
@@ -138,18 +149,32 @@ export function QrScannerModal({ open, onClose, onScan }: QrScannerModalProps) {
         if (cancelado) return;
         const nombre = (e as Error)?.name ?? '';
         const codigo = (e as Error)?.message ?? '';
-        if (codigo === 'INSEGURO') {
+        if (
+          codigo.startsWith('UBICACION_') ||
+          codigo === 'FUERA_DE_RANGO_QR' ||
+          codigo === 'RADIO_PEDIDO_QR_NO_CONFIGURADO'
+        ) {
+          setErrorUbicacion(true);
+          setErrorCam(codigo);
+          setEstado('buscando');
+          reintentarRef.current = () => void abrir();
+        } else if (codigo === 'INSEGURO') {
+          setErrorUbicacion(false);
           setErrorCam('No se pudo abrir la cámara aquí (se requiere HTTPS o localhost). Usa la cámara de tu celular apuntando al QR.');
         } else if (nombre === 'NotAllowedError') {
+          setErrorUbicacion(false);
           setErrorCam('Permiso de cámara denegado. Actívalo en el navegador para escanear.');
         } else if (nombre === 'NotFoundError' || nombre === 'OverconstrainedError') {
+          setErrorUbicacion(false);
           setErrorCam('No se encontró cámara disponible en este dispositivo.');
         } else {
+          setErrorUbicacion(false);
           setErrorCam('No se pudo abrir la cámara en este momento.');
         }
       }
     }
 
+    reintentarRef.current = () => void abrir();
     void abrir();
 
     function alEscape(ev: KeyboardEvent) {
@@ -198,8 +223,28 @@ export function QrScannerModal({ open, onClose, onScan }: QrScannerModalProps) {
         </div>
 
         {errorCam ? (
-          <p aria-live="polite" className="rounded-xl bg-black/30 px-3 py-3 text-xs leading-relaxed text-[#ffdcc3]">
-            {errorCam}
+          <div className="space-y-3">
+            <p
+              role={errorUbicacion ? 'alert' : undefined}
+              aria-live="polite"
+              className="rounded-xl bg-black/30 px-3 py-3 text-xs leading-relaxed text-[#ffdcc3]"
+            >
+              {errorUbicacion ? mensajeError(errorCam) : errorCam}
+            </p>
+            {errorUbicacion && (
+              <button
+                type="button"
+                onClick={() => reintentarRef.current?.()}
+                className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#F2C94C] px-4 py-3 text-xs font-bold tracking-wider text-[#7F1518] uppercase"
+              >
+                <span className="material-symbols-outlined text-base">refresh</span>
+                Activar ubicación y reintentar
+              </button>
+            )}
+          </div>
+        ) : estado === 'verificando-ubicacion' ? (
+          <p role="status" aria-live="polite" className="rounded-xl bg-black/30 px-3 py-5 text-center text-xs leading-relaxed text-[#ffdcc3]">
+            Activa la ubicación del teléfono. Confirmaremos que estás cerca antes de abrir la cámara.
           </p>
         ) : (
           <>

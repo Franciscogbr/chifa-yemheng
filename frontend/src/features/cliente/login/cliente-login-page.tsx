@@ -9,6 +9,8 @@ import {
 } from './cliente-auth-service';
 import { codigoQrCanonico } from '../../../lib/utils';
 import { useClienteAuth } from '../auth/cliente-auth-context';
+import { obtenerUbicacionPedidoQr } from '../mesa/qr-order-location';
+import { mensajeError } from '../../../shared/errors';
 
 const FONDO_LOCAL = '/img/fachada-yemheng.webp';
 const SELLO = '/img/sello-yemheng.svg';
@@ -35,7 +37,7 @@ declare global {
 import { API_URL } from '../../../lib/api-url';
 
 type EstadoQr = 'sin-mesa' | 'validando' | 'valida' | 'invalida' | 'sin-conexion';
-type EstadoEscaneo = 'buscando' | 'validando' | 'invalido';
+type EstadoEscaneo = 'ubicacion' | 'buscando' | 'validando' | 'invalido';
 
 function ocultarSiFalla(e: React.SyntheticEvent<HTMLImageElement>) {
   (e.target as HTMLImageElement).style.display = 'none';
@@ -61,6 +63,7 @@ export function ClienteLoginPage() {
   const [verClave, setVerClave] = useState(false);
   const [camAbierta, setCamAbierta] = useState(false);
   const [errorCam, setErrorCam] = useState<string | null>(null);
+  const [errorUbicacionCam, setErrorUbicacionCam] = useState(false);
   const [estadoEscaneo, setEstadoEscaneo] = useState<EstadoEscaneo>('buscando');
   const [estadoQr, setEstadoQr] = useState<EstadoQr>(mesa ? 'validando' : 'sin-mesa');
   const [ambienteQr, setAmbienteQr] = useState<string>('');
@@ -293,6 +296,7 @@ export function ClienteLoginPage() {
     let ultimoCodigo: string | null = null;
     let intervalo: number | null = null;
     setErrorCam(null);
+    setErrorUbicacionCam(false);
     setEstadoEscaneo('buscando');
 
     function detenerEscaneo() {
@@ -305,6 +309,8 @@ export function ClienteLoginPage() {
     function iniciarEscaneo() {
       detenerEscaneo();
       ultimoCodigo = null;
+      setErrorCam(null);
+      setErrorUbicacionCam(false);
       setEstadoEscaneo('buscando');
       intervalo = window.setInterval(() => {
         const video = videoRef.current;
@@ -349,6 +355,9 @@ export function ClienteLoginPage() {
 
     async function abrir() {
       try {
+        setEstadoEscaneo('ubicacion');
+        await obtenerUbicacionPedidoQr();
+        if (cancelado) return;
         if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
           throw new Error('INSEGURO');
         }
@@ -379,13 +388,21 @@ export function ClienteLoginPage() {
         if (cancelado) return;
         const nombre = (e as Error)?.name ?? '';
         const codigo = (e as Error)?.message ?? '';
-        if (codigo === 'INSEGURO') {
+        if (codigo.startsWith('UBICACION_')) {
+          setErrorUbicacionCam(true);
+          setErrorCam(mensajeError(codigo));
+          reintentarEscaneoRef.current = () => void abrir();
+        } else if (codigo === 'INSEGURO') {
+          setErrorUbicacionCam(false);
           setErrorCam('No se pudo abrir la cámara aquí (se requiere HTTPS o localhost). Usa la cámara de tu celular apuntando al QR.');
         } else if (nombre === 'NotAllowedError') {
+          setErrorUbicacionCam(false);
           setErrorCam('Permiso de cámara denegado. Actívalo en el navegador para escanear.');
         } else if (nombre === 'NotFoundError' || nombre === 'OverconstrainedError') {
+          setErrorUbicacionCam(false);
           setErrorCam('No se encontró cámara disponible en este dispositivo.');
         } else {
+          setErrorUbicacionCam(false);
           setErrorCam('No se pudo abrir la cámara en este momento.');
         }
       }
@@ -783,9 +800,21 @@ export function ClienteLoginPage() {
             </div>
 
             {errorCam ? (
-              <p aria-live="polite" className="rounded-xl bg-black/30 px-3 py-3 text-xs leading-relaxed text-[#ffdcc3]">
-                {errorCam}
-              </p>
+              <div className="space-y-3">
+                <p role={errorUbicacionCam ? 'alert' : undefined} aria-live="polite" className="rounded-xl bg-black/30 px-3 py-3 text-xs leading-relaxed text-[#ffdcc3]">
+                  {errorCam}
+                </p>
+                {errorUbicacionCam && (
+                  <button
+                    type="button"
+                    onClick={() => reintentarEscaneoRef.current?.()}
+                    className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#F2C94C] px-4 py-3 text-xs font-bold tracking-wider text-[#7F1518] uppercase"
+                  >
+                    <span className="material-symbols-outlined text-base">refresh</span>
+                    Activar ubicación y reintentar
+                  </button>
+                )}
+              </div>
             ) : (
               <>
                 <video
@@ -802,6 +831,11 @@ export function ClienteLoginPage() {
             {!errorCam && estadoEscaneo === 'buscando' && (
               <p className="text-center text-[11px] text-[#e4beb9]/70">
                 Apunta al QR de tu mesa — se detecta automáticamente.
+              </p>
+            )}
+            {!errorCam && estadoEscaneo === 'ubicacion' && (
+              <p role="status" aria-live="polite" className="text-center text-[11px] text-[#e4beb9]/70">
+                Primero confirma tu ubicación. La cámara no se abrirá hasta verificarla.
               </p>
             )}
             {!errorCam && estadoEscaneo === 'validando' && (

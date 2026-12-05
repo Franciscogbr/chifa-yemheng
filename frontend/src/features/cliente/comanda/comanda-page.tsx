@@ -9,7 +9,7 @@ import { mensajeError } from '../../../shared/errors';
 import { guardarPedidoMesa } from '../consumo/visita-session';
 import { useModoCliente } from '../auth/cliente-mode';
 import { DeliveryComandaReview } from './delivery-comanda-review';
-import { obtenerUbicacionPedidoQr } from '../mesa/qr-order-location';
+import { obtenerUbicacionPedidoQr, prepararEscaneoPedidoQr } from '../mesa/qr-order-location';
 
 import { API_URL } from '../../../lib/api-url';
 const PLACEHOLDER_IMG = 'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" fill="none"%3E%3Crect width="96" height="96" fill="%23f0eded"/%3E%3Ctext x="48" y="54" text-anchor="middle" font-family="system-ui" font-size="28" fill="%238e706d"%3E🍽️%3C/text%3E%3C/svg%3E';
@@ -362,6 +362,7 @@ export function ClienteComandaPage() {
       <QrScannerModal
         open={scannerOpen}
         onClose={() => setScannerOpen(false)}
+        beforeOpen={() => prepararEscaneoPedidoQr(token)}
         onScan={(_mesaId, _ambiente, codigoQr) => {
           setScannerOpen(false);
           navigate(`/cliente/mesa/${encodeURIComponent(codigoQr)}`);

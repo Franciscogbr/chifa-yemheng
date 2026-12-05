@@ -12,7 +12,7 @@ import {
   marcarQrValidado,
 } from '../auth/cliente-mode';
 import { guardarQrMesa, limpiarVisitaSesion } from '../consumo/visita-session';
-import { verificarUbicacionPedidoQr } from './qr-order-location';
+import { prepararEscaneoPedidoQr, verificarUbicacionPedidoQr } from './qr-order-location';
 import { mensajeError } from '../../../shared/errors';
 
 import { API_URL } from '../../../lib/api-url';
@@ -465,6 +465,7 @@ export default function MesaQrPage() {
         <QrScannerModal
           open={scannerMesaAbierto}
           onClose={() => setScannerMesaAbierto(false)}
+          beforeOpen={() => prepararEscaneoPedidoQr(token)}
           onScan={(_mesaId, _ambiente, codigoQr) => {
             setScannerMesaAbierto(false);
             navigate(`/cliente/mesa/${encodeURIComponent(codigoQr)}`);
