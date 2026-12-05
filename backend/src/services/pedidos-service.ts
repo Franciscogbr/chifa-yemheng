@@ -1,5 +1,7 @@
 import type { CuentaMesaMozo, Pedido, PedidoLista } from '../models/pedido.js';
 import { PedidoError } from '../models/pedido.js';
+import { getComprobanteService } from './caja-service.js';
+import type { ComprobanteData } from './caja-service.js';
 import type { ComboPedidoAdd, DetalleAdd, PedidoAbrir, PedidoQuery } from '../schemas/pedido.js';
 import {
   agregarComboDeCliente as repoAgregarCombo,
@@ -266,6 +268,25 @@ export async function listarCuentasMesaMozoService(pedidoId: number): Promise<Cu
     throw new PedidoError('CUENTA_NO_DISPONIBLE');
   }
   return repoListarCuentasMesaMozo(pedidoId);
+}
+
+export async function getComprobanteCuentaMozoService(
+  pedidoId: number,
+  cuentaId: number,
+): Promise<ComprobanteData> {
+  const pedido = await repoObtener(pedidoId);
+  if (!pedido) throw new PedidoError('NOT_FOUND');
+  if (pedido.canalOrigen !== 'PRESENCIAL' || pedido.mesaId === null || pedido.modoPagoMesa !== 'POR_CONSUMO') {
+    throw new PedidoError('CUENTA_NO_DISPONIBLE');
+  }
+
+  const cuenta = (await repoListarCuentasMesaMozo(pedidoId))
+    .find((item) => item.idCuenta === cuentaId);
+  if (!cuenta || cuenta.estadoCuenta !== 'PAGADA' || cuenta.idVenta === null) {
+    throw new PedidoError('CUENTA_NO_DISPONIBLE');
+  }
+
+  return getComprobanteService(cuenta.idVenta);
 }
 
 export async function solicitarCuentaParticipanteMozoService(

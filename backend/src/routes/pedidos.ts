@@ -2,6 +2,7 @@ import { Router } from 'express';
 import {
   getCocina,
   getCuentasMesaMozo,
+  getComprobanteCuentaMozo,
   getEntregasMozo,
   getPedidos,
   getReservasEsperandoMozo,
@@ -53,6 +54,11 @@ pedidosRouter.get(
   '/:id/cuentas',
   requirePermisosORoles(['PED_VER'], ['MOZO']),
   asyncHandler(getCuentasMesaMozo),
+);
+pedidosRouter.get(
+  '/mozo/:id/cuentas/:cuentaId/comprobante',
+  requirePermisosORoles(['PED_VER'], ['MOZO']),
+  asyncHandler(getComprobanteCuentaMozo),
 );
 pedidosRouter.post('/', requirePermisos('PED_REGISTRAR'), asyncHandler(postPedido));
 pedidosRouter.post('/:id/detalles', requirePermisos('PED_REGISTRAR'), asyncHandler(postDetalle));

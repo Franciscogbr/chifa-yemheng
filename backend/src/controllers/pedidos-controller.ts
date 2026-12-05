@@ -14,6 +14,7 @@ import {
   anularService,
   cancelarAperturaMesaVaciaService,
   cerrarMesaCuentasPagadasService,
+  getComprobanteCuentaMozoService,
   cambiarPreparacionService,
   cocinaService,
   listarService,
@@ -328,6 +329,18 @@ export async function getCuentasMesaMozo(req: Request, res: Response): Promise<v
   try {
     const cuentas = await listarCuentasMesaMozoService(Number(req.params['id']));
     res.json(cuentas);
+  } catch (err) {
+    errorPedido(res, err);
+  }
+}
+
+export async function getComprobanteCuentaMozo(req: Request, res: Response): Promise<void> {
+  try {
+    const comprobante = await getComprobanteCuentaMozoService(
+      Number(req.params['id']),
+      Number(req.params['cuentaId']),
+    );
+    res.json(comprobante);
   } catch (err) {
     errorPedido(res, err);
   }

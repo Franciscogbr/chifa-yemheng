@@ -633,6 +633,11 @@ export function verComprobante(ventaId: number): Promise<ComprobanteData> {
     .then(lanzar<ComprobanteData>);
 }
 
+export function verComprobanteCuentaMozo(pedidoId: number, cuentaId: number): Promise<ComprobanteData> {
+  return fetch(`${BASE}/pedidos/mozo/${pedidoId}/cuentas/${cuentaId}/comprobante`, { headers: headers() })
+    .then(lanzar<ComprobanteData>);
+}
+
 export function verComprobanteReporte(ventaId: number): Promise<ComprobanteData> {
   return fetch(`${BASE}/reportes/comprobantes/${ventaId}`, { headers: headers() })
     .then(lanzar<ComprobanteData>);

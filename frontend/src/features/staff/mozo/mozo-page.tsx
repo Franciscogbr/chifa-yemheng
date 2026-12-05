@@ -21,7 +21,8 @@ import {
   listarReservasEsperandoMozo,
   listarPedidoPorMesa,
   pedirCuenta,
-  verComprobante,
+  verComprobanteCuentaMozo,
+  type ComprobanteData,
   type CuentaMesaMozo,
   type ComboMozo,
   type ReservaEsperandoMozo,
@@ -773,7 +774,11 @@ function MozoDetalles({
   const [finalizandoPedidoClienteId, setFinalizandoPedidoClienteId] = useState<number | null>(null);
   const [pedidoPorConfirmar, setPedidoPorConfirmar] = useState<{ pedidoId: number; clienteId: number; nombre: string } | null>(null);
   const [cargandoComprobanteCuentaId, setCargandoComprobanteCuentaId] = useState<number | null>(null);
-  const [comprobanteCuenta, setComprobanteCuenta] = useState<{ ventaId: number; tipoDocumento: '01' | '03' } | null>(null);
+  const [comprobanteCuenta, setComprobanteCuenta] = useState<{
+    ventaId: number;
+    tipoDocumento: '01' | '03';
+    data: ComprobanteData;
+  } | null>(null);
   const pedidoDigital = activo?.canalOrigen === 'QR' || activo?.canalOrigen === 'WEB';
   const puedeAgregar = Boolean(activo && !pedidoDigital && mesa.estadoOperativo !== 'POR COBRAR');
   const tienePedidosEnCocina = Boolean(
@@ -844,16 +849,16 @@ function MozoDetalles({
   const antiguedadPedido = activo ? timeAgo(activo.fecha) : '';
   const cuentaDetalle = cuentas.find((cuenta) => cuenta.idCuenta === cuentaDetalleId) ?? null;
   const abrirComprobanteCuenta = async (cuenta: CuentaMesaMozo) => {
-    if (cuenta.idVenta === null) return;
+    if (!activo || cuenta.idVenta === null) return;
     setCargandoComprobanteCuentaId(cuenta.idCuenta);
     setErrorComprobante(null);
     try {
-      const comprobante = await verComprobante(cuenta.idVenta);
+      const comprobante = await verComprobanteCuentaMozo(activo.id, cuenta.idCuenta);
       const tipoDocumento = comprobante.venta?.['tipodocumento'];
       if (tipoDocumento !== '01' && tipoDocumento !== '03') {
         throw new Error('TIPO_COMPROBANTE_NO_DISPONIBLE');
       }
-      setComprobanteCuenta({ ventaId: cuenta.idVenta, tipoDocumento });
+      setComprobanteCuenta({ ventaId: cuenta.idVenta, tipoDocumento, data: comprobante });
       setVerEstado(false);
     } catch (error) {
       setErrorComprobante(
@@ -1467,11 +1472,11 @@ function MozoDetalles({
         </div>
       )}
       {comprobanteCuenta && (comprobanteCuenta.tipoDocumento === '01'
-        ? <ComprobanteFactura ventaId={comprobanteCuenta.ventaId} onClose={() => {
+        ? <ComprobanteFactura ventaId={comprobanteCuenta.ventaId} data={comprobanteCuenta.data} onClose={() => {
             setComprobanteCuenta(null);
             setVerEstado(true);
           }} />
-        : <ComprobanteTicket ventaId={comprobanteCuenta.ventaId} onClose={() => {
+        : <ComprobanteTicket ventaId={comprobanteCuenta.ventaId} data={comprobanteCuenta.data} onClose={() => {
             setComprobanteCuenta(null);
             setVerEstado(true);
           }} />)}

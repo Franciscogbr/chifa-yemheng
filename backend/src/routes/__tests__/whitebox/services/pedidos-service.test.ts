@@ -10,6 +10,7 @@ import {
   pedirCuentaStaffService,
   cancelarAperturaMesaVaciaService,
   cerrarMesaCuentasPagadasService,
+  getComprobanteCuentaMozoService,
   listarCuentasMesaMozoService,
   solicitarCuentaParticipanteMozoService,
   entregasPendientesMozoService,
@@ -18,7 +19,12 @@ import * as pedidosRepo from '../../../../repositories/pedidos-repository.js';
 import { PedidoError } from '../../../../models/pedido.js';
 import type { Pedido } from '../../../../models/pedido.js';
 
+const cajaServiceMock = vi.hoisted(() => ({
+  getComprobanteService: vi.fn(),
+}));
+
 vi.mock('../../../../repositories/pedidos-repository.js');
+vi.mock('../../../../services/caja-service.js', () => cajaServiceMock);
 
 const mockPedido: Pedido = {
   id: 1, numero: 'PED-001', clienteId: null, mesaId: 1, mesaNumero: '1',
@@ -86,6 +92,44 @@ describe('Caja blanca - pedidos-service', () => {
 
         await expect(listarCuentasMesaMozoService(1)).resolves.toEqual([]);
         expect(pedidosRepo.listarCuentasMesaMozo).toHaveBeenCalledWith(1);
+      });
+
+      it('permite ver el comprobante solo de la cuenta pagada del pedido', async () => {
+        const comprobante = { venta: { id_venta: 55 }, pedido: null, cliente: null, cuenta: null, detalles: [], comprobante: null, emisor: null, pagos: [] };
+        vi.spyOn(pedidosRepo, 'obtenerPedido').mockResolvedValue({
+          ...mockPedido,
+          modoPagoMesa: 'POR_CONSUMO',
+        });
+        vi.spyOn(pedidosRepo, 'listarCuentasMesaMozo').mockResolvedValue([{
+          idCuenta: 18,
+          clienteId: 21,
+          nombre: 'Fran',
+          estadoCuenta: 'PAGADA',
+          solicitudCuenta: null,
+          saldoPendiente: 0,
+          montoPagado: 25,
+          idVenta: 55,
+          serieComprobante: 'B001',
+          numeroComprobante: '12',
+          items: [],
+        }]);
+        cajaServiceMock.getComprobanteService.mockResolvedValue(comprobante);
+
+        await expect(getComprobanteCuentaMozoService(1, 18)).resolves.toEqual(comprobante);
+        expect(cajaServiceMock.getComprobanteService).toHaveBeenCalledWith(55);
+      });
+
+      it('no expone comprobantes de cuentas no pagadas o ajenas al pedido', async () => {
+        vi.spyOn(pedidosRepo, 'obtenerPedido').mockResolvedValue({
+          ...mockPedido,
+          modoPagoMesa: 'POR_CONSUMO',
+        });
+        vi.spyOn(pedidosRepo, 'listarCuentasMesaMozo').mockResolvedValue([]);
+
+        await expect(getComprobanteCuentaMozoService(1, 18)).rejects.toMatchObject({
+          code: 'CUENTA_NO_DISPONIBLE',
+        });
+        expect(cajaServiceMock.getComprobanteService).not.toHaveBeenCalled();
       });
 
       it('solicita solo la cuenta individual elegida', async () => {
