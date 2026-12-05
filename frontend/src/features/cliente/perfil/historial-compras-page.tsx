@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useNavigate } from 'react-router-dom';
-import { Download, FileText, RefreshCw, X } from 'lucide-react';
+import { FileText, RefreshCw, X } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { Empty, Loading } from '../../../components/ui';
 import { fmtDate, fmtPEN } from '../../../lib/format';
@@ -197,13 +197,6 @@ export function HistorialComprasPage() {
                             aria-label={`Ver ${compra.tipoDocumento === '01' ? 'factura' : 'boleta'} ${compra.serie}-${compra.numero}`}
                           >
                             <FileText size={14} /> Ver
-                          </Link>
-                          <Link
-                            to={`/cliente/comprobante/${compra.idVenta}?descargar=1`}
-                            className="y-btn line sm"
-                            aria-label={`Descargar ${compra.tipoDocumento === '01' ? 'factura' : 'boleta'} ${compra.serie}-${compra.numero}`}
-                          >
-                            <Download size={14} /> Descargar
                           </Link>
                         </div>
                       </td>

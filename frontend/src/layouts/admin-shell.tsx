@@ -10,6 +10,8 @@ import {
 import { useAuth } from '../features/auth/login/auth-context';
 import { useTheme } from '../theme/theme-context';
 import { ADMIN_ROLES } from '../routes/admin-access';
+import { ManualUsuarioHelp } from '../components/manual-usuario-help';
+import { CajaNotificationsButton } from '../components/caja-notifications-button';
 
 interface Modulo {
   to: string;
@@ -53,7 +55,7 @@ const GRUPOS: Grupo[] = [
     titulo: 'Operaciones',
     items: [
       { to: '/admin/delivery', icono: 'delivery_dining', label: 'Pedidos Delivery', roles: ADMIN_ROLES.delivery },
-      { to: '/admin/parametros-delivery', icono: 'pin_drop', label: 'Parámetros Delivery', roles: ADMIN_ROLES.admin },
+      { to: '/admin/parametros-delivery', icono: 'tune', label: 'Parámetros', roles: ADMIN_ROLES.admin },
       { to: '/admin/cocina', icono: 'kitchen', label: 'Cocina', roles: ADMIN_ROLES.kitchen },
       { to: '/admin/mozo', icono: 'room_service', label: 'Mozo', roles: ADMIN_ROLES.waiter },
       { to: '/admin/caja', icono: 'point_of_sale', label: 'Caja', roles: ADMIN_ROLES.cashier },
@@ -234,16 +236,7 @@ export function AdminShell() {
             </div>
           </div>
           <div className="flex items-center gap-1 sm:gap-2">
-            <button
-              type="button"
-              title="Notificaciones (próximamente)"
-              className="relative rounded-lg p-2 hover:bg-[#F5F5F5] dark:hover:bg-white/10"
-            >
-              <span className="material-symbols-outlined">notifications</span>
-              <span className="absolute top-1 right-1 flex h-4 w-4 items-center justify-center rounded-full bg-[#DC2626] text-[10px] font-bold text-white">
-                3
-              </span>
-            </button>
+            {usuario?.tipo.trim().toUpperCase() === 'CAJERO' && <CajaNotificationsButton />}
             <button
               type="button"
               title="Configuración de vista"
@@ -356,6 +349,7 @@ export function AdminShell() {
         <PerfilModal onCerrar={() => setVerPerfil(false)} onClave={() => setVerClave(true)} />
       )}
       {verClave && <ClaveModal onCerrar={() => setVerClave(false)} />}
+      <ManualUsuarioHelp />
     </div>
   );
 }

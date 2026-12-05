@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import jsQR from 'jsqr';
 import {
   clienteGoogleLogin,
@@ -424,7 +424,11 @@ export function ClienteLoginPage() {
       <div className="relative z-10 mx-auto flex min-h-screen w-full max-w-md flex-col justify-between px-5 py-5 select-none lg:max-w-7xl lg:px-14 lg:py-8">
         {/* Header marca */}
         <header className="flex w-full items-center justify-between gap-3 pb-4">
-          <div className="flex items-center gap-3">
+          <Link
+            to="/"
+            aria-label="Ir al inicio de Yemheng"
+            className="inline-flex cursor-pointer items-center gap-3 rounded-lg text-inherit no-underline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#ffb77d]"
+          >
             <div className="flex h-12 w-12 items-center justify-center overflow-hidden rounded-full bg-[#1e0a08]/80 p-0.5 shadow-[0_0_20px_rgba(217,119,7,0.3)] ring-2 ring-[#d97707]/60 backdrop-blur-md">
               <img
                 alt="Yemheng Chifa Tradicional"
@@ -441,7 +445,7 @@ export function ClienteLoginPage() {
                 Chifa Tradicional
               </span>
             </div>
-          </div>
+          </Link>
           <span className="rounded-full border border-[#d97707]/50 bg-[#d97707]/15 px-3 py-1 text-[11px] font-bold tracking-wider text-[#ffb77d] uppercase">
             Acceso clientes
           </span>

@@ -49,10 +49,11 @@
 
 ### GET /parametros — parámetros de negocio de delivery
 - Permiso: `DELIVERY_PARAM_VER`.
-- 200 configuración de cobertura local (lat/lng local, radio, dirección).
+- 200 configuración del local (lat/lng, dirección, cobertura de delivery y radio de pedidos QR).
 
 ### PUT /parametros — actualizar parámetros
 - Permiso: `DELIVERY_PARAM_EDIT`.
+- Acepta el radio de pedidos QR (`radioPedidoQrMetros`, entero de 1 a 5000) en una actualización parcial.
 
 ### GET /parametros/tarifas — listar tarifas por distrito
 - Permiso: `DELIVERY_PARAM_VER`.

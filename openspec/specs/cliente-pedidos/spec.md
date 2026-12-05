@@ -12,6 +12,14 @@ Consolidada desde código actual. En caso de conflicto, manda el código.
 - Body: `{ productoId, cantidad, nota?, descuento? }`.
 - 200 pedido actualizado.
 
+## Verificación de ubicación para pedidos QR
+
+- Antes de entrar al menú desde un QR de mesa, el navegador obtiene la ubicación actual y el backend valida el radio con `POST /api/v1/cliente/pedidos/validar-ubicacion-qr`. Si se deniega el permiso, no se abre el menú.
+- Las operaciones de pedido del cliente envían latitud, longitud y precisión al backend; no se guardan las coordenadas del cliente.
+- El backend compara la ubicación con `configuracion_negocio.lat_local/lng_local` y solo permite continuar si la precisión confirma que el cliente está dentro de `configuracion_negocio.radio_pedido_qr_metros`.
+- La unión a comandas y la elección de atención por QR también requieren la validación del radio. El radio se configura en el modal de pedidos QR de la pantalla Parámetros, separado de la cobertura de delivery, y admite valores enteros de 1 a 5000 metros (por defecto, 40).
+- Sin permiso, con ubicación imprecisa, fuera del radio o sin coordenadas configuradas para el local, la operación se rechaza. Los pedidos registrados por el personal no pasan por esta validación.
+
 ### POST /:id/recalcular
 - 200 pedido con totales actualizados.
 

@@ -122,7 +122,6 @@ async function getPedidoPago(idPedido: number): Promise<{
       .from('metodo_pago')
       .select('n_metodopago')
       .eq('id_metodopago', idMetodoPago)
-      .eq('estado', 'A')
       .maybeSingle();
     if (metodoPagoError) throw new Error(`DB_METODO_PAGO_FAIL: ${metodoPagoError.message}`);
     metodoPago = mp?.n_metodopago ?? null;
@@ -387,7 +386,6 @@ export async function getDeliveryComprobante(id: number, clienteId: number) {
       .from('metodo_pago')
       .select('n_metodopago')
       .eq('id_metodopago', (pagos[0] as unknown as { id_metodopago: number }).id_metodopago)
-      .eq('estado', 'A')
       .maybeSingle();
     if (metodoPagoError) throw new Error(`DB_METODO_PAGO_FAIL: ${metodoPagoError.message}`);
     if (mp?.n_metodopago) {

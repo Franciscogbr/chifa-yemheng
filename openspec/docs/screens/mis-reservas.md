@@ -49,7 +49,7 @@ Permite:
 - Ver estado de reservas.
 - Ver mesa asignada.
 - Anular reservas.
-- Consultar adelantos realizados.
+- Consultar adelantos históricos de reservas anteriores.
 - Visualizar detalles completos.
 
 ---
@@ -433,17 +433,9 @@ Ambiente
 
 # Información Financiera
 
-## Adelanto
+## Adelantos históricos
 
-Mostrar:
-
-```text
-Monto
-
-Fecha Pago
-
-Método Pago
-```
+Mostrar los detalles de adelantos realizados en reservas anteriores. Las reservas nuevas no admiten adelanto.
 
 ---
 
@@ -594,7 +586,7 @@ login Gmail obligatorio.
 ## BR-DER-053
 
 ```text
-El adelanto es opcional.
+Las reservas nuevas no admiten adelanto; se conservan los datos históricos.
 ```
 
 ---
@@ -797,7 +789,7 @@ Debe mostrar mesa asignada.
 ## Reserva con Adelanto
 
 ```text
-Mostrar detalles del pago.
+Solo mostrar los detalles de pagos históricos.
 ```
 
 ---
@@ -845,7 +837,7 @@ Then el estado cambia a Cancelada
 ## Escenario 4
 
 ```gherkin
-Given una reserva con adelanto
+Given una reserva anterior con adelanto
 When consulta el detalle
 Then visualiza la información del pago realizado
 ```

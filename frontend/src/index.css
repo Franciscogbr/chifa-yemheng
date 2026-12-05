@@ -5104,6 +5104,23 @@ body {
   color-scheme: light;
 }
 
+.y-reserva-mesa-dialog {
+  color-scheme: only light;
+}
+
+.y-reserva-mesa-card {
+  appearance: none;
+  -webkit-appearance: none;
+  border: 1px solid #6ee7b7 !important;
+  background-color: #ecfdf5 !important;
+  color: #111827 !important;
+}
+
+.y-reserva-mesa-card.is-selected {
+  border: 2px solid #7f1518 !important;
+  background-color: #fef2f2 !important;
+}
+
 .y-reserva-field__control--textarea {
   align-items: flex-start;
   padding-top: 12px;

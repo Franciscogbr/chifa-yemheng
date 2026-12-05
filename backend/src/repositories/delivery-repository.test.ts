@@ -6,7 +6,12 @@ vi.mock('../config/supabase.js', () => ({
   supabase: { from: mocks.from, rpc: mocks.rpc },
 }));
 
-import { asignarRepartidor, listarDelivery, listarRepartidoresDisponibles } from './delivery-repository.js';
+import {
+  asignarRepartidor,
+  listarDelivery,
+  listarRepartidoresDisponibles,
+  listarTarifasDistrito,
+} from './delivery-repository.js';
 
 function crearConsulta(result: { data: unknown; error: null; count?: number }) {
   const query: Record<string, unknown> = {};
@@ -80,6 +85,48 @@ describe('listarDelivery readiness', () => {
 
     expect(result.data.map((delivery) => delivery.platosListos)).toEqual([true, false, false]);
     expect(detallesQuery.neq).toHaveBeenCalledWith('estado_preparacion', 'A');
+  });
+});
+
+describe('listarTarifasDistrito', () => {
+  it('incluye todos los distritos activos, incluso los que tienen costo base cero', async () => {
+    const tarifasQuery = crearConsulta({
+      data: [
+        'Ica',
+        'La Tinguiña',
+        'Los Aquijes',
+        'Ocucaje',
+        'Pachacútec',
+        'Parcona',
+        'Pueblo Nuevo',
+        'Salas',
+        'San José de Los Molinos',
+        'San Juan Bautista',
+        'Santiago',
+        'Subtanjalla',
+        'Tate',
+        'Yauca del Rosario',
+      ].map((distrito, index) => ({
+        id_distrito: index + 1,
+        d_distrito: distrito,
+        costo_base: index === 0 ? 1 : 0,
+        radio_km: 5,
+        recargo_km: 1.5,
+      })),
+      error: null,
+    });
+    mocks.from.mockReturnValue(tarifasQuery);
+
+    const tarifas = await listarTarifasDistrito();
+
+    expect(mocks.from).toHaveBeenCalledWith('distrito');
+    expect(tarifasQuery.eq).toHaveBeenCalledWith('estado', 'A');
+    expect(tarifas).toHaveLength(14);
+    expect(tarifas.find((tarifa) => tarifa.distrito === 'Santiago')).toMatchObject({
+      costoBase: 0,
+      radioKm: 5,
+      recargoKm: 1.5,
+    });
   });
 });
 

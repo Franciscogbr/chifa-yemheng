@@ -26,8 +26,8 @@ function getEmployeeCredentials(profile: LoginProfile) {
 export async function login(page: Page, profile: LoginProfile) {
   const { username, password } = getEmployeeCredentials(profile);
   await page.goto('/auth/login', { waitUntil: 'domcontentloaded' });
-  await page.locator('#logeo').fill(username);
-  await page.locator('#clave').fill(password);
+  await page.locator('#cli-user').fill(username);
+  await page.locator('#cli-pass').fill(password);
 
   const loginResponse = page
     .waitForResponse(
@@ -37,7 +37,7 @@ export async function login(page: Page, profile: LoginProfile) {
       { timeout: 12_000 },
     )
     .catch(() => null);
-  await page.getByRole('button', { name: /iniciar sesión/i }).click();
+  await page.getByRole('button', { name: 'Ingresar' }).click();
 
   const response = await loginResponse;
   if (!response) {

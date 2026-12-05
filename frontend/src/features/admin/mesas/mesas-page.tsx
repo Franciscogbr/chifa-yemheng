@@ -27,6 +27,7 @@ import type {
 
 const LIMITE = 20;
 const LIMITE_MAPA = 100;
+const INTERVALO_ACTUALIZACION_MESAS_MS = 5000;
 
 async function listarTodasLasMesas(): Promise<Mesa[]> {
   const filtros = { limit: LIMITE_MAPA, ambiente: '' as const, estado: '' as const, buscar: '' };
@@ -110,7 +111,7 @@ function imprimirContenedor(contenedorId: string, titulo: string): boolean {
   return true;
 }
 
-/** /admin/mesas — Mapa (solo lectura) + ABM Mesas + Ambientes (mesas.md). */
+/** /admin/mesas — Mapa y ABM de mesas y ambientes. */
 export function MesasPage() {
   const [tab, setTab] = useState<Tab>('mapa');
   const [page, setPage] = useState(1);
@@ -123,6 +124,7 @@ export function MesasPage() {
   const [ambientes, setAmbientes] = useState<Ambiente[]>([]);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [errorSincronizacion, setErrorSincronizacion] = useState<string | null>(null);
   const [modal, setModal] = useState<null | { editando: Mesa | null }>(null);
   const [qrModal, setQrModal] = useState<Mesa | null>(null);
   const [form, setForm] = useState<MesaForm>(VACIO_MESA);
@@ -139,9 +141,11 @@ export function MesasPage() {
   const [estadoMesas, setEstadoMesas] = useState<EstadoMesas | null>(null);
   const [cargandoEstado, setCargandoEstado] = useState(false);
 
-  const cargar = async () => {
-    setCargando(true);
-    setError(null);
+  const cargar = async (silencioso = false): Promise<boolean> => {
+    if (!silencioso) {
+      setCargando(true);
+      setError(null);
+    }
     try {
       const [res, ambs, ocup, todasLasMesas] = await Promise.all([
         listarMesas({ page, limit: LIMITE, ambiente, estado: '', buscar }),
@@ -154,28 +158,50 @@ export function MesasPage() {
       setMesasMapa(todasLasMesas.map((m) => ({ ...m, ocupacion: porMesa.get(m.id) ?? null })));
       setTotal(res.total);
       setAmbientes(ambs);
-    } catch {
-      setError('No fue posible cargar las mesas.');
+      if (!silencioso) setErrorSincronizacion(null);
+      return true;
+    } catch (loadError: unknown) {
+      console.error('Error cargando mesas y ambientes:', loadError);
+      if (!silencioso) setError('No fue posible cargar las mesas.');
+      return false;
     } finally {
-      setCargando(false);
+      if (!silencioso) setCargando(false);
     }
   };
 
-  const cargarEstado = async () => {
-    setCargandoEstado(true);
+  const cargarEstado = async (silencioso = false): Promise<boolean> => {
+    if (!silencioso) setCargandoEstado(true);
     try {
       const estado = await estadoService();
       setEstadoMesas(estado);
-    } catch {
-      setEstadoMesas(null);
+      return true;
+    } catch (loadError: unknown) {
+      console.error('Error cargando el resumen del estado de mesas:', loadError);
+      if (!silencioso) setEstadoMesas(null);
+      return false;
     } finally {
-      setCargandoEstado(false);
+      if (!silencioso) setCargandoEstado(false);
     }
+  };
+
+  const sincronizarMesas = async () => {
+    const [mesasActualizadas, resumenActualizado] = await Promise.all([
+      cargar(true),
+      cargarEstado(true),
+    ]);
+    setErrorSincronizacion(mesasActualizadas && resumenActualizado
+      ? null
+      : 'No fue posible actualizar las mesas. Se reintentará automáticamente.');
   };
 
   useEffect(() => {
     void cargar();
     void cargarEstado();
+    const intervalId = window.setInterval(() => {
+      void sincronizarMesas();
+    }, INTERVALO_ACTUALIZACION_MESAS_MS);
+
+    return () => window.clearInterval(intervalId);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [page, buscar, ambiente]);
 
@@ -328,19 +354,19 @@ export function MesasPage() {
             Gestión de Mesas y Ambientes
           </h1>
           <p className="mt-1 max-w-2xl text-sm text-[#333333]/70">
-            Mapa en vivo (solo lectura), ABM de mesas y configuración de ambientes.
+            Mapa, mesas y ambientes sincronizados automáticamente cada 5 segundos.
           </p>
         </div>
         <button
-          onClick={abrirNuevo}
-          className="flex shrink-0 items-center gap-2 rounded-xl bg-[#A61E22] px-5 py-2.5 text-sm font-semibold text-white shadow-md transition-all hover:bg-[#7F1518]"
-        >
-          <span className="material-symbols-outlined text-[18px]">add</span>
-          <span>Nueva Mesa</span>
+            onClick={abrirNuevo}
+            className="flex shrink-0 items-center gap-2 rounded-xl bg-[#A61E22] px-5 py-2.5 text-sm font-semibold text-white shadow-md transition-all hover:bg-[#7F1518]"
+          >
+            <span className="material-symbols-outlined text-[18px]">add</span>
+            <span>Nueva Mesa</span>
         </button>
       </div>
 
-      <div className="flex w-full max-w-md gap-1 rounded-xl bg-white p-1.5 shadow-sm">
+      <div className="flex w-full max-w-xl gap-1 overflow-x-auto rounded-xl bg-white p-1.5 shadow-sm">
         {(
           [
             { v: 'mapa', label: 'Mapa', icono: 'map' },
@@ -351,7 +377,7 @@ export function MesasPage() {
           <button
             key={t.v}
             onClick={() => setTab(t.v)}
-            className={`flex flex-1 cursor-pointer items-center justify-center gap-2 rounded-lg py-2 text-sm font-semibold transition-all ${
+            className={`flex flex-1 cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-lg py-2 text-sm font-semibold transition-all ${
               tab === t.v
                 ? 'bg-[#F5F5F5] text-[#A61E22] shadow-sm'
                 : 'text-[#333333]/60 hover:bg-[#F5F5F5] hover:text-[#333333]'
@@ -362,6 +388,12 @@ export function MesasPage() {
           </button>
         ))}
       </div>
+
+      {errorSincronizacion ? (
+        <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-800" role="status">
+          {errorSincronizacion}
+        </p>
+      ) : null}
 
       {/* Tarjetas de estado de mesas */}
       {cargandoEstado && !estadoMesas ? (

@@ -2,6 +2,12 @@ import { z } from 'zod';
 
 const estadoPreparacionSchema = z.enum(['P', 'L', 'A']);
 
+export const ubicacionPedidoQrSchema = z.object({
+  latitud: z.number().min(-90).max(90),
+  longitud: z.number().min(-180).max(180),
+  precisionMetros: z.number().min(0),
+}).strict();
+
 export const pedidoQuerySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(100).default(20),

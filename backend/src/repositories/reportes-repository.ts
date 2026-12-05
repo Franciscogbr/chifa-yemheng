@@ -145,18 +145,36 @@ interface ClienteFrecuenteRow {
   cliente: string;
 }
 
+type RelacionPostgrest<T> = T | T[] | null;
+
 interface PagoDetalleReporteRow {
   id_pago: number;
   id_venta: number;
   monto: number;
   referencia: string | null;
   f_pago: string;
-  metodo_pago: { n_metodopago: string }[] | null;
-  venta: {
+  metodo_pago: RelacionPostgrest<{ n_metodopago: string }>;
+  venta: RelacionPostgrest<{
     f_venta: string;
     tipodocumento: string;
     id_aperturacaja: number;
-  }[] | null;
+  }>;
+}
+
+export function mapPagoDetalleReporte(pago: PagoDetalleReporteRow) {
+  const metodo = Array.isArray(pago.metodo_pago) ? pago.metodo_pago[0] : pago.metodo_pago;
+  const venta = Array.isArray(pago.venta) ? pago.venta[0] : pago.venta;
+  return {
+    id: pago.id_pago,
+    ventaId: pago.id_venta,
+    fechaPago: pago.f_pago,
+    fechaVenta: venta?.f_venta ?? '',
+    tipoDocumento: venta?.tipodocumento.trim() ?? '',
+    aperturaId: venta?.id_aperturacaja ?? null,
+    metodoPago: metodo?.n_metodopago ?? 'Sin método',
+    monto: Number(pago.monto ?? 0),
+    referencia: pago.referencia,
+  };
 }
 
 interface DocumentoFiscalReporteRow {
@@ -967,17 +985,7 @@ export async function analisisComercial(q: ReportesAnalisisQuery) {
       responsable: venta.usuario?.[0]?.logeo ?? '—',
     })),
     estadoSunat: documentosSunat,
-    pagosPorOperacion: pagosDetalle.map((pago) => ({
-      id: pago.id_pago,
-      ventaId: pago.id_venta,
-      fechaPago: pago.f_pago,
-      fechaVenta: pago.venta?.[0]?.f_venta ?? '',
-      tipoDocumento: pago.venta?.[0]?.tipodocumento.trim() ?? '',
-      aperturaId: pago.venta?.[0]?.id_aperturacaja ?? null,
-      metodoPago: pago.metodo_pago?.[0]?.n_metodopago ?? 'Sin método',
-      monto: Number(pago.monto ?? 0),
-      referencia: pago.referencia,
-    })),
+    pagosPorOperacion: pagosDetalle.map(mapPagoDetalleReporte),
     reservasPorEstado: Array.from(reservasPorEstado, ([estado, cantidad]) => ({ estado, cantidad }))
       .sort((a, b) => a.estado.localeCompare(b.estado)),
     ventasPorTipoCliente: Array.from(tiposCliente.values())

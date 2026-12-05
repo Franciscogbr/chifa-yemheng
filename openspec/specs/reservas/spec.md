@@ -4,7 +4,7 @@
 
 - Frontend: AdminReservasPage con vista Lista/Calendario, KPIs y modales de registrar llegada/anular.
 - Backend: CRUD de reservas (listar, crear, registrar llegada, anular, reprogramar, disponibilidad).
-- DB: Tabla `reserva` con estados P/C/A/X/N, campo `adelanto`, relación con `mesa` y `cliente`.
+- DB: Tabla `reserva` con estados P/C/A/X/N y relación con `mesa` y `cliente`. El campo histórico `adelanto` se conserva para registros previos.
 - Permisos: `RES_VER`, `RES_CREAR`, `RES_ANULAR`, `RES_ATENDER`, `RES_REPROGRAMAR`.
 
 ## Endpoints (REST — `authGuard` + permisos correspondientes)
@@ -34,8 +34,7 @@ Cuerpo (JSON):
   "fecha": "2026-12-20",
   "hora": "20:00",
   "comensales": 4,
-  "observacion": "Cumpleaños",
-  "adelanto": 20
+  "observacion": "Cumpleaños"
 }
 ```
 
@@ -106,7 +105,7 @@ GET /api/v1/reservas/disponibilidad?fecha=2026-12-20&hora=20:00&comensales=4
 ## Esquemas (Zod)
 
 - `reservaQuerySchema`: `page`, `limit`, `fecha`, `mesaId`, `estado`.
-- `reservaCreateSchema`: `clienteId`, `mesaId` (elegida por el cliente), `fecha`, `hora`, `comensales`, `observacion`, `adelanto` (≥0).
+- `reservaCreateSchema`: `clienteId`, `mesaId` (elegida por el cliente), `fecha`, `hora`, `comensales`, `observacion`. Las reservas nuevas no cobran adelanto.
 - `reservaReprogramarSchema`: `fecha` (opcional), `hora` (opcional), `mesaId` (opcional), `comensales` (opcional), `observación` (opcional).
 - `disponibilidadQuerySchema`: `fecha`, `hora`, `mesaId` (opcional), `comensales` (def 1).
 
@@ -171,7 +170,6 @@ GET /api/v1/reservas/disponibilidad?fecha=2026-12-20&hora=20:00&comensales=4
 | **VU-RES-006** | Una mesa no puede asignarse a reservas separadas por menos de 135 minutos. | Disponibilidad y trigger de base de datos validan el intervalo y serializan asignaciones concurrentes. |
 | **VU-RES-007** | Crear una reserva válida cambia automáticamente su estado a `C`; solo el personal puede cambiarla a `A`. | `crearReserva` y la creación web fijan `situacion='C'`; `fn_registrar_llegada_reserva` requiere acceso de servicio y lo invoca la ruta protegida por `RES_ATENDER`. |
 | **VU-RES-009** | Una reserva anulada no puede reactivarse. | Una vez `situacion='X'`, no hay endpoint para revertir a `P`/`C`/`.` |
-| **BR-DER-053** | El adelanto de una reserva es opcional. Si se registra, se conserva su movimiento de caja con concepto `ADELANTO DE RESERVA`. | Al crear la reserva, si `adelanto > 0` y hay una caja abierta, inserta `MOVIMIENTO_CAJA` concepto `ADELANTO DE RESERVA`. |
 
 ## APIs Cliente
 
@@ -179,7 +177,7 @@ GET /api/v1/reservas/disponibilidad?fecha=2026-12-20&hora=20:00&comensales=4
 - `GET /api/v1/cliente/reservas/{id}/mesas` → devuelve las mesas disponibles únicamente después del registro de llegada y antes de abrir la comanda.
 - El titular activa la reserva desde el QR de la mesa solo después del registro de llegada del personal; el servidor valida la capacidad, estado de mesa y conflicto horario de forma atómica.
 - Si la mesa asignada está ocupada, el titular puede seleccionar una alternativa disponible. Los acompañantes pueden unirse a la comanda después de abrirse; el QR no les permite reclamar otra reserva.
-- `POST /api/v1/cliente/reservas` (body: `fecha`, `hora`, `comensales`, `mesaId`, `observacion`, `adelanto?`) → crea reserva `C` con mesa elegida y la tolerancia actual, asociada al cliente autenticado.
+- `POST /api/v1/cliente/reservas` (body: `fecha`, `hora`, `comensales`, `mesaId`, `observacion`) → crea reserva `C` sin adelanto, con mesa elegida y la tolerancia actual, asociada al cliente autenticado.
 - `GET /api/v1/cliente/reservas` → lista las reservas del cliente autenticado.
 
 ## Base de Datos
@@ -190,13 +188,7 @@ GET /api/v1/reservas/disponibilidad?fecha=2026-12-20&hora=20:00&comensales=4
 - `MESA` (id_mesa, numero, capacidad, id_estadomesa, ...). Estados: `1=LIBRE`, `2=OCUPADA`, `3=RESERVADA`, `4=POR COBRAR`, `5=FUERA DE SERVICIO`.
 - `CLIENTE`, `PERSONA`, `USUARIO` (relaciones de negocio).
 
-### Movimiento Caja (adevanto)
-
-- `MOVIMIENTO_CAJA` insertado cuando la reserva creada tiene `adelanto > 0` y hay una caja abierta:
-  - `concepto`: `ADELANTO DE RESERVA`.
-  - `signo`: `+` (ingreso).
-  - `monto`: valor del adelanto.
-  - `id_caja`: current open `apertura_caja`.
+Los adelantos existentes se conservan en el historial y en los comprobantes asociados; no se generan adelantos ni movimientos de caja nuevos al crear reservas.
 
 ## Criterios de Aceptación
 

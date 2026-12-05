@@ -434,8 +434,8 @@ export function ProductosPage() {
                   <tr className="bg-[#F5F5F5] text-[11px] tracking-wider text-[#333333]/60 uppercase">
                     <th className="w-16 px-4 py-3 text-center">Foto</th>
                     <th className="px-4 py-3">Nombre</th>
-                    <th className="px-4 py-3">Categoría</th>
                     <th className="px-4 py-3">Tipo</th>
+                    <th className="px-4 py-3">Categoría</th>
                     <th className="px-4 py-3">Clasificación</th>
                     <th className="px-4 py-3 text-right">Precio</th>
                     <th className="px-4 py-3">Stock</th>
@@ -470,12 +470,12 @@ export function ProductosPage() {
                           ID: {p.id}
                         </div>
                       </td>
+                      <td className="px-4 py-3">{etiquetaTipo(p.tipo)}</td>
                       <td className="px-4 py-3">
                         <span className="rounded-full bg-[#F2C94C]/30 px-2.5 py-1 text-[11px] font-bold">
                           {p.categoria || '—'}
                         </span>
                       </td>
-                      <td className="px-4 py-3">{etiquetaTipo(p.tipo)}</td>
                       <td className="px-4 py-3">
                         <span className="rounded-full bg-[#F5F5F5] px-2.5 py-1 text-[11px] font-bold">
                           {p.tipo === 'I' ? p.clasificacion ?? '—' : '—'}
@@ -571,7 +571,7 @@ export function ProductosPage() {
                   <div>
                     <h3 className="font-bold text-[#7F1518]">{p.nombre}</h3>
                     <p className="text-xs text-[#333333]/50">
-                      {p.categoria} · {etiquetaTipo(p.tipo)}
+                      {etiquetaTipo(p.tipo)} · {p.categoria}
                       {p.tipo !== 'I' ? ` · S/. ${p.precio.toFixed(2)}` : ''}
                     </p>
                     {p.tipo === 'I' && p.clasificacion && (
@@ -646,6 +646,20 @@ export function ProductosPage() {
                   />
                 </label>
                 <label className="flex flex-col gap-1.5">
+                  <span className="text-[11px] font-bold tracking-wider uppercase opacity-60">Tipo</span>
+                  <select
+                    value={form.tipo}
+                    onChange={(e) => cambiarTipo(e.target.value as TipoProducto)}
+                    className="rounded-lg bg-[#F5F5F5] px-3.5 py-2.5 text-sm outline-none"
+                  >
+                    {TIPOS.map((t) => (
+                      <option key={t.valor} value={t.valor}>
+                        {t.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="flex flex-col gap-1.5">
                   <span className="text-[11px] font-bold tracking-wider uppercase opacity-60">
                     Categoría <span className="text-[#A61E22]">*</span>
                   </span>
@@ -666,20 +680,6 @@ export function ProductosPage() {
                       No hay categorías activas asignadas a este tipo. Configúralas en Categorías.
                     </span>
                   )}
-                </label>
-                <label className="flex flex-col gap-1.5">
-                  <span className="text-[11px] font-bold tracking-wider uppercase opacity-60">Tipo</span>
-                  <select
-                    value={form.tipo}
-                    onChange={(e) => cambiarTipo(e.target.value as TipoProducto)}
-                    className="rounded-lg bg-[#F5F5F5] px-3.5 py-2.5 text-sm outline-none"
-                  >
-                    {TIPOS.map((t) => (
-                      <option key={t.valor} value={t.valor}>
-                        {t.label}
-                      </option>
-                    ))}
-                  </select>
                 </label>
                 {form.tipo === 'I' && (
                   <label className="flex flex-col gap-1.5">

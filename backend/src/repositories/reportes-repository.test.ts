@@ -9,7 +9,7 @@ vi.mock('../config/supabase.js', () => ({
   supabase: { from: mocks.from },
 }));
 
-import { comprobantesEmitidos } from './reportes-repository.js';
+import { comprobantesEmitidos, mapPagoDetalleReporte } from './reportes-repository.js';
 
 function makeBuilder(table: string) {
   const builder = {
@@ -58,5 +58,41 @@ describe('comprobantesEmitidos', () => {
       'Empresa Cliente S.A.C.',
       'Sin nombre registrado',
     ]);
+  });
+});
+
+describe('mapPagoDetalleReporte', () => {
+  const pago = {
+    id_pago: 144,
+    id_venta: 500,
+    monto: 18.5,
+    referencia: 'OP123',
+    f_pago: '2026-12-05T00:00:00.000Z',
+    metodo_pago: { n_metodopago: 'Yape' },
+    venta: {
+      f_venta: '2026-12-05T00:00:00.000Z',
+      tipodocumento: '03',
+      id_aperturacaja: 7,
+    },
+  };
+
+  it('resuelve las relaciones PostgREST cuando llegan como objetos', () => {
+    expect(mapPagoDetalleReporte(pago)).toMatchObject({
+      metodoPago: 'Yape',
+      tipoDocumento: '03',
+      aperturaId: 7,
+    });
+  });
+
+  it('mantiene compatibilidad si las relaciones llegan como arreglos', () => {
+    expect(mapPagoDetalleReporte({
+      ...pago,
+      metodo_pago: [pago.metodo_pago],
+      venta: [pago.venta],
+    })).toMatchObject({
+      metodoPago: 'Yape',
+      tipoDocumento: '03',
+      aperturaId: 7,
+    });
   });
 });

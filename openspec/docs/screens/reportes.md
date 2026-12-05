@@ -114,8 +114,6 @@ Pedidos
 
 Clientes
 
-Ticket Promedio
-
 Productos Vendidos
 ```
 
@@ -132,9 +130,6 @@ Pedidos:
 
 Clientes:
 1,240
-
-Ticket Promedio:
-S/. 48.45
 
 Productos:
 8,950
@@ -196,7 +191,7 @@ Tarjeta
 
 ---
 
-# Reportes Comerciales
+# Ventas y facturación
 
 ## Reporte de Ventas
 
@@ -220,34 +215,6 @@ Ventas por año
 Importe
 
 Cantidad
-
-Ticket Promedio
-```
-
----
-
-## Ventas por Canal
-
-Mostrar:
-
-```text
-Mesa
-
-Delivery
-
-Para Llevar
-```
-
----
-
-### Métricas
-
-```text
-Cantidad
-
-Total vendido
-
-Porcentaje participación
 ```
 
 ---
@@ -492,6 +459,12 @@ Arqueos
 
 Diferencias
 ```
+
+## Movimientos de Caja
+
+La columna «Registro» permite descargar el PDF interno generado para cada movimiento,
+con sus datos de fecha, caja, turno, tipo, concepto, medio de pago, monto y responsable.
+Si el movimiento tiene un archivo adjunto, también se ofrece como «Ver adjunto».
 
 ---
 

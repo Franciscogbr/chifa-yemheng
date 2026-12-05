@@ -102,6 +102,13 @@ Próxima reserva C + último pedido P/R/E.
 BR-ACC-044 (Gmail obligatorio), BR-INF-050 (identificación por correo).
 ```
 
+## Entrada por QR de mesa
+
+- Al elegir "Estoy en el local" o "Escanear QR de mesa", el inicio muestra un modal que invita a acercarse al local.
+- La cámara no se abre hasta que el cliente permita la ubicación y el backend confirme que está dentro del radio de pedidos QR.
+- Si deniega el permiso, se explica cómo activarlo y se ofrece reintentar. Si está fuera del radio, el modal le pide acercarse al local.
+- Esta comprobación previa corresponde al flujo del cliente; no obliga al personal administrativo a compartir su ubicación para usar escáneres.
+
 ---
 
 # APIs / BD / Auditoría
@@ -122,4 +129,12 @@ CLIENTE + PERSONA. Solo lectura. Sin auditoría salvo navegación.
 Given cliente logueado con Gmail
 When abre /cliente/inicio
 Then ve su nombre y 4 accesos
+```
+
+```gherkin
+Given el cliente elige escanear una mesa
+When todavía no ha permitido o no está cerca de la ubicación del local
+Then ve un modal explicativo y la cámara permanece cerrada
+When permite la ubicación y está dentro del radio
+Then se abre el escáner QR
 ```

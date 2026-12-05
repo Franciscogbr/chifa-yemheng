@@ -11,6 +11,8 @@ import { useReservasRefresco } from '../../../shared/hooks/useReservasRefresco';
 import { useCart } from '../../../contexts/CartContext';
 import { guardarModoCliente, marcarQrValidado } from '../auth/cliente-mode';
 import { limpiarVisitaSesion } from '../consumo/visita-session';
+import { verificarUbicacionPedidoQr } from '../mesa/qr-order-location';
+import { mensajeError } from '../../../shared/errors';
 
 import { API_URL } from '../../../lib/api-url';
 
@@ -186,6 +188,7 @@ export function ClienteReservasPage() {
       controller.abort();
     }, 15000);
     try {
+      const ubicacion = await verificarUbicacionPedidoQr(token);
       const response = await fetch(`${API_URL}/cliente/pedidos/reserva/atencion`, {
         method: 'POST',
         headers: {
@@ -197,6 +200,7 @@ export function ClienteReservasPage() {
           reservaId: seleccion.id,
           mesaId: seleccion.mesaId,
           canal: 'QR',
+          ubicacion,
         }),
       });
       const body = await response.json().catch(() => ({})) as { error?: string };
@@ -225,8 +229,14 @@ export function ClienteReservasPage() {
       marcarQrValidado();
       navigate('/cliente/menu');
     } catch (error) {
+      const codigo = error instanceof Error ? error.message : '';
+      const errorDeUbicacion = codigo.startsWith('UBICACION_')
+        || codigo === 'FUERA_DE_RANGO_QR'
+        || codigo === 'RADIO_PEDIDO_QR_NO_CONFIGURADO';
       const mensaje = tiempoAgotado
         ? 'El servidor tardó demasiado en responder. Revisa tu conexión e inténtalo nuevamente.'
+        : errorDeUbicacion
+          ? mensajeError(codigo)
         : error instanceof TypeError
           ? 'No se pudo conectar con el servidor. Revisa tu conexión e inténtalo nuevamente.'
           : error instanceof Error

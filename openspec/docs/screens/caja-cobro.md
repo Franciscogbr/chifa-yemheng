@@ -55,6 +55,10 @@ La pantalla es responsable de:
 - Liberar mesa.
 - Registrar auditoría.
 
+Los pagos digitales de delivery ya registrados aparecen en el historial de comprobantes.
+Caja recibe un aviso en el encabezado y puede marcarlo como leído; esta acción no vuelve
+a registrar ni modifica el pago.
+
 ---
 
 # Usuarios Objetivo

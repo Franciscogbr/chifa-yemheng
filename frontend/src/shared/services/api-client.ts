@@ -62,6 +62,15 @@ export interface DeliveryComprobante {
   }[];
 }
 
+export interface NotificacionPagoDigitalCaja {
+  idNotificacion: number;
+  idVenta: number;
+  idPedido: number;
+  metodoPago: string;
+  monto: number;
+  fechaPago: string;
+}
+
 /** Resuelve el JWT desde localStorage según el guard del endpoint (cliente vs staff/repartidor). */
 function resolveToken(endpoint: string): string | null {
   return localStorage.getItem(endpoint.startsWith('/cliente') ? CLIENT_TOKEN_KEY : STAFF_TOKEN_KEY);
@@ -434,6 +443,15 @@ class ApiClient {
     return this.request<{ id: number; estadoSolicitud: 'A' | 'R' }>(`/delivery/${deliveryId}/solicitud`, {
       method: 'PATCH',
       body: JSON.stringify({ decision }),
+    });
+  }
+  getNotificacionesPagoDigitalCaja() {
+    return this.request<NotificacionPagoDigitalCaja[]>('/caja/notificaciones/pagos-digitales');
+  }
+
+  marcarNotificacionPagoDigitalCajaLeida(id: number) {
+    return this.request<void>(`/caja/notificaciones/pagos-digitales/${id}/leida`, {
+      method: 'PATCH',
     });
   }
 }

@@ -12,6 +12,7 @@ import {
   marcarQrValidado,
 } from '../auth/cliente-mode';
 import { guardarQrMesa, limpiarVisitaSesion } from '../consumo/visita-session';
+import { verificarUbicacionPedidoQr } from './qr-order-location';
 import { mensajeError } from '../../../shared/errors';
 
 import { API_URL } from '../../../lib/api-url';
@@ -100,7 +101,10 @@ export default function MesaQrPage() {
   const reservaAtencionValida = Number.isSafeInteger(reservaAtencionId) && reservaAtencionId > 0;
   const [mesa, setMesa] = useState<MesaInfo | null>(null);
   const [err, setErr] = useState<string>('');
+  const [errorUbicacionQr, setErrorUbicacionQr] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [ubicacionQrValidada, setUbicacionQrValidada] = useState(false);
+  const [reintentarUbicacion, setReintentarUbicacion] = useState(0);
   const [mesaReservada, setMesaReservada] = useState(false);
   const [mensajeMesaReservada, setMensajeMesaReservada] = useState<string | null>(null);
   const [scannerMesaAbierto, setScannerMesaAbierto] = useState(false);
@@ -111,8 +115,13 @@ export default function MesaQrPage() {
   const [reintentoAtencion, setReintentoAtencion] = useState(0);
 
   const abrirMenuMesa = useCallback((mesaEscaneada: MesaInfo, reservaSeleccionada: number | null = null) => {
+    if (!cliente || !token) {
+      navigate(`/cliente/login?mesa=${encodeURIComponent(id ?? '')}`);
+      return;
+    }
+
     limpiarVisitaSesion(cliente?.id);
-    if (cliente?.id != null && mesaEscaneada.qr) {
+    if (mesaEscaneada.qr) {
       guardarQrMesa(cliente.id, String(mesaEscaneada.id), mesaEscaneada.qr);
     }
     setMesaId(String(mesaEscaneada.id));
@@ -120,7 +129,7 @@ export default function MesaQrPage() {
     marcarQrValidado();
     guardarModoCliente('local');
     navigate('/cliente/menu');
-  }, [cliente?.id, navigate, setMesaId, setReservaId]);
+  }, [cliente?.id, id, navigate, setMesaId, setReservaId, token]);
 
   useEffect(() => {
     if (!id) {
@@ -131,6 +140,8 @@ export default function MesaQrPage() {
     let cancelado = false;
     setLoading(true);
     setErr('');
+    setErrorUbicacionQr(false);
+    setUbicacionQrValidada(false);
     setMesaReservada(false);
     setMensajeMesaReservada(null);
 
@@ -144,6 +155,11 @@ export default function MesaQrPage() {
 
         if (cancelado) return;
 
+        const ubicacionQr = cliente && token
+          ? await verificarUbicacionPedidoQr(token)
+          : undefined;
+        if (cancelado) return;
+        setUbicacionQrValidada(Boolean(ubicacionQr));
         setMesa(data);
 
         if (reservaAtencionValida) {
@@ -160,13 +176,14 @@ export default function MesaQrPage() {
             setMesaReservada(true);
           } else {
             const unirseComanda = async () => {
+              if (!ubicacionQr) throw new Error('UBICACION_REQUERIDA');
               const joinResponse = await fetch(`${API_URL}/cliente/pedidos/reserva/unirse-qr`, {
                 method: 'POST',
                 headers: {
                   'Content-Type': 'application/json',
                   Authorization: `Bearer ${token}`,
                 },
-                body: JSON.stringify({ mesaId: data.id }),
+                body: JSON.stringify({ mesaId: data.id, ubicacion: ubicacionQr }),
               });
               const joinBody = await joinResponse.json().catch(() => ({})) as {
                 error?: string;
@@ -240,6 +257,7 @@ export default function MesaQrPage() {
                   mesaId: data.id,
                   reservaId: reservaPropia.id_reserva,
                   canal: 'QR',
+                  ubicacion: ubicacionQr,
                 }),
               });
               const atencionBody = await atencionResponse.json().catch(() => ({})) as RespuestaAtencion;
@@ -265,8 +283,15 @@ export default function MesaQrPage() {
           abrirMenuMesa(data);
         }
       })
-      .catch((err) => {
-        setErr(mensajeError(err.error) || 'Error al cargar la mesa. Inténtalo de nuevo.');
+      .catch((error: unknown) => {
+        const codigo = error instanceof Error ? error.message : '';
+        const ubicacionRequerida = codigo.startsWith('UBICACION_')
+          || codigo === 'FUERA_DE_RANGO_QR'
+          || codigo === 'RADIO_PEDIDO_QR_NO_CONFIGURADO';
+        setErrorUbicacionQr(ubicacionRequerida);
+        setErr(ubicacionRequerida
+          ? mensajeError(codigo)
+          : 'Error al cargar la mesa. Inténtalo de nuevo.');
       })
       .finally(() => {
         if (!cancelado) setLoading(false);
@@ -274,7 +299,7 @@ export default function MesaQrPage() {
     return () => {
       cancelado = true;
     };
-  }, [abrirMenuMesa, id, cliente, navigate, reservaAtencionValida, setMesaId, setReservaId, token]);
+  }, [abrirMenuMesa, id, cliente, navigate, reintentarUbicacion, reservaAtencionValida, setMesaId, setReservaId, token]);
 
   useEffect(() => {
     if (!reservaAtencionValida) return;
@@ -282,6 +307,7 @@ export default function MesaQrPage() {
       setErrorAtencion('Inicia sesión con la cuenta asociada a esta reserva para consultar la solicitud.');
       return;
     }
+    if (!ubicacionQrValidada) return;
 
     let cancelado = false;
     let temporizador: number | undefined;
@@ -335,10 +361,26 @@ export default function MesaQrPage() {
       cancelado = true;
       if (temporizador !== undefined) window.clearTimeout(temporizador);
     };
-  }, [cliente, navigate, reintentoAtencion, reservaAtencionId, reservaAtencionValida, token]);
+  }, [cliente, navigate, reintentoAtencion, reservaAtencionId, reservaAtencionValida, token, ubicacionQrValidada]);
 
   if (loading) {
-    return <Loading text="Identificando tu mesa…" />;
+    return <Loading text="Verificando la mesa y tu cercanía al local…" />;
+  }
+  if (errorUbicacionQr) {
+    return (
+      <div style={{ padding: 24, maxWidth: 420, margin: '0 auto' }}>
+        <div style={{ padding: 24, textAlign: 'center' }}>
+          <p role="alert" style={{ color: '#b42318', fontWeight: 600 }}>{err}</p>
+          <button
+            type="button"
+            onClick={() => setReintentarUbicacion((value) => value + 1)}
+            style={{ marginTop: 16 }}
+          >
+            Reintentar verificación
+          </button>
+        </div>
+      </div>
+    );
   }
   if (reservaAtencionValida) {
     return (

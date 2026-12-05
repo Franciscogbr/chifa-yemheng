@@ -48,14 +48,12 @@ Solicitar reserva online que nace Pendiente sin mesa.
 Permite:
 
 - Elegir fecha/hora, N personas, observación.
-- Dejar adelanto opcional solo digital.
 - Enviar → `P sin mesa` y seguir estado hasta confirmación staff.
 - Cancelar pendiente propia.
 
 No permite:
 
 - Elegir mesa (la asigna staff con `SAL_RESERVA`).
-- Pagar adelanto en efectivo a distancia.
 - Confirmarse sola.
 
 ---
@@ -65,8 +63,6 @@ No permite:
 ```text
 ┌─────────────────────────────────────────────┐
 │ Form (fecha, hora, personas, obs.)          │
-├─────────────────────────────────────────────┤
-│ Adelanto opcional (solo digital)            │
 ├─────────────────────────────────────────────┤
 │ [Solicitar reserva]                         │
 └─────────────────────────────────────────────┘
@@ -97,19 +93,10 @@ Textarea (ej. cumpleaños, tronas).
 
 ---
 
-# Sección 2: Adelanto Opcional
-
-```text
-Monto (default 0) + método único digital
-(Yape/Plin/tarjeta/transferencia, nunca efectivo).
-Concepto ADELANTO DE RESERVA → MOVIMIENTO_CAJA digital
-(suma Total_Ingresos, no Monto_Sistema).
-```
-
 BR:
 
 ```text
-BR-DER-053.
+Las reservas nuevas no permiten adelantos.
 ```
 
 ---
@@ -135,13 +122,6 @@ usuario AUTOSERVICIO). Solo personal con SAL_RESERVA la confirma
 asignando mesa libre → RESERVADA.
 ```
 
-## BR-DER-053
-
-```text
-Adelanto opcional; online solo pago único digital
-(concepto ADELANTO DE RESERVA).
-```
-
 > Compatibilidad: el legado citaba validaciones de cliente/personas
 > que hoy viven como VU-RES-001 en `reservas.md`; aquí ya cumplidas
 > por Gmail obligatorio + validación personas > 0.
@@ -160,7 +140,7 @@ CLIENTE + Gmail. Sin Gmail → login-cliente.md.
 
 ```http
 POST /api/cliente/reservas
-Body: { fReserva, nPersonas, observacion?, adelanto?, metodoDigital? }
+Body: { fReserva, nPersonas, observacion? }
 Response: { idReserva, situacion: P }
 
 PATCH /api/cliente/reservas/{id}/anular (solo P propia)
@@ -172,10 +152,11 @@ PATCH /api/cliente/reservas/{id}/anular (solo P propia)
 
 ```text
 RESERVA (ID_Cliente NOT NULL=yo, ID_Mesa NULL, ID_Usuario=AUTOSERVICIO,
-F_Reserva, N_Personas default 2, Adelanto, Situacion P/C/A/X, Observacion)
+F_Reserva, N_Personas default 2, campo histórico Adelanto, Situacion P/C/A/X, Observacion)
 CLIENTE / MESA (solo lectura desocupadas para info, no elección)
-MOVIMIENTO_CAJA (adelanto digital) + APERTURA_CAJA (turno abierto)
 ```
+
+Las reservas nuevas no admiten adelanto; el campo y los movimientos anteriores se conservan solo para historial contable.
 
 ---
 
@@ -213,9 +194,9 @@ Then se crea P sin mesa
 ## Escenario 2
 
 ```gherkin
-Given adelanto online
-When elige efectivo
-Then el sistema rechaza (solo digital)
+Given un cliente envía una reserva
+When completa los datos requeridos
+Then no se solicita ni se cobra adelanto
 ```
 
 ---

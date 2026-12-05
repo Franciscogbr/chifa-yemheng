@@ -49,6 +49,7 @@ Administrar los ambientes y mesas del restaurante.
 
 Permite:
 
+- Consultar y configurar el radio para pedidos QR.
 - Registrar ambientes.
 - Registrar mesas.
 - Configurar capacidad.
@@ -60,6 +61,12 @@ Permite:
   - Comandas
   - Reservas
   - QR de autoservicio
+
+---
+
+# Pestañas
+
+La pantalla `/admin/mesas` contiene las pestañas **Mapa**, **Mesas** y **Ambientes**. El estado de las mesas, su ocupación y los indicadores se sincronizan automáticamente cada 5 segundos mientras la pantalla está abierta. La configuración de ubicación, tarifas de delivery y radio QR se administra en **Parámetros**.
 
 ---
 

@@ -478,19 +478,19 @@ export function EntregaDetallePage() {
                 <div className="space-y-4">
                   <div className="flex flex-col gap-2">
                     <label className="flex flex-col gap-1">
-                      <span className="text-xs font-bold uppercase opacity-60">Monto cobrado *</span>
+                      <span className="text-xs font-bold uppercase opacity-60">Monto total por cobrar *</span>
                       <NumericInput
                         step="0.01"
                         min="0"
                         value={formVenta.monto}
-                        onChange={(e) => setFormVenta({ ...formVenta, monto: Number(e.target.value) || 0 })}
-                        className="rounded-lg bg-gray-50 px-3 py-2 text-sm"
-                        placeholder="0.00"
+                        readOnly
+                        aria-readonly="true"
+                        className="cursor-not-allowed rounded-lg bg-gray-100 px-3 py-2 text-sm"
                         required
                       />
                     </label>
                     <p className="text-[10px] text-gray-500">
-                      Monto sugerido: {fmtPEN(entrega?.montoPorCobrar ?? entrega?.totalPedido ?? 0)}
+                      El importe corresponde al saldo total pendiente y no se puede modificar.
                     </p>
                   </div>
                   <div className="flex flex-col gap-2">
@@ -511,21 +511,23 @@ export function EntregaDetallePage() {
                       </select>
                     </label>
                   </div>
-                  <div className="flex flex-col gap-2">
-                    <label className="flex flex-col gap-1">
-                      <span className="text-xs font-bold uppercase opacity-60">Referencia</span>
-                      <input
-                        type="text"
-                        value={formVenta.referencia}
-                        onChange={(e) => setFormVenta({ ...formVenta, referencia: e.target.value })}
-                        className="rounded-lg bg-gray-50 px-3 py-2 text-sm"
-                        placeholder="Nro. operación (obligatorio para Yape/Plin/Tarjeta/Transferencia)"
-                      />
-                    </label>
-                    {METODOS_CON_REFERENCIA.has(formVenta.metodoPago) && !formVenta.referencia.trim() && (
-                      <p className="text-[10px] text-[#DC2626]">La referencia es obligatoria para este método.</p>
-                    )}
-                  </div>
+                  {METODOS_CON_REFERENCIA.has(formVenta.metodoPago) && (
+                    <div className="flex flex-col gap-2">
+                      <label className="flex flex-col gap-1">
+                        <span className="text-xs font-bold uppercase opacity-60">Referencia</span>
+                        <input
+                          type="text"
+                          value={formVenta.referencia}
+                          onChange={(e) => setFormVenta({ ...formVenta, referencia: e.target.value })}
+                          className="rounded-lg bg-gray-50 px-3 py-2 text-sm"
+                          placeholder="Nro. operación (obligatorio para Yape/Plin/Tarjeta/Transferencia)"
+                        />
+                      </label>
+                      {!formVenta.referencia.trim() && (
+                        <p className="text-[10px] text-[#DC2626]">La referencia es obligatoria para este método.</p>
+                      )}
+                    </div>
+                  )}
                 </div>
                 <div className="flex justify-end gap-3 mt-6">
                   <button

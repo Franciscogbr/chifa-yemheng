@@ -105,7 +105,7 @@ Cada regla tiene un identificador `BR-{dominio}-{number}`. La columna "Implement
 | BR-DER-033 | Costo de envío = asignado manualmente según el distrito/zona al registrar el delivery (sugerido por la app). | PEDIDO_DELIVERY.Costo_Envio |
 | BR-DER-034 | Tiempo de preparación = F_Atencion − F_Solicitud; tiempo de espera = ahora − F_Solicitud (no se almacena, se calcula). | DETALLE_PEDIDO / VW_COMANDA_COCINA |
 | BR-DER-056 | Al emitir la NC: `VENTA.Anulada='S'` y egreso en caja (concepto `DEVOLUCION A CLIENTE`) por el total devuelto; el egreso reduce `Monto_Sistema` solo si fue en efectivo. | USP_ANULAR_VENTA_CON_NC |
-| BR-DER-053 | El **adelanto** de una reserva es **opcional**. En la reserva online solo se admite pago **único digital** (nunca efectivo a distancia) y se registra con concepto `ADELANTO DE RESERVA`. | App + MOVIMIENTO_CAJA (pago digital) |
+| BR-DER-053 | Las reservas nuevas no requieren ni aceptan adelanto; los adelantos existentes se conservan como historial contable. | App de reservas + datos históricos |
 
 ### 2.4 Reglas de acción y autorización (comportamiento)
 
@@ -162,7 +162,7 @@ Cada regla tiene un identificador `BR-{dominio}-{number}`. La columna "Implement
 - Una reserva se registra por **tres canales**: **presencial** (en el local), **telefónica** u **online** (app con login Gmail obligatorio).
 - La reserva **online nace Pendiente (P) sin mesa asignada** (`ID_Mesa NULL`, usuario interno AUTOSERVICIO) (BR-RES-052).
 - El personal con permiso `SAL_RESERVA` **confirma** la reserva **asignando una mesa libre**; la mesa pasa a **RESERVADA** y queda bloqueada para el horario reservado (BR-RES-052, BR-ACC-037).
-- El **adelanto** es **opcional** y, en online, solo **pago único digital** (concepto `ADELANTO DE RESERVA`); se cruza con la cuenta al facturar (BR-DER-053).
+- Las reservas nuevas no cobran adelanto; los adelantos existentes se mantienen para preservar el historial contable (BR-DER-053).
 - Al llegar el cliente con reserva confirmada, pasa directo a su mesa (sigue al Tramo 1).
 
 ### Tramo 1 — Llegada del cliente y mesa
@@ -173,6 +173,7 @@ Cada regla tiene un identificador `BR-{dominio}-{number}`. La columna "Implement
 ### Tramo 2 — Abrir comanda (QR) · Comanda compartida por mesa
 - El cliente escanea el QR de una mesa.
 - El sistema valida el login Gmail obligatorio.
+- Para abrir o agregar productos a una comanda QR, el cliente debe permitir el acceso a su ubicación; el backend exige que la precisión GPS confirme que está dentro del radio `configuracion_negocio.radio_pedido_qr_metros` desde `configuracion_negocio.lat_local/lng_local`. El radio se configura en el modal de pedidos QR de la pantalla Parámetros, es independiente de la cobertura de delivery y acepta de 1 a 5000 metros (por defecto, 40). Sin permiso, con ubicación imprecisa, radio inválido o sin coordenadas del local, rechaza la operación. Las coordenadas del cliente no se almacenan.
 - El sistema identifica la mesa asociada al QR.
 - Si la mesa no posee una comanda activa (BR-ACC-048):
     - se crea una nueva comanda;

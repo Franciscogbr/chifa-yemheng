@@ -8,7 +8,6 @@ import {
   capacidadMaximaMesaActivaService,
   disponibilidadService,
   obtenerConfiguracionReservasService,
-  registrarAdelantoReservaService,
 } from '../services/reservas-service.js';
 import { validarFechaHoraReserva } from '../utils/reserva-validation.js';
 import { getPc } from '../utils/auditoria.js';
@@ -60,13 +59,12 @@ export async function postClienteReserva(req: Request, res: Response): Promise<v
   const pc = getPc(req);
 
   // Validar campos del body
-  const { fecha, hora, comensales, mesaId, observacion, adelanto } = req.body as {
+  const { fecha, hora, comensales, mesaId, observacion } = req.body as {
     fecha?: string;
     hora?: string;
     comensales?: number;
     mesaId?: number;
     observacion?: string;
-    adelanto?: number;
   };
   if (typeof fecha !== 'string' || typeof hora !== 'string') {
     res.status(400).json({ error: 'FECHA_HORA_INVALIDAS' });
@@ -80,7 +78,6 @@ export async function postClienteReserva(req: Request, res: Response): Promise<v
   if (
     (comensales !== undefined && (!Number.isInteger(comensales) || comensales < 1)) ||
     (mesaId !== undefined && (!Number.isInteger(mesaId) || mesaId < 1)) ||
-    (adelanto !== undefined && (typeof adelanto !== 'number' || !Number.isFinite(adelanto) || adelanto < 0)) ||
     (observacion !== undefined && (typeof observacion !== 'string' || observacion.length > 200))
   ) {
     res.status(400).json({ error: 'DATOS_RESERVA_INVALIDOS' });
@@ -138,7 +135,7 @@ export async function postClienteReserva(req: Request, res: Response): Promise<v
       id_usuario: AUTOSERVICIO_USUARIO_ID,
       f_reserva: `${fecha}T${hora}:00`,
       n_personas: numeroComensales,
-      adelanto: adelanto ?? 0,
+      adelanto: 0,
       tolerancia_llegada_minutos: toleranciaLlegadaMinutos,
       observacion: observacion ?? null,
       origen: 'WEB',
@@ -153,7 +150,6 @@ export async function postClienteReserva(req: Request, res: Response): Promise<v
     .select()
     .single();
   if (error) { res.status(500).json({ error: 'DB_CREATE_FAIL', details: error.message }); return; }
-  await registrarAdelantoReservaService(adelanto ?? 0, email, pc);
   res.status(201).json(data as Reserva);
 }
 

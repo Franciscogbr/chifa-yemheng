@@ -136,7 +136,7 @@ export async function crearReserva(input: ReservaCreate, usuarioId: number, usuc
       id_usuario: usuarioId,
       f_reserva: `${input.fecha.slice(0, 10)}T${input.hora.slice(0, 5)}:00`,
       n_personas: input.comensales,
-      adelanto: input.adelanto ?? 0,
+      adelanto: 0,
       tolerancia_llegada_minutos: configuracion.toleranciaLlegadaMinutos,
       observacion: input.observacion || null,
       situacion: 'C',
@@ -145,7 +145,6 @@ export async function crearReserva(input: ReservaCreate, usuarioId: number, usuc
     .select(SELECT)
     .single();
   if (error) throw new Error(`DB_CREATE_FAIL: ${error.message}`);
-  await registrarAdelantoReserva(input.adelanto ?? 0, usucre, pc);
   return mapRow(data as unknown as ReservaRow);
 }
 
@@ -177,33 +176,6 @@ export async function actualizarConfiguracionReservas(
   if (error) throw new Error(`DB_UPDATE_FAIL: ${error.message}`);
   if (!data) throw new Error('RESERVA_CONFIGURACION_NO_DISPONIBLE');
   return { toleranciaLlegadaMinutos: Number(data.tolerancia_llegada_minutos) };
-}
-
-export async function registrarAdelantoReserva(monto: number, usuario: string, pc = ''): Promise<void> {
-  if (monto <= 0) return;
-
-  const { data: caja, error: cajaError } = await supabase
-    .from('apertura_caja')
-    .select('id_caja')
-    .eq('estado', 'A')
-    .order('feccre', { ascending: false })
-    .maybeSingle();
-  if (cajaError) throw new Error(`DB_GET_FAIL: ${cajaError.message}`);
-  if (!caja) return;
-
-  const { error } = await supabase.from('movimiento_caja').insert({
-    id_caja: caja.id_caja,
-    concepto: 'ADELANTO DE RESERVA',
-    signo: '+',
-    monto,
-    usucre: usuario,
-    pccre: pc || null,
-    feccre: new Date().toISOString(),
-    usumod: '',
-    pcmod: null,
-    fecmod: null,
-  });
-  if (error) throw new Error(`DB_CREATE_FAIL: ${error.message}`);
 }
 
 export async function atenderReserva(

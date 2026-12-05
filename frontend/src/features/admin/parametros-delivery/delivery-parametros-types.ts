@@ -3,6 +3,7 @@ export interface ParametrosNegocio {
   lngLocal: number | null;
   direccionLocal: string | null;
   radioCoberturaKm: number | null;
+  radioPedidoQrMetros: number | null;
 }
 
 export interface TarifaDistrito {

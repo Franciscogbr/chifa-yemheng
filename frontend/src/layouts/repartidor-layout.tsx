@@ -2,6 +2,7 @@ import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../features/auth/login/auth-context';
 import { useState } from 'react';
 import { Bike, LogOut, WalletCards } from 'lucide-react';
+import { ManualUsuarioHelp } from '../components/manual-usuario-help';
 
 type RepartidorNavLink = { to: string; label: string; icon: typeof Bike };
 
@@ -112,6 +113,7 @@ export default function RepartidorLayout() {
           </div>
         </div>
       )}
+      <ManualUsuarioHelp />
     </div>
   );
 }

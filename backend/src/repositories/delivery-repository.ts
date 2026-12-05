@@ -44,6 +44,7 @@ interface ConfiguracionNegocioRow {
   lng_local: number | null;
   direccion_local: string | null;
   radio_cobertura_km: number | null;
+  radio_pedido_qr_metros: number | null;
 }
 
 const SELECT = 'id_pedidodelivery, id_pedido, id_distrito, distrito(d_distrito), direccion_entrega, referencia, telefono_contacto, id_empleado, repartidor:empleado(persona(nombre, ap_paterno)), costo_envio, costo_envio_confirmado, situacion, estado_solicitud, feccre, f_salida, f_entrega, lat_cliente, lng_cliente, lat_repartidor, lng_repartidor, f_ubicacion, pedido:pedido!inner(total)';
@@ -374,6 +375,7 @@ export interface ParametrosNegocioResult {
   lngLocal: number | null;
   direccionLocal: string | null;
   radioCoberturaKm: number | null;
+  radioPedidoQrMetros: number | null;
 }
 
 export interface TarifaDistritoResult {
@@ -387,7 +389,7 @@ export interface TarifaDistritoResult {
 export async function getParametrosNegocio(): Promise<ParametrosNegocioResult> {
   const { data, error } = await supabase
     .from('configuracion_negocio')
-    .select('lat_local, lng_local, direccion_local, radio_cobertura_km')
+    .select('lat_local, lng_local, direccion_local, radio_cobertura_km, radio_pedido_qr_metros')
     .eq('id', 1)
     .maybeSingle();
   if (error) throw new Error(`DB_CONFIG_FAIL: ${error.message}`);
@@ -397,6 +399,7 @@ export async function getParametrosNegocio(): Promise<ParametrosNegocioResult> {
     lngLocal: c?.lng_local ?? null,
     direccionLocal: c?.direccion_local ?? null,
     radioCoberturaKm: c?.radio_cobertura_km ?? null,
+    radioPedidoQrMetros: c?.radio_pedido_qr_metros ?? null,
   };
 }
 
@@ -406,6 +409,7 @@ export async function upsertParametrosNegocio(input: ParametrosNegocioUpdate, us
   if (input.lngLocal !== undefined) patch['lng_local'] = input.lngLocal;
   if (input.direccionLocal !== undefined) patch['direccion_local'] = input.direccionLocal;
   if (input.radioCoberturaKm !== undefined) patch['radio_cobertura_km'] = input.radioCoberturaKm;
+  if (input.radioPedidoQrMetros !== undefined) patch['radio_pedido_qr_metros'] = input.radioPedidoQrMetros;
   const { error } = await supabase.from('configuracion_negocio').update(patch).eq('id', 1);
   if (error) throw new Error(`DB_UPDATE_FAIL: ${error.message}`);
   return getParametrosNegocio();
@@ -415,6 +419,7 @@ export async function listarTarifasDistrito(): Promise<TarifaDistritoResult[]> {
   const { data, error } = await supabase
     .from('distrito')
     .select('id_distrito, d_distrito, costo_base, radio_km, recargo_km')
+    .eq('estado', 'A')
     .order('d_distrito', { ascending: true });
   if (error) throw new Error(`DB_LIST_FAIL: ${error.message}`);
   return ((data ?? []) as unknown as DistritoGPSRow[]).map((r) => ({

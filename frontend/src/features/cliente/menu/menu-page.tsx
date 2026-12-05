@@ -6,6 +6,7 @@ import { useCart } from '../../../contexts/CartContext';
 import { QrScannerModal } from '../../../components/QrScannerModal';
 import { useClienteAuth } from '../auth/cliente-auth-context';
 import { useModoCliente } from '../auth/cliente-mode';
+import { obtenerUbicacionPedidoQr } from '../mesa/qr-order-location';
 import {
   guardarPedidoMesa,
   guardarVisitaSesion,
@@ -14,6 +15,7 @@ import {
 } from '../consumo/visita-session';
 
 import { API_URL } from '../../../lib/api-url';
+import { mensajeError } from '../../../shared/errors';
 
 interface ProductoApi {
   id: number;
@@ -82,10 +84,12 @@ export function ClienteMenuPage() {
   const [productos, setProductos] = useState<ProductoApi[]>([]);
   const [combos, setCombos] = useState<ComboApi[]>([]);
   const [comboError, setComboError] = useState(false);
+  const [cargandoCombos, setCargandoCombos] = useState(true);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [cat, setCat] = useState<string>('');
   const [q, setQ] = useState('');
+  const [seccionCarta, setSeccionCarta] = useState<'general' | 'combos'>('general');
   const [scannerOpen, setScannerOpen] = useState(false);
   const [ultimoAgregado, setUltimoAgregado] = useState('');
   const [loginPromptVisible, setLoginPromptVisible] = useState(false);
@@ -93,6 +97,7 @@ export function ClienteMenuPage() {
   const [horaActual, setHoraActual] = useState(Date.now());
   const [mesaPresenciaConfirmada, setMesaPresenciaConfirmada] = useState<string | null>(null);
   const [errorPresencia, setErrorPresencia] = useState<string | null>(null);
+  const [reintentarUbicacion, setReintentarUbicacion] = useState(0);
   const presenciaPreparada = !requierePresencia || mesaPresenciaConfirmada === clavePresenciaMesa;
   const loginPromptTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -117,65 +122,74 @@ export function ClienteMenuPage() {
 
     const controller = new AbortController();
     setErrorPresencia(null);
-    void fetch(`${API_URL}/cliente/pedidos`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-      body: JSON.stringify({
-        tipo: 1,
-        mesa: Number(mesaActual),
-        ...(reservaId == null ? {} : { reservaId }),
-        comensales: 1,
-      }),
-      signal: controller.signal,
-    }).then(async (response) => {
-      const body = await response.json().catch(() => null) as { id?: number; error?: string } | null;
-      if (controller.signal.aborted) return;
-      if (response.status === 401) {
-        setErrorPresencia('Inicia sesión nuevamente para registrar tu presencia en la mesa.');
-        return;
-      }
-      if (
-        !response.ok ||
-        !body ||
-        typeof body.id !== 'number' ||
-        !Number.isSafeInteger(body.id) ||
-        body.id <= 0
-      ) {
-        const mensaje = body?.error === 'PARTICIPANTE_RETIRADO'
-          ? 'Tu sesión en esta mesa ya terminó. Escanea otra mesa para iniciar una nueva visita.'
-          : body?.error === 'MESA_POR_COBRAR'
-            ? 'Esta mesa está esperando el cobro. Escanea otra mesa disponible.'
-            : body?.error ?? 'No se pudo registrar tu presencia en la mesa.';
-        setErrorPresencia(mensaje);
-        return;
-      }
+    void (async () => {
+      try {
+        const ubicacion = await obtenerUbicacionPedidoQr();
+        if (controller.signal.aborted) return;
+        const response = await fetch(`${API_URL}/cliente/pedidos`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+          body: JSON.stringify({
+            tipo: 1,
+            mesa: Number(mesaActual),
+            ...(reservaId == null ? {} : { reservaId }),
+            comensales: 1,
+            ubicacion,
+          }),
+          signal: controller.signal,
+        });
+        const body = await response.json().catch(() => null) as { id?: number; error?: string } | null;
+        if (controller.signal.aborted) return;
+        if (response.status === 401) {
+          setErrorPresencia('Inicia sesión nuevamente para registrar tu presencia en la mesa.');
+          return;
+        }
+        if (
+          !response.ok ||
+          !body ||
+          typeof body.id !== 'number' ||
+          !Number.isSafeInteger(body.id) ||
+          body.id <= 0
+        ) {
+          const mensaje = body?.error === 'PARTICIPANTE_RETIRADO'
+            ? 'Tu sesión en esta mesa ya terminó. Escanea otra mesa para iniciar una nueva visita.'
+            : body?.error === 'MESA_POR_COBRAR'
+              ? 'Esta mesa está esperando el cobro. Escanea otra mesa disponible.'
+              : body?.error
+                ? mensajeError(body.error)
+                : 'No se pudo registrar tu presencia en la mesa.';
+          setErrorPresencia(mensaje);
+          return;
+        }
 
-      const visitaActual = leerVisitaSesion(clienteId);
-      const visitaDeEstaMesa = visitaActual?.mesaId === mesaActual ? visitaActual : null;
-      guardarPedidoMesa(clienteId, mesaActual, body.id);
-      guardarVisitaSesion({
-        clienteId,
-        mesaId: mesaActual,
-        pedidoId: body.id,
-        ventaId: null,
-        montoPagado: 0,
-        estado: 'ACTIVA',
-        cuentaSolicitada: visitaDeEstaMesa?.cuentaSolicitada ?? false,
-        pedidoFinalizado: visitaDeEstaMesa?.pedidoFinalizado ?? false,
-        mesaQr: leerQrMesa(clienteId, mesaActual) ?? undefined,
-      });
-      setMesaPresenciaConfirmada(`${clienteId}:${mesaActual}`);
-    }).catch((error: unknown) => {
-      if (controller.signal.aborted) return;
-      setErrorPresencia(
-        error instanceof Error
-          ? 'No se pudo confirmar tu presencia en la mesa. Revisa tu conexión e inténtalo nuevamente.'
-          : 'No se pudo confirmar tu presencia en la mesa.',
-      );
-    });
+        const visitaActual = leerVisitaSesion(clienteId);
+        const visitaDeEstaMesa = visitaActual?.mesaId === mesaActual ? visitaActual : null;
+        guardarPedidoMesa(clienteId, mesaActual, body.id);
+        guardarVisitaSesion({
+          clienteId,
+          mesaId: mesaActual,
+          pedidoId: body.id,
+          ventaId: null,
+          montoPagado: 0,
+          estado: 'ACTIVA',
+          cuentaSolicitada: visitaDeEstaMesa?.cuentaSolicitada ?? false,
+          pedidoFinalizado: visitaDeEstaMesa?.pedidoFinalizado ?? false,
+          mesaQr: leerQrMesa(clienteId, mesaActual) ?? undefined,
+        });
+        setMesaPresenciaConfirmada(`${clienteId}:${mesaActual}`);
+      } catch (error: unknown) {
+        if (controller.signal.aborted) return;
+        const codigo = error instanceof Error ? error.message : '';
+        setErrorPresencia(
+          codigo.startsWith('UBICACION_')
+            ? mensajeError(codigo)
+            : 'No se pudo confirmar tu presencia en la mesa. Revisa tu conexión e inténtalo nuevamente.',
+        );
+      }
+    })();
 
     return () => controller.abort();
-  }, [cliente?.id, mesaId, modo, requierePresencia, reservaId, token]);
+  }, [cliente?.id, mesaId, modo, reintentarUbicacion, requierePresencia, reservaId, token]);
 
   useEffect(() => {
     let cancelado = false;
@@ -213,10 +227,14 @@ export function ClienteMenuPage() {
           if (cancelado) return;
           setCombos(data);
           setComboError(false);
+          setCargandoCombos(false);
           data.forEach((combo) => actualizarImagenCombo(combo.id, combo.imagenUrl));
         })
         .catch(() => {
-          if (!cancelado && !actual.signal.aborted) setComboError(true);
+          if (!cancelado && !actual.signal.aborted) {
+            setComboError(true);
+            setCargandoCombos(false);
+          }
         });
     };
     cargarCombos();
@@ -236,6 +254,9 @@ export function ClienteMenuPage() {
   const combosVigentes = combos.filter((combo) =>
     (!combo.fechaInicio || new Date(combo.fechaInicio).getTime() <= horaActual) &&
     (!combo.fechaFin || new Date(combo.fechaFin).getTime() >= horaActual),
+  );
+  const combosFiltrados = combosVigentes.filter((combo) =>
+    !q || `${combo.nombre} ${combo.descripcion ?? ''}`.toLowerCase().includes(q.toLowerCase()),
   );
   const cantidadesProducto = new Map(items.map(({ producto, cantidad }) => [producto.id_producto, cantidad]));
   const cantidadesCombo = new Map(comboItems.map(({ id, cantidad }) => [id, cantidad]));
@@ -305,20 +326,55 @@ export function ClienteMenuPage() {
             )}
           </div>
         </section>
-      <div id="carta-productos" style={{ display: 'flex', gap: 10, marginBottom: 16, flexWrap: 'wrap', scrollMarginTop: 96 }}>
-        <input
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          placeholder="Buscar plato…"
-          className="y-search"
-          style={{ flex: 1, minWidth: 200 }}
-        />
-        <select value={cat} onChange={(e) => setCat(e.target.value)} className="y-search" style={{ minWidth: 160 }}>
-          <option value="">Todas las categorías</option>
-          {categorias.map((c) => (
-            <option key={c} value={c}>{c}</option>
-          ))}
-        </select>
+      <div id="carta-productos" style={{ marginBottom: 16, scrollMarginTop: 96 }}>
+        <div role="group" aria-label="Secciones de la carta" style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
+          <button
+            type="button"
+            className={`y-btn ${seccionCarta === 'general' ? 'gold' : 'line'}`}
+            aria-pressed={seccionCarta === 'general'}
+            onClick={() => {
+              setSeccionCarta('general');
+              setQ('');
+            }}
+          >
+            General
+          </button>
+          <button
+            type="button"
+            className={`y-btn ${seccionCarta === 'combos' ? 'primary' : 'line'}`}
+            aria-pressed={seccionCarta === 'combos'}
+            onClick={() => {
+              setSeccionCarta('combos');
+              setQ('');
+            }}
+          >
+            Combos
+          </button>
+        </div>
+        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+          <input
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder={seccionCarta === 'combos' ? 'Buscar combo…' : 'Buscar producto…'}
+            aria-label={seccionCarta === 'combos' ? 'Buscar combo' : 'Buscar producto'}
+            className="y-search"
+            style={{ flex: 1, minWidth: 200 }}
+          />
+          {seccionCarta === 'general' && (
+            <select
+              value={cat}
+              onChange={(e) => setCat(e.target.value)}
+              className="y-search"
+              style={{ minWidth: 160 }}
+              aria-label="Filtrar por categoría"
+            >
+              <option value="">Todas las categorías</option>
+              {categorias.map((c) => (
+                <option key={c} value={c}>{c}</option>
+              ))}
+            </select>
+          )}
+        </div>
       </div>
       <p className="y-menu-feedback" role="status" aria-live="polite">
         {ultimoAgregado ? `${ultimoAgregado} agregado a tu pedido.` : ''}
@@ -328,12 +384,22 @@ export function ClienteMenuPage() {
           No se pudo actualizar la disponibilidad de los combos. No se pueden agregar temporalmente.
         </p>
       )}
+      {requierePresencia && !presenciaPreparada && !errorPresencia && (
+        <p className="y-menu-feedback" role="status" aria-live="polite">
+          Permite el acceso a tu ubicación para confirmar que estás en el local y habilitar los pedidos por QR.
+        </p>
+      )}
       {errorPresencia && (
         <div className="y-banner" role="alert" style={{ marginBottom: 16 }}>
           <p style={{ margin: '0 0 8px' }}>{errorPresencia}</p>
-          <button type="button" className="y-btn line" onClick={() => setScannerOpen(true)}>
-            Escanear otra mesa
-          </button>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+            <button type="button" className="y-btn line" onClick={() => setReintentarUbicacion((value) => value + 1)}>
+              Reintentar ubicación
+            </button>
+            <button type="button" className="y-btn line" onClick={() => setScannerOpen(true)}>
+              Escanear otra mesa
+            </button>
+          </div>
         </div>
       )}
       {loginPromptVisible && (
@@ -342,11 +408,11 @@ export function ClienteMenuPage() {
         </div>
       )}
 
-      {combosVigentes.length > 0 && (
+      {seccionCarta === 'combos' && combosFiltrados.length > 0 && (
         <section className="mb-5" aria-label="Combos disponibles">
           <h2 className="mb-3 text-xl font-semibold text-[#7F1518]">Combos</h2>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 16 }}>
-            {combosVigentes.map((combo) => {
+            {combosFiltrados.map((combo) => {
               const cantidad = cantidadesCombo.get(combo.id) ?? 0;
               const unidadesDisponibles = combo.unidadesDisponibles;
               const sinStock = unidadesDisponibles === 0;
@@ -416,7 +482,7 @@ export function ClienteMenuPage() {
         </section>
       )}
 
-      {loading ? (
+      {seccionCarta === 'general' ? (loading ? (
         <Loading text="Cargando carta…" />
       ) : error ? (
         <div className="y-panel y-cliente-empty" role="alert">
@@ -499,7 +565,14 @@ export function ClienteMenuPage() {
             </section>
           ))}
         </div>
-      )}
+      )) : cargandoCombos ? (
+        <Loading text="Cargando combos…" />
+      ) : !comboError && combosFiltrados.length === 0 ? (
+        <div className="y-panel y-cliente-empty" role="status">
+          <b>{q ? 'No encontramos combos' : 'No hay combos disponibles'}</b>
+          <p>{q ? 'Prueba con otro nombre de combo.' : 'No hay combos vigentes en este momento.'}</p>
+        </div>
+      ) : null}
 
       {!cliente && (
         <section className="y-guest-content y-menu-guest-guide" aria-label="Cómo pedir desde la carta">

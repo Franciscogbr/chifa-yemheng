@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { NumericInput } from './numeric-input';
 import { motion } from 'framer-motion';
-import { ArrowRight, Minus, Plus, CalendarCheck, CalendarDays, Check, ClipboardCheck, Clock3, Coins, Loader2, MapPin, MessageSquareText, Pencil, UsersRound, X } from 'lucide-react';
+import { ArrowRight, Minus, Plus, CalendarCheck, CalendarDays, Check, ClipboardCheck, Clock3, Loader2, MapPin, MessageSquareText, Pencil, UsersRound, X } from 'lucide-react';
 import { fmtDate, fmtPEN, errText } from '../lib/format';
 import { API_URL } from '../lib/api-url';
 import { Txt } from './Icon';
@@ -132,7 +131,6 @@ export function ReservaForm({ onDone, baseUrl, token }: { onDone: () => void; ba
   const [mesasReserva, setMesasReserva] = useState<MesaReservaOption[]>([]);
   const [mesaSeleccionadaId, setMesaSeleccionadaId] = useState<number | null>(null);
   const [modalMesasAbierto, setModalMesasAbierto] = useState(false);
-  const [adelanto, setAdelanto] = useState(0);
   const [obs, setObs] = useState('');
   const [msg, setMsg] = useState('');
   const [ok, setOk] = useState(false);
@@ -151,6 +149,7 @@ export function ReservaForm({ onDone, baseUrl, token }: { onDone: () => void; ba
   const fechaMinima = `${hoy.getFullYear()}-${String(hoy.getMonth() + 1).padStart(2, '0')}-${String(hoy.getDate()).padStart(2, '0')}`;
   const buscandoDisponibilidad =
     (capacidadMaxima === null && errorCapacidad === null) || consultandoDisponibilidad;
+  const mesasDisponibles = mesasReserva.filter((mesa) => mesa.disponible);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -292,7 +291,6 @@ export function ReservaForm({ onDone, baseUrl, token }: { onDone: () => void; ba
         hora,
         comensales: personas,
         mesaId: mesaSeleccionadaId,
-        adelanto,
         observacion: obs || undefined,
       });
       const res = await fetch(endpoint, {
@@ -309,7 +307,7 @@ export function ReservaForm({ onDone, baseUrl, token }: { onDone: () => void; ba
           CREDENCIALES_INVALIDAS: 'Tu sesión venció. Inicia sesión nuevamente.',
           TOKEN_INVALIDO: 'Tu sesión venció. Inicia sesión nuevamente.',
           CLIENTE_NOT_FOUND: 'No encontramos tu cuenta de cliente. Vuelve a iniciar sesión.',
-          DATOS_RESERVA_INVALIDOS: 'Revisa la cantidad de personas, el adelanto y la observación.',
+          DATOS_RESERVA_INVALIDOS: 'Revisa la cantidad de personas y la observación.',
           FECHA_HORA_INVALIDAS: 'Ingresa una fecha y hora válidas.',
           RESERVA_FECHA_PASADA: 'La fecha y hora deben ser futuras.',
           CAPACIDAD_SUPERIOR_A_MESA_MAXIMA: 'La cantidad de personas supera la capacidad de la mesa más grande.',
@@ -392,7 +390,7 @@ export function ReservaForm({ onDone, baseUrl, token }: { onDone: () => void; ba
                   || capacidadMaxima === 0
                   || buscandoDisponibilidad
                   || disponibilidad !== true
-                  || mesasReserva.length === 0
+                  || mesasDisponibles.length === 0
                 }
               >
                 {buscandoDisponibilidad ? (
@@ -413,14 +411,6 @@ export function ReservaForm({ onDone, baseUrl, token }: { onDone: () => void; ba
               </button>
             </div>
           )}
-        </div>
-        <div className="y-reserva-field">
-          <label htmlFor="reserva-adelanto">Adelanto <span>(opcional)</span></label>
-          <div className="y-reserva-field__control">
-            <Coins size={18} aria-hidden="true" />
-            <NumericInput id="reserva-adelanto" min={0} step="0.01" className="input" value={adelanto} onChange={(e) => setAdelanto(Math.max(0, Number(e.target.value)))} />
-            <span className="y-reserva-currency">S/</span>
-          </div>
         </div>
         <div className="y-reserva-field y-reserva-field--full">
           <label htmlFor="reserva-observacion">¿Algo que debamos saber? <span>(opcional)</span></label>
@@ -461,7 +451,7 @@ export function ReservaForm({ onDone, baseUrl, token }: { onDone: () => void; ba
             role="dialog"
             aria-modal="true"
             aria-labelledby="elegir-mesa-reserva-title"
-            className="flex max-h-[calc(100dvh-1rem)] w-full max-w-2xl flex-col overflow-hidden rounded-2xl bg-white p-3 shadow-2xl sm:max-h-[calc(100dvh-2rem)] sm:p-5"
+            className="y-reserva-mesa-dialog flex max-h-[calc(100dvh-1rem)] w-full max-w-2xl flex-col overflow-hidden rounded-2xl bg-white p-3 shadow-2xl sm:max-h-[calc(100dvh-2rem)] sm:p-5"
           >
             <div className="mb-3 flex shrink-0 items-start justify-between gap-3 border-b border-gray-100 pb-3 sm:mb-4">
               <div>
@@ -480,18 +470,20 @@ export function ReservaForm({ onDone, baseUrl, token }: { onDone: () => void; ba
               </button>
             </div>
             <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pr-1">
-              {mesasReserva.length === 0 ? (
+              {mesasDisponibles.length === 0 ? (
                 <p className="rounded-xl bg-amber-50 p-4 text-sm text-amber-900">
                   No hay mesas disponibles para este horario y cantidad de personas. Prueba otro horario.
                 </p>
               ) : (
                 <>
                   <div className="mb-3 flex flex-wrap gap-3 text-xs text-gray-600" aria-label="Disponibilidad de mesas">
-                    <span><b className="mr-1 inline-block h-2.5 w-2.5 rounded-full bg-emerald-500" />Disponible</span>
-                    <span><b className="mr-1 inline-block h-2.5 w-2.5 rounded-full bg-gray-400" />No disponible</span>
+                    <span className="inline-flex items-center gap-1.5">
+                      <b className="inline-block h-2.5 w-2.5 rounded-full" style={{ backgroundColor: '#10b981' }} />
+                      Mesas disponibles
+                    </span>
                   </div>
                   <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3">
-                    {mesasReserva.map((mesa) => {
+                    {mesasDisponibles.map((mesa) => {
                       const seleccionada = mesaSeleccionadaId === mesa.mesaId;
                       return (
                         <button
@@ -504,13 +496,7 @@ export function ReservaForm({ onDone, baseUrl, token }: { onDone: () => void; ba
                             setMsg('');
                             setModalMesasAbierto(false);
                           }}
-                          className={`min-w-0 rounded-xl border p-3 text-left transition sm:p-4 ${
-                            !mesa.disponible
-                              ? 'cursor-not-allowed border-gray-200 bg-gray-100 text-gray-500'
-                              : seleccionada
-                                ? 'border-[#7F1518] bg-red-50 ring-2 ring-[#7F1518]/20'
-                                : 'border-emerald-300 bg-emerald-50 hover:border-emerald-500 hover:bg-emerald-100'
-                          }`}
+                          className={`y-reserva-mesa-card min-w-0 rounded-xl border p-3 text-left transition sm:p-4${seleccionada ? ' is-selected' : ''}`}
                         >
                           <span className="flex items-center justify-between gap-2">
                             <strong className="text-sm text-gray-900 sm:text-base">Mesa {mesa.numero}</strong>

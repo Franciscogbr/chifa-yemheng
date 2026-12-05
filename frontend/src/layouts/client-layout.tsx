@@ -6,6 +6,7 @@ import { useClienteAuth } from '../features/cliente/auth/cliente-auth-context';
 import { leerQrValidado, limpiarModoCliente, limpiarQrValidado, useModoCliente } from '../features/cliente/auth/cliente-mode';
 import { useCart } from '../contexts/CartContext';
 import Logo from '../components/Logo';
+import { ManualUsuarioHelp } from '../components/manual-usuario-help';
 import { API_URL } from '../lib/api-url';
 import {
   limpiarVisitaSesion,
@@ -345,6 +346,7 @@ export default function ClientLayout() {
         {(!cliente || modo === 'casa') && <NavLink to="/cliente/delivery" className={cls}><Truck size={20} /><span>Delivery</span></NavLink>}
         </nav>
       )}
+      <ManualUsuarioHelp />
     </div>
   );
 }

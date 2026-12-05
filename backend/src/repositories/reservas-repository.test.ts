@@ -224,7 +224,6 @@ describe('crearReserva', () => {
       fecha: '2099-12-31',
       hora: '23:30',
       comensales: 2,
-      adelanto: 0,
     }, 3, 'admin')).resolves.toMatchObject({
       id: 91,
       estado: 'C',
@@ -235,6 +234,7 @@ describe('crearReserva', () => {
       id_mesa: 7,
       situacion: 'C',
       tolerancia_llegada_minutos: 20,
+      adelanto: 0,
     }));
   });
 });

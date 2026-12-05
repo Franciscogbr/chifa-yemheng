@@ -127,13 +127,17 @@ export async function listarMetodosPago(): Promise<MetodoPago[]> {
     throw new Error(`DB_LIST_FAIL: ${error.message}`);
   }
 
-  return ((data ?? []) as unknown as Record<string, unknown>[]).map((r) => ({
-    id: Number(r['id_metodopago']),
-    nombre: String(r['n_metodopago'] ?? ''),
-    afectaEfectivo: String(r['afecta_efectivo'] ?? 'N') === 'S',
-    requiereReferencia: String(r['requiere_referencia'] ?? 'N') === 'S',
-    estadoRegistro: (r['estado'] === 'I' ? 'I' : 'A') as 'A' | 'I',
-  }));
+  return ((data ?? []) as unknown as Record<string, unknown>[])
+    .map((r) => ({
+      id: Number(r['id_metodopago']),
+      nombre: String(r['n_metodopago'] ?? ''),
+      afectaEfectivo: String(r['afecta_efectivo'] ?? 'N') === 'S',
+      requiereReferencia: String(r['requiere_referencia'] ?? 'N') === 'S',
+      estadoRegistro: (r['estado'] === 'I' ? 'I' : 'A') as 'A' | 'I',
+    }))
+    .filter((metodo) =>
+      !metodo.nombre.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().includes('CREDITO EMPRESA'),
+    );
 }
 
 export async function listarConceptosCaja(): Promise<ConceptoCaja[]> {

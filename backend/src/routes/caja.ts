@@ -21,9 +21,14 @@ import {
   getCajaComprobantesTurno,
   getCajaComprobantesDia,
 } from '../controllers/caja-controller.js';
+import {
+  getNotificacionesPagoDigitalCaja,
+  patchNotificacionPagoDigitalCajaLeida,
+} from '../controllers/caja-notificaciones-controller.js';
 import { authGuard } from '../middlewares/auth-guard.js';
-import { requirePermisos } from '../middlewares/permission-guard.js';
+import { requirePermisos, requirePermisosORoles } from '../middlewares/permission-guard.js';
 import { aperturaDeParam, aperturaDeVentaParam, requireTurnoPropio } from '../middlewares/turno-guard.js';
+import { asyncHandler } from '../utils/async-handler.js';
 
 export const cajaRouter = Router();
 
@@ -61,6 +66,16 @@ const cargarComprobanteMovimiento: RequestHandler = (req, res, next) => {
 };
 
 cajaRouter.use(authGuard);
+cajaRouter.get(
+  '/notificaciones/pagos-digitales',
+  requirePermisosORoles([], ['CAJERO']),
+  asyncHandler(getNotificacionesPagoDigitalCaja),
+);
+cajaRouter.patch(
+  '/notificaciones/pagos-digitales/:id/leida',
+  requirePermisosORoles([], ['CAJERO']),
+  asyncHandler(patchNotificacionPagoDigitalCajaLeida),
+);
 cajaRouter.get(
   '/maestros',
   requirePermisos('CAJ_APERTURAR', 'CAJA_APERTURA', 'VEN_COBRAR', 'PED_VER', 'PED_REGISTRAR', 'CAJ_VALIDAR_CIERRE'),

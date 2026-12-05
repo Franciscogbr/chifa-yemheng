@@ -13,6 +13,7 @@ import { StaffFeedbackModal, type StaffFeedback } from '../staff-feedback-modal'
 import { CajaArqueo } from './CajaArqueo';
 import { ComprobanteFactura } from './ComprobanteFactura';
 import { ComprobanteTicket } from './ComprobanteTicket';
+import { generarPdfMovimientoCaja } from './movimiento-caja-pdf';
 import { RendicionRegistro } from '../../caja/rendicion/RendicionRegistro';
 import type { PedidoPendienteRendicion } from '../../../shared/types/rendicion';
 
@@ -245,15 +246,18 @@ export function StaffCajaPage() {
   const [feedback, setFeedback] = useState<StaffFeedback | null>(null);
   const [cajaTurno, setCajaTurno] = useState<number>(0);
   const [pendientesDeliveryRendicion, setPendientesDeliveryRendicion] = useState<
-    Array<PedidoPendienteRendicion & { repartidor: string }> | null
+    Array<PedidoPendienteRendicion & { repartidorId: number; repartidor: string }> | null
   >(null);
   const [errorPendientesDelivery, setErrorPendientesDelivery] = useState<string | null>(null);
+  const [recibiendoPedidoDeliveryId, setRecibiendoPedidoDeliveryId] = useState<number | null>(null);
+  const [rendicionConfirmacion, setRendicionConfirmacion] = useState<
+    (PedidoPendienteRendicion & { repartidorId: number; repartidor: string }) | null
+  >(null);
   const [montoInicial, setMontoInicial] = useState('');
   const [observacionApertura, setObservacionApertura] = useState('');
   const [aperturando, setAperturando] = useState(false);
   const [aperturaAbierta, setAperturaAbierta] = useState(false);
   const [movimientoAbierto, setMovimientoAbierto] = useState(false);
-  const [abrirRendicionDirecta, setAbrirRendicionDirecta] = useState(false);
   const [arqueoAbierto, setArqueoAbierto] = useState(false);
   const [comprobanteAbierto, setComprobanteAbierto] = useState<{ idVenta: number; tipoDocumento: string } | null>(null);
   const { toast } = useToast();
@@ -358,13 +362,14 @@ export function StaffCajaPage() {
       const repartidores = await api.getRepartidoresRendicion();
       const pendientesPorRepartidor = await Promise.all(
         repartidores.map(async (repartidor) => ({
+          id: repartidor.id,
           nombre: repartidor.nombre,
           pedidos: await api.getPendientesRendicion(repartidor.id),
         })),
       );
       setPendientesDeliveryRendicion(
-        pendientesPorRepartidor.flatMap(({ nombre, pedidos }) =>
-          pedidos.map((pedido) => ({ ...pedido, repartidor: nombre })),
+        pendientesPorRepartidor.flatMap(({ id, nombre, pedidos }) =>
+          pedidos.map((pedido) => ({ ...pedido, repartidorId: id, repartidor: nombre })),
         ),
       );
       setErrorPendientesDelivery(null);
@@ -408,6 +413,44 @@ export function StaffCajaPage() {
       setErrorHistorial(e instanceof Error ? mensajeCaja(e.message) : 'No se pudo cargar el historial del día.');
     }
   }, [cajaSel, hoyISO]);
+
+  const recibirRendicionDelivery = useCallback(async (
+    pedido: PedidoPendienteRendicion & { repartidorId: number; repartidor: string },
+  ) => {
+    if (recibiendoPedidoDeliveryId !== null) return;
+    if (cajaSel?.aperturada !== 'S') {
+      toast({ title: 'Caja cerrada', description: 'Apertura un turno para registrar la recepción.', variant: 'destructive' });
+      return;
+    }
+    if (!Number.isFinite(pedido.total) || pedido.total <= 0) {
+      toast({ title: 'Monto inválido', description: 'No se puede registrar un monto pendiente inválido.', variant: 'destructive' });
+      return;
+    }
+
+    setRecibiendoPedidoDeliveryId(pedido.idPedidoDelivery);
+    try {
+      const resultado = await api.registrarRendicion({
+        repartidorId: pedido.repartidorId,
+        pedidoIds: [pedido.pedidoId],
+        montoEntregado: Number(pedido.total.toFixed(2)),
+      });
+      toast({
+        title: `Recepción registrada · ${fmtPEN(resultado.totalEsperado)}`,
+        description: `Pedido #${pedido.pedidoId} recibido de ${pedido.repartidor}.`,
+        variant: 'success',
+      });
+      setRendicionConfirmacion(null);
+      await Promise.all([cargarPendientesDelivery(), cargarHistorial(), cargar()]);
+    } catch (e) {
+      toast({
+        title: 'No se pudo recibir el efectivo',
+        description: e instanceof Error ? e.message : 'Intenta actualizar Caja y volver a intentar.',
+        variant: 'destructive',
+      });
+    } finally {
+      setRecibiendoPedidoDeliveryId(null);
+    }
+  }, [cajaSel?.aperturada, recibiendoPedidoDeliveryId, toast, cargarPendientesDelivery, cargarHistorial, cargar]);
 
   useEffect(() => {
     void cargarHistorial();
@@ -977,14 +1020,11 @@ export function StaffCajaPage() {
                         <button
                           type="button"
                           className="btn btn-gold"
-                          disabled={cajaSel?.aperturada !== 'S'}
+                          disabled={cajaSel?.aperturada !== 'S' || recibiendoPedidoDeliveryId !== null}
                           title={cajaSel?.aperturada === 'S' ? undefined : 'Apertura una caja para registrar la rendición.'}
-                          onClick={() => {
-                            setAbrirRendicionDirecta(true);
-                            setMovimientoAbierto(true);
-                          }}
+                          onClick={() => setRendicionConfirmacion(pedido)}
                         >
-                          Registrar entrega
+                          Recibir {fmtPEN(pedido.total)}
                         </button>
                       )}
                     </article>
@@ -1173,14 +1213,70 @@ export function StaffCajaPage() {
           </section>
         </div>
       )}
+      {rendicionConfirmacion && (
+        <div
+          className="ys-veil"
+          style={{ position: 'fixed', inset: 0, zIndex: 90, display: 'grid', placeItems: 'center', padding: 16, background: 'rgba(0,0,0,.5)' }}
+          onClick={() => {
+            if (recibiendoPedidoDeliveryId === null) setRendicionConfirmacion(null);
+          }}
+        >
+          <section
+            className="card"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="rendicion-delivery-confirm-title"
+            style={{ width: 'min(460px, 100%)', padding: 24 }}
+            onClick={(event) => event.stopPropagation()}
+          >
+            <h2 id="rendicion-delivery-confirm-title" style={{ margin: 0, color: 'var(--primary)' }}>
+              Confirmar recepción de efectivo
+            </h2>
+            <p style={{ margin: '10px 0 16px', color: 'var(--text-muted)' }}>
+              Confirma el total que recibes del repartidor para este pedido.
+            </p>
+            <dl style={{ display: 'grid', gap: 10, margin: 0 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12 }}>
+                <dt>Repartidor</dt><dd style={{ margin: 0, fontWeight: 600 }}>{rendicionConfirmacion.repartidor}</dd>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12 }}>
+                <dt>Pedido</dt><dd style={{ margin: 0, fontWeight: 600 }}>#{rendicionConfirmacion.pedidoId}</dd>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12 }}>
+                <dt>Cliente</dt><dd style={{ margin: 0, fontWeight: 600 }}>{rendicionConfirmacion.cliente}</dd>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, borderTop: '1px solid var(--border)', paddingTop: 10 }}>
+                <dt>Total a recibir</dt><dd style={{ margin: 0, fontSize: 20, fontWeight: 700 }}>{fmtPEN(rendicionConfirmacion.total)}</dd>
+              </div>
+            </dl>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 22 }}>
+              <button
+                type="button"
+                className="btn btn-ghost"
+                disabled={recibiendoPedidoDeliveryId !== null}
+                onClick={() => setRendicionConfirmacion(null)}
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                className="btn btn-gold"
+                disabled={cajaSel?.aperturada !== 'S' || recibiendoPedidoDeliveryId !== null}
+                onClick={() => void recibirRendicionDelivery(rendicionConfirmacion)}
+              >
+                {recibiendoPedidoDeliveryId === rendicionConfirmacion.idPedidoDelivery
+                  ? 'Recibiendo…'
+                  : 'Confirmar recepción'}
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
       {movimientoAbierto && cajaSel && (
         <div
           className="ys-veil"
           style={{ position: 'fixed', inset: 0, zIndex: 70, display: 'grid', placeItems: 'center', padding: 16, background: 'rgba(0,0,0,.45)' }}
-          onClick={() => {
-            setMovimientoAbierto(false);
-            setAbrirRendicionDirecta(false);
-          }}
+          onClick={() => setMovimientoAbierto(false)}
         >
           <section
             className="card"
@@ -1192,44 +1288,31 @@ export function StaffCajaPage() {
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
               <h2 id="movimiento-modal-title" style={{ margin: 0 }}>
-                {abrirRendicionDirecta ? `Rendición de repartidor · ${cajaSel.nombre}` : `Movimiento · ${cajaSel.nombre}`}
+                {`Movimiento · ${cajaSel.nombre}`}
               </h2>
               <button
                 className="btn btn-ghost"
-                onClick={() => {
-                  setMovimientoAbierto(false);
-                  setAbrirRendicionDirecta(false);
-                }}
+                onClick={() => setMovimientoAbierto(false)}
               >
                 Cerrar
               </button>
             </div>
-            {abrirRendicionDirecta ? (
-              <div style={{ marginTop: 16 }}>
-                <RendicionRegistro onChange={() => {
-                  void cargarPendientesDelivery();
-                  void cargarHistorial();
-                }} />
-              </div>
-            ) : (
-              <CajaMovimientoForm
-                cajaId={cajaSel.id}
-                cajaNombre={cajaSel.nombre}
-                turnoId={cajaSel.turnoId}
-                conceptos={maestros?.conceptos ?? []}
-                metodos={maestros?.metodosPago ?? []}
-                onRendicionActualizada={() => {
-                  void cargarPendientesDelivery();
-                  void cargarHistorial();
-                }}
-                onRegistrado={async () => {
-                  setMensaje('Movimiento de caja registrado.');
-                  await cargar();
-                  setMovimientoAbierto(false);
-                  setAbrirRendicionDirecta(false);
-                }}
-              />
-            )}
+            <CajaMovimientoForm
+              cajaId={cajaSel.id}
+              cajaNombre={cajaSel.nombre}
+              turnoId={cajaSel.turnoId}
+              conceptos={maestros?.conceptos ?? []}
+              metodos={maestros?.metodosPago ?? []}
+              onRendicionActualizada={() => {
+                void cargarPendientesDelivery();
+                void cargarHistorial();
+              }}
+              onRegistrado={async () => {
+                setMensaje('Movimiento de caja registrado.');
+                await cargar();
+                setMovimientoAbierto(false);
+              }}
+            />
           </section>
         </div>
       )}
@@ -1746,10 +1829,7 @@ function CobroModal({
   }) => Promise<void>;
 }) {
   const { ticket, participante, totalCobrar, detallesSinCombo, combos } = item;
-  const metodosDisponibles = useMemo(
-    () => metodos.filter((metodo) => !metodo.nombre.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().includes('CREDITO EMPRESA')),
-    [metodos],
-  );
+  const metodosDisponibles = metodos;
   type Draft = {
     key: number;
     metodoPagoId: number;
@@ -2185,59 +2265,18 @@ async function descargarComprobanteMovimientoCaja(movimiento: {
   operador: string;
   fecha: Date;
 }): Promise<void> {
-  const { jsPDF } = await import('jspdf');
-  const pdf = new jsPDF({ unit: 'mm', format: 'a5' });
-  const width = pdf.internal.pageSize.getWidth();
-  const margin = 14;
-  const contentWidth = width - margin * 2;
-  let y = 16;
-
-  pdf.setFont('helvetica', 'bold');
-  pdf.setFontSize(18);
-  pdf.text('YEMHENG', width / 2, y, { align: 'center' });
-  y += 8;
-  pdf.setFontSize(12);
-  pdf.text('COMPROBANTE DE MOVIMIENTO DE CAJA', width / 2, y, { align: 'center' });
-  y += 6;
-  pdf.setFont('helvetica', 'normal');
-  pdf.setFontSize(9);
-  pdf.text(`Movimiento interno N.° ${movimiento.movimientoId}`, width / 2, y, { align: 'center' });
-  y += 4;
-  pdf.setDrawColor(166, 30, 34);
-  pdf.line(margin, y, width - margin, y);
-  y += 8;
-
-  const agregarDato = (etiqueta: string, valor: string) => {
-    pdf.setFont('helvetica', 'bold');
-    pdf.setFontSize(10);
-    pdf.text(etiqueta, margin, y);
-    y += 5;
-    pdf.setFont('helvetica', 'normal');
-    const lineas = pdf.splitTextToSize(valor || '—', contentWidth);
-    pdf.text(lineas, margin, y);
-    y += lineas.length * 4.5 + 3;
-  };
-
-  agregarDato('Fecha y hora', movimiento.fecha.toLocaleString('es-PE'));
-  agregarDato('Caja', movimiento.cajaNombre);
-  agregarDato('Turno', movimiento.turnoId == null ? '—' : String(movimiento.turnoId));
-  agregarDato('Tipo de movimiento', movimiento.tipoMovimiento);
-  agregarDato('Motivo', movimiento.concepto);
-  agregarDato('Medio de pago', movimiento.metodo);
-  agregarDato('Monto', `S/ ${movimiento.monto.toFixed(2)}`);
-  agregarDato('Descripción', movimiento.descripcion);
-  if (movimiento.banco) agregarDato('Banco', movimiento.banco);
-  if (movimiento.referencia) agregarDato('Operación / referencia', movimiento.referencia);
-  agregarDato('Registrado por', movimiento.operador);
-
-  y += 2;
-  pdf.setDrawColor(190, 190, 190);
-  pdf.line(margin, y, width - margin, y);
-  y += 6;
-  pdf.setFontSize(8);
-  pdf.setTextColor(95, 95, 95);
-  pdf.text('Documento de control interno. No es un comprobante tributario.', width / 2, y, { align: 'center' });
-  pdf.save(`movimiento-caja-${movimiento.movimientoId}.pdf`);
+  const pdf = await generarPdfMovimientoCaja({
+    ...movimiento,
+    turno: movimiento.turnoId == null ? '' : String(movimiento.turnoId),
+  });
+  const url = URL.createObjectURL(pdf);
+  const enlace = document.createElement('a');
+  enlace.href = url;
+  enlace.download = `movimiento-caja-${movimiento.movimientoId}.pdf`;
+  document.body.appendChild(enlace);
+  enlace.click();
+  enlace.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 function CajaMovimientoForm({

@@ -7,8 +7,10 @@ import { TablaReporte } from '@/shared/ui/TablaReporte';
 import { CajaActa } from '../../staff/caja/CajaActa';
 import { ComprobanteFactura } from '../../staff/caja/ComprobanteFactura';
 import { ComprobanteTicket } from '../../staff/caja/ComprobanteTicket';
+import { generarPdfMovimientoCaja } from '../../staff/caja/movimiento-caja-pdf';
 import { RendicionHistorial } from '../../caja/rendicion/RendicionHistorial';
-import { BarChart3, Bike, Package, ReceiptText, ShieldCheck, Wallet, type LucideIcon } from 'lucide-react';
+import { LogoMark } from '../../../components/Logo';
+import { Activity, BarChart3, Bike, CalendarDays, ReceiptText, Wallet, type LucideIcon } from 'lucide-react';
 
 import { API_URL } from '../../../lib/api-url';
 
@@ -16,29 +18,14 @@ const BASE = `${API_URL}/reportes`;
 
 type ReportTab =
   | 'ventas'
-  | 'productos'
-  | 'categorias'
   | 'arqueo'
   | 'pagos'
   | 'comprobantes'
   | 'movimientos'
   | 'reservas'
   | 'delivery'
-  | 'canales'
-  | 'horarios'
-  | 'ticket'
-  | 'anulaciones'
-  | 'notas-credito'
-  | 'clientes'
-  | 'mesas'
-  | 'empleados'
-  | 'fiscal'
-  | 'ventas-anuladas'
-  | 'sunat'
   | 'pagos-operacion'
   | 'reservas-estado'
-  | 'tipo-cliente'
-  | 'comparacion'
   | 'caja-resumen'
   | 'rendiciones';
 
@@ -48,13 +35,8 @@ const CATEGORIAS: Record<
 > = {
   ventas: {
     label: 'Ventas y facturación',
-    tabs: ['ventas', 'comprobantes', 'ventas-anuladas', 'notas-credito', 'fiscal', 'comparacion'],
+    tabs: ['ventas', 'comprobantes'],
     icon: ReceiptText,
-  },
-  productos: {
-    label: 'Productos y catálogo',
-    tabs: ['productos', 'categorias', 'clientes', 'tipo-cliente'],
-    icon: Package,
   },
   caja: {
     label: 'Caja y pagos',
@@ -63,46 +45,21 @@ const CATEGORIAS: Record<
   },
   delivery: {
     label: 'Clientes y delivery',
-    tabs: ['reservas', 'delivery'],
+    tabs: ['reservas', 'reservas-estado', 'delivery'],
     icon: Bike,
-  },
-  analisis: {
-    label: 'Análisis comercial',
-    tabs: ['canales', 'horarios', 'ticket', 'mesas', 'empleados'],
-    icon: BarChart3,
-  },
-  fiscal: {
-    label: 'Fiscal y estado',
-    tabs: ['sunat', 'reservas-estado'],
-    icon: ShieldCheck,
   },
 };
 
 const TAB_LABEL: Record<ReportTab, string> = {
   ventas: 'Ventas',
-  productos: 'Productos más vendidos',
-  categorias: 'Ventas por categoría',
   arqueo: 'Arqueos de caja',
   pagos: 'Pagos por medio',
   comprobantes: 'Comprobantes',
   movimientos: 'Movimientos',
   reservas: 'Reservas',
   delivery: 'Delivery',
-  canales: 'Canales y pedidos',
-  horarios: 'Días y horarios',
-  ticket: 'Ticket promedio',
-  anulaciones: 'Pedidos anulados',
-  'notas-credito': 'Notas de crédito',
-  clientes: 'Clientes frecuentes',
-  mesas: 'Ventas por mesa',
-  empleados: 'Ventas por empleado',
-  fiscal: 'Desglose fiscal',
-  'ventas-anuladas': 'Ventas anuladas',
-  sunat: 'SUNAT registrado',
   'pagos-operacion': 'Pagos por operación',
   'reservas-estado': 'Reservas por estado',
-  'tipo-cliente': 'Tipo de cliente',
-  comparacion: 'Comparación de periodos',
   'caja-resumen': 'Resumen de caja',
   rendiciones: 'Rendiciones de delivery',
 };
@@ -110,10 +67,7 @@ const TAB_LABEL: Record<ReportTab, string> = {
 const CLASES_CATEGORIA: Record<string, { bg: string; text: string; border: string }> = {
   ventas: { bg: 'bg-[#A61E22]', text: 'text-[#A61E22]', border: 'border-[#A61E22]' },
   caja: { bg: 'bg-[#1D4ED8]', text: 'text-[#1D4ED8]', border: 'border-[#1D4ED8]' },
-  productos: { bg: 'bg-[#059669]', text: 'text-[#059669]', border: 'border-[#059669]' },
   delivery: { bg: 'bg-[#B45309]', text: 'text-[#B45309]', border: 'border-[#B45309]' },
-  analisis: { bg: 'bg-[#7C3AED]', text: 'text-[#7C3AED]', border: 'border-[#7C3AED]' },
-  fiscal: { bg: 'bg-[#DC2626]', text: 'text-[#DC2626]', border: 'border-[#DC2626]' },
 };
 
 const filterLabel: CSSProperties = {
@@ -124,30 +78,15 @@ const filterLabel: CSSProperties = {
 };
 
 interface VentaDiaria { fecha: string; tipodocumento: string; comprobantes: number; subtotal: number; igv: number; total: number; }
-interface ProductoMasVendido { productoId: number; producto: string; categoria: string; cantidad: number; total: number; }
 interface ArqueoCaja { turnoId: number; caja: string; numeroTurno: number; fechaApertura: string; fechaCierre: string | null; usuarioApertura: string; usuarioCierre: string | null; montoInicial: number; totalIngresos: number; totalEgresos: number; montoSistema: number; montoDeclarado: number; diferencia: number; situacion: string; }
 interface PagoMedio { fecha: string; metodoPagoId: number; metodoPago: string; usuarioId: number; usuario: string; comprobantes: number; operaciones: number; total: number; efectivoFisico: boolean; }
 interface Comprobante { ventaId: number; fecha: string; tipoDocumento: string; serie: string; numero: string; clienteNombre: string; caja: string; turno: string; usuario: string; usuarioId: number; total: number; }
 interface MovimientoCaja { id: number; fecha: string; caja: string; turno: string; tipoMovimiento: string; concepto: string; metodoPago: string; monto: number; afectaEfectivo: boolean; descripcion: string | null; referencia: string | null; banco: string | null; tieneComprobante: boolean; usuario: string; usuarioId: number; }
-interface VentaCategoria { categoriaId: number | null; categoria: string; cantidadProductos: number; unidades: number; total: number; }
 interface ReservaReporte { id: number; cliente: string; mesa: string; responsable: string; fecha: string; personas: number; adelanto: number; estado: string; observacion: string | null; }
 interface DeliveryReporte { id: number; pedido: string; distritoId: number | null; distrito: string; repartidorId: number | null; repartidor: string; estado: string; costoEnvio: number; fechaCreacion: string; fechaSalida: string | null; fechaEntrega: string | null; }
-interface AnalisisComercial {
-  ventasCanal: { canal: string; tipoPedido: string; comprobantes: number; total: number }[];
-  ventasHorario: { diaSemana: string; hora: string; comprobantes: number; total: number }[];
-  ticketPromedio: { fecha: string; comprobantes: number; total: number; comensales: number; ticketPromedio: number; ticketPorComensal: number | null }[];
-  pedidosAnulados: { id: number; numero: string; fechaPedido: string; tipo: string; responsable: string; total: number; comensales: number; motivo: string | null }[];
-  notasCredito: { id: number; ventaId: number; serie: string; numero: string; tipoDocumentoReferencia: string; serieReferencia: string; numeroReferencia: string; motivo: string; monto: number; fecha: string; estadoSunat: string | null }[];
-  clientesFrecuentes: { clienteId: number; compras: number; total: number; ultimaCompra: string; nombre: string; ticketPromedio: number }[];
-  ventasPorMesa: { mesa: string; ambiente: string; comprobantes: number; total: number }[];
-  ventasPorEmpleado: { empleado: string; comprobantes: number; total: number }[];
-  desgloseFiscal: { fecha: string; comprobantes: number; subtotal: number; descuento: number; servicio: number; igv: number; total: number }[];
-  ventasAnuladas: { id: number; fechaVenta: string; tipoDocumento: string; total: number; motivo: string | null; responsable: string }[];
-  estadoSunat: { ventaId: number; tipoDocumento: string; serie: string; numero: string; fecha: string; total: number; estadoRegistrado: string }[];
+interface ReportesComplementarios {
   pagosPorOperacion: { id: number; ventaId: number; fechaPago: string; fechaVenta: string; tipoDocumento: string; aperturaId: number | null; metodoPago: string; monto: number; referencia: string | null }[];
   reservasPorEstado: { estado: string; cantidad: number }[];
-  ventasPorTipoCliente: { tipo: string; comprobantes: number; total: number }[];
-  comparacionPeriodos: { desde: string; hasta: string; anteriorDesde: string; anteriorHasta: string; ventasActuales: number; ventasAnteriores: number; diferencia: number; variacionPorcentual: number | null } | null;
   resumenCaja: { aperturaId: number; caja: string; turno: string; fechaApertura: string; fechaCierre: string | null; situacion: string; ventasRegistradas: number; ingresosTurno: number; egresosTurno: number; montoSistema: number; montoDeclarado: number; diferencia: number }[];
 }
 
@@ -215,9 +154,56 @@ function MovimientoComprobanteLink({ movimientoId }: { movimientoId: number }) {
   return (
     <span>
       <button type="button" className="text-[#7F1518] hover:underline" disabled={cargando} onClick={() => void abrir()}>
-        {cargando ? 'Abriendo…' : 'Ver comprobante'}
+        {cargando ? 'Abriendo…' : 'Ver adjunto'}
       </button>
       {error && <span className="ml-2 text-xs text-red-700" role="alert">No se pudo abrir.</span>}
+    </span>
+  );
+}
+
+function MovimientoRegistroLink({ movimiento }: { movimiento: MovimientoCaja }) {
+  const [cargando, setCargando] = useState(false);
+  const [error, setError] = useState(false);
+
+  const descargar = async () => {
+    setCargando(true);
+    setError(false);
+    try {
+      const pdf = await generarPdfMovimientoCaja({
+        movimientoId: movimiento.id,
+        cajaNombre: movimiento.caja,
+        turno: movimiento.turno,
+        concepto: movimiento.concepto,
+        tipoMovimiento: movimiento.tipoMovimiento,
+        metodo: movimiento.metodoPago,
+        monto: movimiento.monto,
+        descripcion: movimiento.descripcion ?? '',
+        referencia: movimiento.referencia ?? '',
+        banco: movimiento.banco ?? '',
+        operador: movimiento.usuario,
+        fecha: new Date(movimiento.fecha),
+      });
+      const url = URL.createObjectURL(pdf);
+      const enlace = document.createElement('a');
+      enlace.href = url;
+      enlace.download = `movimiento-caja-${movimiento.id}.pdf`;
+      document.body.appendChild(enlace);
+      enlace.click();
+      enlace.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch {
+      setError(true);
+    } finally {
+      setCargando(false);
+    }
+  };
+
+  return (
+    <span>
+      <button type="button" className="text-[#7F1518] hover:underline" disabled={cargando} onClick={() => void descargar()}>
+        {cargando ? 'Preparando…' : 'Descargar registro'}
+      </button>
+      {error && <span className="ml-2 text-xs text-red-700" role="alert">No se pudo generar el PDF.</span>}
     </span>
   );
 }
@@ -239,10 +225,8 @@ export function AdminReportesPage() {
   const [desde, setDesde] = useState('');
   const [hasta, setHasta] = useState('');
   const [tipoDocumentoFiltro, setTipoDocumentoFiltro] = useState('');
-  const [categoriaFiltro, setCategoriaFiltro] = useState('');
   const [cajaFiltro, setCajaFiltro] = useState('');
   const [estadoTurnoFiltro, setEstadoTurnoFiltro] = useState('');
-  const [estadoSunatFiltro, setEstadoSunatFiltro] = useState('');
   const [cajeroAperturaFiltro, setCajeroAperturaFiltro] = useState('');
   const [responsablePagoFiltro, setResponsablePagoFiltro] = useState('');
   const [responsableComprobanteFiltro, setResponsableComprobanteFiltro] = useState('');
@@ -259,33 +243,17 @@ export function AdminReportesPage() {
   const [busqueda, setBusqueda] = useState('');
   const [montoDesde, setMontoDesde] = useState('');
   const [montoHasta, setMontoHasta] = useState('');
-  const [limiteProductos, setLimiteProductos] = useState('50');
 
   const [ventas, setVentas] = useState<VentaDiaria[]>([]);
-  const [productos, setProductos] = useState<ProductoMasVendido[]>([]);
   const [arqueo, setArqueo] = useState<ArqueoCaja[]>([]);
   const [pagos, setPagos] = useState<PagoMedio[]>([]);
   const [comprobantes, setComprobantes] = useState<Comprobante[]>([]);
   const [movimientos, setMovimientos] = useState<MovimientoCaja[]>([]);
-  const [ventasCategoria, setVentasCategoria] = useState<VentaCategoria[]>([]);
   const [reservas, setReservas] = useState<ReservaReporte[]>([]);
   const [delivery, setDelivery] = useState<DeliveryReporte[]>([]);
-  const [analisisComercial, setAnalisisComercial] = useState<AnalisisComercial>({
-    ventasCanal: [],
-    ventasHorario: [],
-    ticketPromedio: [],
-    pedidosAnulados: [],
-    notasCredito: [],
-    clientesFrecuentes: [],
-    ventasPorMesa: [],
-    ventasPorEmpleado: [],
-    desgloseFiscal: [],
-    ventasAnuladas: [],
-    estadoSunat: [],
+  const [reportesComplementarios, setReportesComplementarios] = useState<ReportesComplementarios>({
     pagosPorOperacion: [],
     reservasPorEstado: [],
-    ventasPorTipoCliente: [],
-    comparacionPeriodos: null,
     resumenCaja: [],
   });
   const [cargando, setCargando] = useState(true);
@@ -299,28 +267,24 @@ export function AdminReportesPage() {
       const params: Record<string, string> = {};
       if (desde) params.desde = desde;
       if (hasta) params.hasta = hasta;
-      const [v, p, a, pay, comp, mov, cat, res, del, analisis] = await Promise.all([
+      const [v, a, pay, comp, mov, res, del, complementarios] = await Promise.all([
         fetchReporte<VentaDiaria[]>('ventas-diarias', params),
-        fetchReporte<ProductoMasVendido[]>('productos-mas-vendidos', { limit: '1000', ...params }),
         fetchReporte<ArqueoCaja[]>('arqueo-caja', params),
         fetchReporte<PagoMedio[]>('pagos-por-medio', params),
         fetchReporte<Comprobante[]>('comprobantes', params),
         fetchReporte<MovimientoCaja[]>('movimientos-caja', params),
-        fetchReporte<VentaCategoria[]>('ventas-por-categoria', params),
         fetchReporte<ReservaReporte[]>('reservas', params),
         fetchReporte<DeliveryReporte[]>('delivery', params),
-        fetchReporte<AnalisisComercial>('analisis-comercial', params),
+        fetchReporte<ReportesComplementarios>('analisis-comercial', params),
       ]);
       setVentas(v);
-      setProductos(p);
       setArqueo(a);
       setPagos(pay);
       setComprobantes(comp);
       setMovimientos(mov);
-      setVentasCategoria(cat);
       setReservas(res);
       setDelivery(del);
-      setAnalisisComercial(analisis);
+      setReportesComplementarios(complementarios);
     } catch {
       setError('No fue posible cargar los reportes.');
     } finally {
@@ -338,12 +302,6 @@ export function AdminReportesPage() {
   const ventasFiltradas = ventas.filter((row) =>
     (!tipoDocumentoFiltro || row.tipodocumento === tipoDocumentoFiltro)
     && cumpleRango(row.total, montoDesde, montoHasta));
-  const productosFiltrados = productos
-    .filter((row) =>
-      (!categoriaFiltro || row.categoria === categoriaFiltro)
-      && (!termino || `${row.producto} ${row.categoria}`.toLocaleLowerCase('es').includes(termino))
-      && cumpleRango(row.total, montoDesde, montoHasta))
-    .slice(0, Number(limiteProductos));
   const arqueoFiltrado = arqueo.filter((row) =>
     (!cajaFiltro || row.caja === cajaFiltro)
     && (!estadoTurnoFiltro || row.situacion === estadoTurnoFiltro)
@@ -368,9 +326,6 @@ export function AdminReportesPage() {
     && (!afectaEfectivoFiltro || String(row.afectaEfectivo) === afectaEfectivoFiltro)
     && (!termino || `${row.concepto} ${row.descripcion ?? ''} ${row.referencia ?? ''} ${row.banco ?? ''}`.toLocaleLowerCase('es').includes(termino))
     && cumpleRango(row.monto, montoDesde, montoHasta));
-  const ventasCategoriaFiltradas = ventasCategoria.filter((row) =>
-    (!termino || row.categoria.toLocaleLowerCase('es').includes(termino))
-    && cumpleRango(row.total, montoDesde, montoHasta));
   const reservasFiltradas = reservas.filter((row) =>
     (!estadoReservaFiltro || row.estado === estadoReservaFiltro)
     && cumpleRango(row.personas, personasDesde, personasHasta)
@@ -382,47 +337,11 @@ export function AdminReportesPage() {
     && (!repartidorDeliveryFiltro || String(row.repartidorId ?? '') === repartidorDeliveryFiltro)
     && cumpleRango(row.costoEnvio, montoDesde, montoHasta)
     && (!termino || `${row.pedido} ${row.distrito} ${row.repartidor}`.toLocaleLowerCase('es').includes(termino)));
-  const ventasCanalFiltradas = analisisComercial.ventasCanal.filter((row) =>
-    (!termino || `${row.canal} ${row.tipoPedido}`.toLocaleLowerCase('es').includes(termino))
-    && cumpleRango(row.total, montoDesde, montoHasta));
-  const ventasHorarioFiltradas = analisisComercial.ventasHorario.filter((row) =>
-    (!termino || `${row.diaSemana} ${row.hora}`.toLocaleLowerCase('es').includes(termino))
-    && cumpleRango(row.total, montoDesde, montoHasta));
-  const ticketsFiltrados = analisisComercial.ticketPromedio.filter((row) =>
-    cumpleRango(row.total, montoDesde, montoHasta));
-  const pedidosAnuladosFiltrados = analisisComercial.pedidosAnulados.filter((row) =>
-    (!termino || `${row.numero} ${row.tipo} ${row.responsable} ${row.motivo ?? ''}`.toLocaleLowerCase('es').includes(termino))
-    && cumpleRango(row.total, montoDesde, montoHasta));
-  const notasCreditoFiltradas = analisisComercial.notasCredito.filter((row) =>
-    (!termino || `${row.serie} ${row.numero} ${row.serieReferencia} ${row.numeroReferencia} ${row.motivo} ${row.estadoSunat ?? ''}`.toLocaleLowerCase('es').includes(termino))
-    && cumpleRango(row.monto, montoDesde, montoHasta));
-  const clientesFrecuentesFiltrados = analisisComercial.clientesFrecuentes.filter((row) =>
-    (!termino || row.nombre.toLocaleLowerCase('es').includes(termino))
-    && cumpleRango(row.total, montoDesde, montoHasta));
-  const ventasPorMesaFiltradas = analisisComercial.ventasPorMesa.filter((row) =>
-    (!termino || `${row.mesa} ${row.ambiente}`.toLocaleLowerCase('es').includes(termino))
-    && cumpleRango(row.total, montoDesde, montoHasta));
-  const ventasPorEmpleadoFiltradas = analisisComercial.ventasPorEmpleado.filter((row) =>
-    (!termino || row.empleado.toLocaleLowerCase('es').includes(termino))
-    && cumpleRango(row.total, montoDesde, montoHasta));
-  const desgloseFiscalFiltrado = analisisComercial.desgloseFiscal.filter((row) =>
-    cumpleRango(row.total, montoDesde, montoHasta));
-  const ventasAnuladasFiltradas = analisisComercial.ventasAnuladas.filter((row) =>
-    (!termino || `${row.tipoDocumento} ${row.responsable} ${row.motivo ?? ''}`.toLocaleLowerCase('es').includes(termino))
-    && cumpleRango(row.total, montoDesde, montoHasta));
-  const estadoSunatFiltrado = analisisComercial.estadoSunat.filter((row) =>
-    (!estadoSunatFiltro || row.estadoRegistrado === estadoSunatFiltro)
-    &&
-    (!termino || `${row.tipoDocumento} ${row.serie} ${row.numero} ${row.estadoRegistrado}`.toLocaleLowerCase('es').includes(termino))
-    && cumpleRango(row.total, montoDesde, montoHasta));
-  const pagosPorOperacionFiltrados = analisisComercial.pagosPorOperacion.filter((row) =>
+  const pagosPorOperacionFiltrados = reportesComplementarios.pagosPorOperacion.filter((row) =>
     (!medioPagoFiltro || row.metodoPago === medioPagoFiltro)
     && (!termino || `${row.tipoDocumento} ${row.referencia ?? ''} ${row.ventaId}`.toLocaleLowerCase('es').includes(termino))
     && cumpleRango(row.monto, montoDesde, montoHasta));
-  const ventasPorTipoClienteFiltradas = analisisComercial.ventasPorTipoCliente.filter((row) =>
-    (!termino || row.tipo.toLocaleLowerCase('es').includes(termino))
-    && cumpleRango(row.total, montoDesde, montoHasta));
-  const resumenCajaFiltrado = analisisComercial.resumenCaja.filter((row) =>
+  const resumenCajaFiltrado = reportesComplementarios.resumenCaja.filter((row) =>
     (!cajaFiltro || row.caja === cajaFiltro)
     && (!estadoTurnoFiltro || row.situacion === estadoTurnoFiltro)
     && (!termino || `${row.caja} ${row.turno}`.toLocaleLowerCase('es').includes(termino))
@@ -434,7 +353,6 @@ export function AdminReportesPage() {
   const responsablesComprobantes = opcionesUnicas(comprobantes.map((row) => row.usuario));
   const responsablesMovimientos = opcionesUnicas(movimientos.map((row) => row.usuario));
   const mediosPago = opcionesUnicas([...pagos.map((row) => row.metodoPago), ...movimientos.map((row) => row.metodoPago)]);
-  const categorias = opcionesUnicas(productos.map((row) => row.categoria));
   const distritosDelivery = Array.from(new Map(delivery
     .filter((row) => row.distritoId !== null)
     .map((row) => [row.distritoId as number, row.distrito])).entries());
@@ -451,20 +369,6 @@ export function AdminReportesPage() {
       rows: ventasFiltradas.map((row) => [
         row.fecha, tipoDocumento(row.tipodocumento), row.comprobantes, row.subtotal, row.igv, row.total,
       ]),
-    },
-    {
-      id: 'productos',
-      title: `Productos más vendidos (Top ${limiteProductos})`,
-      sheetName: 'Productos top',
-      columns: ['Producto', 'Categoría', 'Unidades vendidas', 'Importe vendido'],
-      rows: productosFiltrados.map((row) => [row.producto, row.categoria, row.cantidad, row.total]),
-    },
-    {
-      id: 'categorias',
-      title: 'Ventas por categoría',
-      sheetName: 'Ventas categoría',
-      columns: ['Categoría', 'Productos vendidos', 'Unidades', 'Importe vendido'],
-      rows: ventasCategoriaFiltradas.map((row) => [row.categoria, row.cantidadProductos, row.unidades, row.total]),
     },
     {
       id: 'arqueo',
@@ -535,95 +439,6 @@ export function AdminReportesPage() {
       ]),
     },
     {
-      id: 'canales',
-      title: 'Ventas por canal y tipo de pedido',
-      sheetName: 'Ventas por canal',
-      columns: ['Canal de origen', 'Tipo de pedido', 'Comprobantes', 'Total vendido'],
-      rows: ventasCanalFiltradas.map((row) => [row.canal, row.tipoPedido, row.comprobantes, row.total]),
-    },
-    {
-      id: 'horarios',
-      title: 'Actividad por día y hora',
-      sheetName: 'Actividad horaria',
-      columns: ['Día de semana', 'Hora', 'Comprobantes', 'Total vendido'],
-      rows: ventasHorarioFiltradas.map((row) => [row.diaSemana, row.hora, row.comprobantes, row.total]),
-    },
-    {
-      id: 'ticket',
-      title: 'Ticket promedio y ventas por comensal',
-      sheetName: 'Ticket promedio',
-      columns: ['Fecha', 'Comprobantes', 'Comensales registrados', 'Total vendido', 'Ticket promedio', 'Venta por comensal'],
-      rows: ticketsFiltrados.map((row) => [
-        row.fecha, row.comprobantes, row.comensales, row.total, row.ticketPromedio,
-        row.ticketPorComensal ?? 'Sin dato',
-      ]),
-    },
-    {
-      id: 'anulaciones',
-      title: 'Pedidos anulados',
-      sheetName: 'Pedidos anulados',
-      columns: ['Pedido', 'Fecha', 'Tipo', 'Responsable registrado', 'Comensales', 'Total del pedido', 'Motivo registrado'],
-      rows: pedidosAnuladosFiltrados.map((row) => [
-        row.numero, formatoFecha(row.fechaPedido), row.tipo, row.responsable, row.comensales,
-        row.total, row.motivo ?? 'Sin motivo registrado',
-      ]),
-    },
-    {
-      id: 'notas-credito',
-      title: 'Notas de crédito',
-      sheetName: 'Notas de crédito',
-      columns: ['Fecha', 'Nota', 'Comprobante referenciado', 'Motivo', 'Monto', 'Estado SUNAT registrado'],
-      rows: notasCreditoFiltradas.map((row) => [
-        formatoFecha(row.fecha), `${row.serie}-${row.numero}`,
-        `${row.tipoDocumentoReferencia} ${row.serieReferencia}-${row.numeroReferencia}`,
-        row.motivo, row.monto, row.estadoSunat ?? 'Sin estado registrado',
-      ]),
-    },
-    {
-      id: 'clientes',
-      title: 'Clientes frecuentes',
-      sheetName: 'Clientes frecuentes',
-      columns: ['Cliente', 'Compras', 'Total comprado', 'Ticket promedio', 'Última compra'],
-      rows: clientesFrecuentesFiltrados.map((row) => [
-        row.nombre, row.compras, row.total, row.ticketPromedio, formatoFecha(row.ultimaCompra),
-      ]),
-    },
-    {
-      id: 'mesas',
-      title: 'Ventas por mesa y ambiente',
-      sheetName: 'Ventas por mesa',
-      columns: ['Ambiente', 'Mesa', 'Comprobantes', 'Total vendido'],
-      rows: ventasPorMesaFiltradas.map((row) => [row.ambiente, row.mesa, row.comprobantes, row.total]),
-    },
-    {
-      id: 'empleados',
-      title: 'Ventas por empleado asignado',
-      sheetName: 'Ventas por empleado',
-      columns: ['Empleado asignado', 'Comprobantes', 'Total vendido'],
-      rows: ventasPorEmpleadoFiltradas.map((row) => [row.empleado, row.comprobantes, row.total]),
-    },
-    {
-      id: 'fiscal',
-      title: 'Desglose fiscal y comercial',
-      sheetName: 'Desglose fiscal',
-      columns: ['Fecha', 'Comprobantes', 'Subtotal', 'Descuento', 'Servicio', 'IGV', 'Total'],
-      rows: desgloseFiscalFiltrado.map((row) => [row.fecha, row.comprobantes, row.subtotal, row.descuento, row.servicio, row.igv, row.total]),
-    },
-    {
-      id: 'ventas-anuladas',
-      title: 'Ventas anuladas',
-      sheetName: 'Ventas anuladas',
-      columns: ['Venta', 'Fecha registrada', 'Documento', 'Responsable registrado', 'Total', 'Motivo registrado'],
-      rows: ventasAnuladasFiltradas.map((row) => [row.id, formatoFecha(row.fechaVenta), tipoDocumento(row.tipoDocumento), row.responsable, row.total, row.motivo ?? 'Sin motivo registrado']),
-    },
-    {
-      id: 'sunat',
-      title: 'Estado SUNAT registrado',
-      sheetName: 'SUNAT registrado',
-      columns: ['Venta', 'Documento', 'Fecha', 'Total', 'Estado guardado localmente'],
-      rows: estadoSunatFiltrado.map((row) => [row.ventaId, `${row.tipoDocumento} ${row.serie}-${row.numero}`, formatoFecha(row.fecha), row.total, row.estadoRegistrado]),
-    },
-    {
       id: 'pagos-operacion',
       title: 'Detalle de pagos por operación',
       sheetName: 'Detalle de pagos',
@@ -635,30 +450,7 @@ export function AdminReportesPage() {
       title: 'Reservas por estado',
       sheetName: 'Reservas por estado',
       columns: ['Estado registrado', 'Cantidad'],
-      rows: analisisComercial.reservasPorEstado.map((row) => [etiquetaEstadoReserva(row.estado), row.cantidad]),
-    },
-    {
-      id: 'tipo-cliente',
-      title: 'Ventas por tipo de cliente',
-      sheetName: 'Ventas tipo cliente',
-      columns: ['Tipo de cliente', 'Comprobantes', 'Total vendido'],
-      rows: ventasPorTipoClienteFiltradas.map((row) => [row.tipo, row.comprobantes, row.total]),
-    },
-    {
-      id: 'comparacion',
-      title: 'Comparación con periodo anterior',
-      sheetName: 'Comparación periodos',
-      columns: ['Periodo actual', 'Ventas actual', 'Periodo anterior', 'Ventas anterior', 'Diferencia', 'Variación %'],
-      rows: analisisComercial.comparacionPeriodos
-        ? [[
-            `${analisisComercial.comparacionPeriodos.desde} a ${analisisComercial.comparacionPeriodos.hasta}`,
-            analisisComercial.comparacionPeriodos.ventasActuales,
-            `${analisisComercial.comparacionPeriodos.anteriorDesde} a ${analisisComercial.comparacionPeriodos.anteriorHasta}`,
-            analisisComercial.comparacionPeriodos.ventasAnteriores,
-            analisisComercial.comparacionPeriodos.diferencia,
-            analisisComercial.comparacionPeriodos.variacionPorcentual ?? 'Sin base anterior',
-          ]]
-        : [],
+      rows: reportesComplementarios.reservasPorEstado.map((row) => [etiquetaEstadoReserva(row.estado), row.cantidad]),
     },
     {
       id: 'caja-resumen',
@@ -677,7 +469,6 @@ export function AdminReportesPage() {
   const filtrosAplicados = [
     (tab === 'ventas' || tab === 'comprobantes') && tipoDocumentoFiltro
       ? `documento: ${tipoDocumento(tipoDocumentoFiltro)}` : '',
-    tab === 'productos' && categoriaFiltro ? `categoría: ${categoriaFiltro}` : '',
     tab === 'reservas' && estadoReservaFiltro ? `estado: ${estadoReservaFiltro}` : '',
     tab === 'reservas' && personasDesde ? `personas desde: ${personasDesde}` : '',
     tab === 'reservas' && personasHasta ? `personas hasta: ${personasHasta}` : '',
@@ -686,13 +477,12 @@ export function AdminReportesPage() {
       ? `distrito: ${distritosDelivery.find(([id]) => String(id) === distritoDeliveryFiltro)?.[1] ?? distritoDeliveryFiltro}` : '',
     tab === 'delivery' && repartidorDeliveryFiltro
       ? `repartidor: ${repartidoresDelivery.find(([id]) => String(id) === repartidorDeliveryFiltro)?.[1] ?? repartidorDeliveryFiltro}` : '',
-    (tab === 'canales' || tab === 'horarios' || tab === 'anulaciones' || tab === 'notas-credito' || tab === 'clientes' || tab === 'mesas' || tab === 'empleados' || tab === 'ventas-anuladas' || tab === 'sunat' || tab === 'pagos-operacion' || tab === 'tipo-cliente' || tab === 'caja-resumen') && busqueda.trim()
+    (tab === 'pagos-operacion' || tab === 'caja-resumen') && busqueda.trim()
       ? `búsqueda: ${busqueda.trim()}` : '',
     (tab === 'arqueo' || tab === 'comprobantes' || tab === 'movimientos' || tab === 'caja-resumen') && cajaFiltro
       ? `caja: ${cajaFiltro}` : '',
     (tab === 'arqueo' || tab === 'caja-resumen') && estadoTurnoFiltro
       ? `estado: ${estadoTurnoFiltro === 'C' ? 'cerrado' : estadoTurnoFiltro === 'P' ? 'pendiente' : 'abierto'}` : '',
-    tab === 'sunat' && estadoSunatFiltro ? `estado SUNAT registrado: ${estadoSunatFiltro}` : '',
     tab === 'arqueo' && cajeroAperturaFiltro ? `cajero que abrió el turno: ${cajeroAperturaFiltro}` : '',
     tab === 'pagos' && responsablePagoFiltro ? `responsable: ${responsablePagoFiltro}` : '',
     tab === 'comprobantes' && responsableComprobanteFiltro ? `responsable: ${responsableComprobanteFiltro}` : '',
@@ -701,13 +491,12 @@ export function AdminReportesPage() {
     tab === 'movimientos' && tipoMovimientoFiltro ? `movimiento: ${tipoMovimientoFiltro}` : '',
     (tab === 'pagos' || tab === 'movimientos') && afectaEfectivoFiltro
       ? `afecta efectivo: ${afectaEfectivoFiltro === 'true' ? 'sí' : 'no'}` : '',
-    (tab === 'productos' || tab === 'comprobantes' || tab === 'movimientos' || tab === 'reservas' || tab === 'delivery' || tab === 'categorias') && busqueda.trim()
+    (tab === 'comprobantes' || tab === 'movimientos' || tab === 'reservas' || tab === 'delivery') && busqueda.trim()
       ? `búsqueda: ${busqueda.trim()}` : '',
-    (tab === 'ventas' || tab === 'productos' || tab === 'categorias' || tab === 'arqueo' || tab === 'pagos' || tab === 'comprobantes' || tab === 'movimientos' || tab === 'reservas' || tab === 'delivery' || tab === 'mesas' || tab === 'empleados' || tab === 'fiscal' || tab === 'ventas-anuladas' || tab === 'sunat' || tab === 'pagos-operacion' || tab === 'tipo-cliente' || tab === 'caja-resumen') && montoDesde
+    (tab === 'ventas' || tab === 'arqueo' || tab === 'pagos' || tab === 'comprobantes' || tab === 'movimientos' || tab === 'reservas' || tab === 'delivery' || tab === 'pagos-operacion' || tab === 'caja-resumen') && montoDesde
       ? `monto desde: S/ ${montoDesde}` : '',
-    (tab === 'ventas' || tab === 'productos' || tab === 'categorias' || tab === 'arqueo' || tab === 'pagos' || tab === 'comprobantes' || tab === 'movimientos' || tab === 'reservas' || tab === 'delivery' || tab === 'mesas' || tab === 'empleados' || tab === 'fiscal' || tab === 'ventas-anuladas' || tab === 'sunat' || tab === 'pagos-operacion' || tab === 'tipo-cliente' || tab === 'caja-resumen') && montoHasta
+    (tab === 'ventas' || tab === 'arqueo' || tab === 'pagos' || tab === 'comprobantes' || tab === 'movimientos' || tab === 'reservas' || tab === 'delivery' || tab === 'pagos-operacion' || tab === 'caja-resumen') && montoHasta
       ? `monto hasta: S/ ${montoHasta}` : '',
-    tab === 'productos' ? `Top ${limiteProductos}` : '',
   ].filter(Boolean).join(' · ');
 
   const exportar = async (formato: 'pdf' | 'excel') => {
@@ -732,52 +521,6 @@ export function AdminReportesPage() {
     nota?: string;
     alinearDerecha?: number[];
   }>> = {
-    'notas-credito': {
-      columnas: ['Fecha', 'Nota', 'Comprobante referenciado', 'Motivo', 'Monto', 'Estado SUNAT registrado'],
-      filas: notasCreditoFiltradas.map((row) => [
-        formatoFecha(row.fecha),
-        `${row.serie}-${row.numero}`,
-        `${row.tipoDocumentoReferencia} ${row.serieReferencia}-${row.numeroReferencia}`,
-        row.motivo,
-        fmt(row.monto),
-        row.estadoSunat ?? 'Sin estado registrado',
-      ]),
-      mensajeVacio: 'No hay notas de crédito que coincidan con los filtros.',
-      alinearDerecha: [4],
-    },
-    mesas: {
-      columnas: ['Ambiente', 'Mesa', 'Comprobantes', 'Total vendido'],
-      filas: ventasPorMesaFiltradas.map((row) => [row.ambiente, row.mesa, row.comprobantes, fmt(row.total)]),
-      mensajeVacio: 'No hay ventas asociadas a mesas en el periodo.',
-      alinearDerecha: [2, 3],
-    },
-    empleados: {
-      columnas: ['Empleado asignado al pedido', 'Comprobantes', 'Total vendido'],
-      filas: ventasPorEmpleadoFiltradas.map((row) => [row.empleado, row.comprobantes, fmt(row.total)]),
-      mensajeVacio: 'No hay ventas con empleado asignado en el periodo.',
-      nota: 'La atribución corresponde al empleado asociado al pedido; no identifica necesariamente quién realizó cada acción.',
-      alinearDerecha: [1, 2],
-    },
-    fiscal: {
-      columnas: ['Fecha', 'Comprobantes', 'Subtotal', 'Descuento', 'Servicio', 'IGV', 'Total'],
-      filas: desgloseFiscalFiltrado.map((row) => [row.fecha, row.comprobantes, fmt(row.subtotal), fmt(row.descuento), fmt(row.servicio), fmt(row.igv), fmt(row.total)]),
-      mensajeVacio: 'No hay ventas para desglosar en el periodo.',
-      alinearDerecha: [1, 2, 3, 4, 5, 6],
-    },
-    'ventas-anuladas': {
-      columnas: ['Venta', 'Fecha de venta', 'Documento', 'Responsable registrado', 'Total', 'Motivo'],
-      filas: ventasAnuladasFiltradas.map((row) => [row.id, formatoFecha(row.fechaVenta), tipoDocumento(row.tipoDocumento), row.responsable, fmt(row.total), row.motivo ?? 'Sin motivo registrado']),
-      mensajeVacio: 'No hay ventas anuladas en el periodo.',
-      nota: 'La fecha corresponde a la venta; el sistema no registra una fecha independiente de anulación.',
-      alinearDerecha: [4],
-    },
-    sunat: {
-      columnas: ['Venta', 'Documento', 'Fecha', 'Total', 'Estado SUNAT registrado'],
-      filas: estadoSunatFiltrado.map((row) => [row.ventaId, `${row.tipoDocumento} ${row.serie}-${row.numero}`, formatoFecha(row.fecha), fmt(row.total), row.estadoRegistrado]),
-      mensajeVacio: 'No hay comprobantes fiscales en el periodo.',
-      nota: 'El estado mostrado es el valor guardado localmente; no es una consulta en tiempo real a SUNAT.',
-      alinearDerecha: [3],
-    },
     'pagos-operacion': {
       columnas: ['Pago', 'Venta', 'Fecha de pago', 'Documento', 'Medio', 'Monto', 'Referencia'],
       filas: pagosPorOperacionFiltrados.map((row) => [row.id, row.ventaId, formatoFecha(row.fechaPago), tipoDocumento(row.tipoDocumento), row.metodoPago, fmt(row.monto), row.referencia ?? '—']),
@@ -787,29 +530,8 @@ export function AdminReportesPage() {
     },
     'reservas-estado': {
       columnas: ['Estado registrado', 'Cantidad'],
-      filas: analisisComercial.reservasPorEstado.map((row) => [etiquetaEstadoReserva(row.estado), row.cantidad]),
+      filas: reportesComplementarios.reservasPorEstado.map((row) => [etiquetaEstadoReserva(row.estado), row.cantidad]),
       mensajeVacio: 'No hay reservas en el periodo.',
-      alinearDerecha: [1],
-    },
-    'tipo-cliente': {
-      columnas: ['Tipo de cliente', 'Comprobantes', 'Total vendido'],
-      filas: ventasPorTipoClienteFiltradas.map((row) => [row.tipo, row.comprobantes, fmt(row.total)]),
-      mensajeVacio: 'No hay ventas por tipo de cliente en el periodo.',
-      alinearDerecha: [1, 2],
-    },
-    comparacion: {
-      columnas: ['Periodo', 'Ventas'],
-      filas: analisisComercial.comparacionPeriodos
-        ? [
-            [`Actual: ${analisisComercial.comparacionPeriodos.desde} a ${analisisComercial.comparacionPeriodos.hasta}`, fmt(analisisComercial.comparacionPeriodos.ventasActuales)],
-            [`Anterior: ${analisisComercial.comparacionPeriodos.anteriorDesde} a ${analisisComercial.comparacionPeriodos.anteriorHasta}`, fmt(analisisComercial.comparacionPeriodos.ventasAnteriores)],
-            ['Diferencia', fmt(analisisComercial.comparacionPeriodos.diferencia)],
-            ['Variación', analisisComercial.comparacionPeriodos.variacionPorcentual === null
-              ? 'Sin base anterior'
-              : `${analisisComercial.comparacionPeriodos.variacionPorcentual.toFixed(2)}%`],
-          ]
-        : [],
-      mensajeVacio: 'Selecciona un rango completo válido para comparar con el periodo anterior.',
       alinearDerecha: [1],
     },
     'caja-resumen': {
@@ -833,27 +555,74 @@ export function AdminReportesPage() {
 
   return (
     <div className="y-shell" style={{ padding: '24px 16px 140px', maxWidth: 1240, margin: '0 auto' }}>
-      <header className="y-panel" style={{ padding: 22, marginBottom: 16 }}>
-        <p style={{ margin: '0 0 4px', color: 'var(--accent)', fontSize: 12, fontWeight: 700, textTransform: 'uppercase' }}>
-          Control del negocio
-        </p>
-        <h1 className="text-2xl font-bold" style={{ color: 'var(--fg)', margin: '0 0 6px' }}>Reportes del sistema</h1>
-        <p style={{ color: 'var(--text-muted)', margin: 0 }}>
-          Elige el periodo y combina filtros para consultar el detalle que necesitas. Cada reporte se puede exportar por separado.
-        </p>
+      <header className="relative mb-5 overflow-hidden rounded-3xl bg-gradient-to-br from-[#641014] via-[#8f181d] to-[#ad2529] px-5 py-6 text-white shadow-[0_16px_38px_rgba(74,12,15,0.22)] sm:px-8 sm:py-8">
+        <div className="pointer-events-none absolute -top-24 right-10 h-64 w-64 rounded-full border border-white/10" />
+        <div className="pointer-events-none absolute -top-12 right-24 h-48 w-48 rounded-full border border-[#F2C94C]/15" />
+        <div className="relative flex flex-col justify-between gap-6 lg:flex-row lg:items-center">
+          <div className="min-w-0">
+            <div className="mb-5 flex items-center gap-3">
+              <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl border border-[#F2C94C]/40 bg-white p-1 shadow-lg">
+                <LogoMark size={46} />
+              </span>
+              <div className="border-l border-white/25 pl-3">
+                <span className="block text-sm font-extrabold tracking-[0.18em] text-white sm:text-base">CHIFA YEMHENG</span>
+                <span className="mt-1 block text-[10px] font-semibold tracking-[0.22em] text-[#F2C94C] uppercase">Chifa tradicional</span>
+              </div>
+            </div>
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-3 py-1 text-[11px] font-bold tracking-[0.16em] text-[#FFE7A3] uppercase">
+              <BarChart3 size={13} aria-hidden="true" />
+              Centro de reportes
+            </span>
+            <h1 className="mt-3 font-[Newsreader] text-3xl font-semibold leading-tight sm:text-4xl">
+              Información clara para decidir mejor
+            </h1>
+            <p className="mt-2 max-w-2xl text-sm leading-6 text-white/80 sm:text-base">
+              Consulta la actividad de Chifa Yemheng, aplica filtros y descarga cada informe en PDF o Excel.
+            </p>
+          </div>
+          <div className="flex shrink-0 items-center gap-3 self-start rounded-2xl border border-white/15 bg-black/10 px-4 py-3 lg:self-center">
+            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#F2C94C] text-[#4c1814]">
+              <CalendarDays size={20} aria-hidden="true" />
+            </span>
+            <span>
+              <span className="block text-[10px] font-bold tracking-[0.14em] text-white/65 uppercase">Periodo consultado</span>
+              <span className="mt-0.5 block text-sm font-semibold text-white">{periodo}</span>
+            </span>
+          </div>
+        </div>
       </header>
 
-
       {tabValido !== 'rendiciones' && (
-      <section style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12, marginBottom: 16 }}>
+      <section className="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-3">
         {[
-          { label: 'Ventas del periodo', value: fmt(ventasFiltradas.reduce((total, row) => total + row.total, 0)) },
-          { label: 'Comprobantes coincidentes', value: comprobantesFiltrados.length.toLocaleString('es-PE') },
-          { label: 'Movimientos coincidentes', value: movimientosFiltrados.length.toLocaleString('es-PE') },
+          {
+            label: 'Ventas del periodo',
+            value: fmt(ventasFiltradas.reduce((total, row) => total + row.total, 0)),
+            icon: Wallet,
+            detail: 'Total según los filtros actuales',
+          },
+          {
+            label: 'Comprobantes coincidentes',
+            value: comprobantesFiltrados.length.toLocaleString('es-PE'),
+            icon: ReceiptText,
+            detail: 'Documentos dentro del periodo',
+          },
+          {
+            label: 'Movimientos coincidentes',
+            value: movimientosFiltrados.length.toLocaleString('es-PE'),
+            icon: Activity,
+            detail: 'Operaciones de caja encontradas',
+          },
         ].map((item) => (
-          <article key={item.label} className="y-panel" style={{ padding: 16 }}>
-            <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: 12 }}>{item.label}</p>
-            <strong style={{ display: 'block', marginTop: 6, color: 'var(--fg)', fontSize: 20 }}>{item.value}</strong>
+          <article key={item.label} className="y-panel flex items-center gap-4 rounded-2xl p-4 shadow-sm sm:p-5">
+            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#A61E22]/10 text-[#A61E22]">
+              <item.icon size={22} aria-hidden="true" />
+            </span>
+            <span className="min-w-0">
+              <span className="block text-xs font-semibold text-[var(--text-muted)]">{item.label}</span>
+              <strong className="mt-1 block truncate text-xl font-bold text-[var(--fg)] sm:text-2xl">{item.value}</strong>
+              <span className="mt-0.5 block text-[11px] text-[var(--text-muted)]">{item.detail}</span>
+            </span>
           </article>
         ))}
       </section>
@@ -945,42 +714,6 @@ export function AdminReportesPage() {
               </select>
             </label>
           )}
-          {tab === 'sunat' && (
-            <label style={filterLabel}>
-              Estado SUNAT registrado
-              <select className="select" value={estadoSunatFiltro} onChange={(event) => setEstadoSunatFiltro(event.target.value)}>
-                <option value="">Todos</option>{opcionesUnicas(analisisComercial.estadoSunat.map((row) => row.estadoRegistrado)).map((estado) => <option key={estado} value={estado}>{estado}</option>)}
-              </select>
-            </label>
-          )}
-          {tab === 'productos' && (
-            <>
-              <label style={filterLabel}>
-                Mostrar Top
-                <select className="select" value={limiteProductos} onChange={(event) => setLimiteProductos(event.target.value)}>
-                  <option value="10">10 productos</option><option value="20">20 productos</option>
-                  <option value="50">50 productos</option><option value="100">100 productos</option>
-                </select>
-              </label>
-              <label style={filterLabel}>
-                Categoría
-                <select className="select" value={categoriaFiltro} onChange={(event) => setCategoriaFiltro(event.target.value)}>
-                  <option value="">Todas las categorías</option>
-                  {categorias.map((categoria) => <option key={categoria} value={categoria}>{categoria}</option>)}
-                </select>
-              </label>
-              <label style={filterLabel}>
-                Buscar producto
-                <input className="input" value={busqueda} onChange={(event) => setBusqueda(event.target.value)} placeholder="Nombre o categoría" />
-              </label>
-            </>
-          )}
-          {tab === 'categorias' && (
-            <label style={filterLabel}>
-              Buscar categoría
-              <input className="input" value={busqueda} onChange={(event) => setBusqueda(event.target.value)} placeholder="Nombre de categoría" />
-            </label>
-          )}
           {['arqueo', 'comprobantes', 'movimientos', 'caja-resumen'].includes(tab) && (
             <label style={filterLabel}>
               Caja registradora
@@ -1033,7 +766,7 @@ export function AdminReportesPage() {
             <label style={filterLabel}>
               Medio de pago
               <select className="select" value={medioPagoFiltro} onChange={(event) => setMedioPagoFiltro(event.target.value)}>
-                <option value="">Todos</option>{opcionesUnicas(analisisComercial.pagosPorOperacion.map((row) => row.metodoPago)).map((medio) => <option key={medio} value={medio}>{medio}</option>)}
+                <option value="">Todos</option>{opcionesUnicas(reportesComplementarios.pagosPorOperacion.map((row) => row.metodoPago)).map((medio) => <option key={medio} value={medio}>{medio}</option>)}
               </select>
             </label>
           )}
@@ -1135,20 +868,9 @@ export function AdminReportesPage() {
               </label>
             </>
           )}
-          {['canales', 'horarios', 'anulaciones', 'notas-credito', 'clientes', 'mesas', 'empleados', 'ventas-anuladas', 'sunat', 'pagos-operacion', 'tipo-cliente', 'caja-resumen'].includes(tab) && (
+          {['pagos-operacion', 'caja-resumen'].includes(tab) && (
             <label style={filterLabel}>
-              {tab === 'canales' ? 'Buscar canal o tipo de pedido'
-                : tab === 'horarios' ? 'Buscar día u hora'
-                  : tab === 'anulaciones' ? 'Buscar pedido, tipo o motivo'
-                    : tab === 'notas-credito' ? 'Buscar nota, comprobante o motivo'
-                      : tab === 'mesas' ? 'Buscar mesa o ambiente'
-                        : tab === 'empleados' ? 'Buscar empleado asignado'
-                          : tab === 'ventas-anuladas' ? 'Buscar documento, responsable o motivo'
-                            : tab === 'sunat' ? 'Buscar comprobante o estado guardado'
-                              : tab === 'pagos-operacion' ? 'Buscar referencia o venta'
-                                : tab === 'tipo-cliente' ? 'Buscar tipo de cliente'
-                                  : tab === 'caja-resumen' ? 'Buscar caja o turno'
-                                    : 'Buscar cliente'}
+              {tab === 'pagos-operacion' ? 'Buscar referencia o venta' : 'Buscar caja o turno'}
               <input className="input" value={busqueda} onChange={(event) => setBusqueda(event.target.value)} />
             </label>
           )}
@@ -1159,10 +881,8 @@ export function AdminReportesPage() {
           </span>
           <button type="button" className="rounded-lg border border-[#A61E22] px-4 py-2 text-sm font-semibold text-[#A61E22] hover:bg-[#A61E22]/5" onClick={() => {
             setTipoDocumentoFiltro('');
-            setCategoriaFiltro('');
             setCajaFiltro('');
             setEstadoTurnoFiltro('');
-            setEstadoSunatFiltro('');
             setCajeroAperturaFiltro('');
             setResponsablePagoFiltro('');
             setResponsableComprobanteFiltro('');
@@ -1179,7 +899,6 @@ export function AdminReportesPage() {
             setBusqueda('');
             setMontoDesde('');
             setMontoHasta('');
-            setLimiteProductos('50');
             setDesde('');
             setHasta('');
           }}>
@@ -1201,20 +920,6 @@ export function AdminReportesPage() {
           filas={ventasFiltradas.map((v) => [v.fecha, tipoDocumento(v.tipodocumento), v.comprobantes, fmt(v.subtotal), fmt(v.igv), fmt(v.total)])}
           mensajeVacio="No hay ventas que coincidan con los filtros."
           alinearDerecha={[2, 3, 4, 5]}
-        />
-      ) : tab === 'productos' ? (
-        <TablaReporte
-          columnas={['Producto', 'Categoría', 'Cantidad', 'Total']}
-          filas={productosFiltrados.map((p) => [p.producto, p.categoria, p.cantidad, fmt(p.total)])}
-          mensajeVacio="No hay productos que coincidan con los filtros."
-          alinearDerecha={[2, 3]}
-        />
-      ) : tab === 'categorias' ? (
-        <TablaReporte
-          columnas={['Categoría', 'Productos', 'Unidades vendidas', 'Importe vendido']}
-          filas={ventasCategoriaFiltradas.map((row) => [row.categoria, row.cantidadProductos, row.unidades, fmt(row.total)])}
-          mensajeVacio="No hay ventas por categoría en el periodo seleccionado."
-          alinearDerecha={[1, 2, 3]}
         />
       ) : tab === 'pagos' ? (
         <TablaReporte
@@ -1246,8 +951,20 @@ export function AdminReportesPage() {
         />
       ) : tab === 'movimientos' ? (
         <TablaReporte
-          columnas={['Fecha', 'Caja / turno', 'Tipo / concepto', 'Medio', 'Detalle', 'Responsable', 'Monto', 'Comprobante']}
-          filas={movimientosFiltrados.map((m) => [new Date(m.fecha).toLocaleString('es-PE'), `${m.caja} / ${m.turno}`, `${m.tipoMovimiento} · ${m.concepto}`, m.metodoPago, `${m.descripcion ?? ''}${m.banco ? ` · ${m.banco}` : ''}${m.referencia ? ` · ${m.referencia}` : ''}`, m.usuario, fmt(m.monto), m.tieneComprobante ? <MovimientoComprobanteLink movimientoId={m.id} /> : '—'])}
+          columnas={['Fecha', 'Caja / turno', 'Tipo / concepto', 'Medio', 'Detalle', 'Responsable', 'Monto', 'Registro']}
+          filas={movimientosFiltrados.map((m) => [
+            new Date(m.fecha).toLocaleString('es-PE'),
+            `${m.caja} / ${m.turno}`,
+            `${m.tipoMovimiento} · ${m.concepto}`,
+            m.metodoPago,
+            `${m.descripcion ?? ''}${m.banco ? ` · ${m.banco}` : ''}${m.referencia ? ` · ${m.referencia}` : ''}`,
+            m.usuario,
+            fmt(m.monto),
+            <div className="flex flex-col items-start gap-1" key={`registro-${m.id}`}>
+              <MovimientoRegistroLink movimiento={m} />
+              {m.tieneComprobante && <MovimientoComprobanteLink movimientoId={m.id} />}
+            </div>,
+          ])}
           mensajeVacio="No hay movimientos que coincidan con los filtros."
           alinearDerecha={[6]}
         />

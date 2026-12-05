@@ -18,7 +18,6 @@ export const reservaCreateSchema = z.object({
   hora: z.string().min(1),
   comensales: z.number().int().min(1).default(1),
   observacion: z.string().max(200).optional(),
-  adelanto: z.number().min(0).default(0),
 });
 
 export const reservaReprogramarSchema = z.object({

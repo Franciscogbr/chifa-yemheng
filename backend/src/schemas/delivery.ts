@@ -60,6 +60,7 @@ export const parametrosNegocioUpdateSchema = z.object({
   lngLocal: z.number().min(-180).max(180).nullable().optional(),
   direccionLocal: z.string().max(200).nullable().optional(),
   radioCoberturaKm: z.number().min(0).nullable().optional(),
+  radioPedidoQrMetros: z.number().int().min(1).max(5000).optional(),
 });
 
 export const tarifaUpsertSchema = z.object({

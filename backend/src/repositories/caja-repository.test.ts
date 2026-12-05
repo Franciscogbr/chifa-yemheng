@@ -42,6 +42,7 @@ import {
   listarComprobantesCliente,
   listarComprobantesMesaCliente,
   listarComprobantesTurno,
+  listarMetodosPago,
   registrarMovimientoCaja,
   urlComprobanteMovimientoCaja,
 } from './caja-repository.js';
@@ -254,6 +255,42 @@ function crearQueryBuilder(tabla: string) {
   mocks.neq.mockReturnValue(queryBuilder);
   return queryBuilder;
 }
+
+describe('listarMetodosPago', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.queryResults = {
+      metodo_pago: {
+        data: [
+          { id_metodopago: 6, n_metodopago: 'TRANSFERENCIA', afecta_efectivo: 'N', requiere_referencia: 'S', estado: 'A' },
+          { id_metodopago: 7, n_metodopago: 'CREDITO EMPRESA', afecta_efectivo: 'N', requiere_referencia: 'N', estado: 'A' },
+          { id_metodopago: 1, n_metodopago: 'EFECTIVO', afecta_efectivo: 'S', requiere_referencia: 'N', estado: 'A' },
+        ],
+        error: null,
+      },
+    };
+    mocks.from.mockImplementation((tabla: string) => crearQueryBuilder(tabla));
+  });
+
+  it('excluye crédito empresa y conserva los demás métodos de pago', async () => {
+    await expect(listarMetodosPago()).resolves.toEqual([
+      {
+        id: 6,
+        nombre: 'TRANSFERENCIA',
+        afectaEfectivo: false,
+        requiereReferencia: true,
+        estadoRegistro: 'A',
+      },
+      {
+        id: 1,
+        nombre: 'EFECTIVO',
+        afectaEfectivo: true,
+        requiereReferencia: false,
+        estadoRegistro: 'A',
+      },
+    ]);
+  });
+});
 
 describe('cobrarAtomicMixto factura por RUC', () => {
   beforeEach(() => {

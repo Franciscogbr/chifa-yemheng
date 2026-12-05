@@ -25,9 +25,10 @@ interface MapLeafletProps {
   drawRadius?: number;
   radiusCenter?: [number, number];
   provinciaId?: number; // Filtrar pins por provincia
+  maxBounds?: [[number, number], [number, number]];
 }
 
-export function MapLeaflet({ pins, readonly = false, center, zoom = 15, onClick, draggablePins = false, onPinDragEnd, className = '', height = '400px', drawRadius, radiusCenter, provinciaId }: MapLeafletProps) {
+export function MapLeaflet({ pins, readonly = false, center, zoom = 15, onClick, draggablePins = false, onPinDragEnd, className = '', height = '400px', drawRadius, radiusCenter, provinciaId, maxBounds }: MapLeafletProps) {
   const mapRef = useRef<HTMLDivElement>(null);
   const mapInstanceRef = useRef<L.Map | null>(null);
   const markersRef = useRef<L.Marker[]>([]);
@@ -55,6 +56,9 @@ export function MapLeaflet({ pins, readonly = false, center, zoom = 15, onClick,
       doubleClickZoom: !readonly,
       boxZoom: !readonly,
       keyboard: !readonly,
+      ...(maxBounds
+        ? { maxBounds: L.latLngBounds(maxBounds), maxBoundsViscosity: 1 }
+        : {}),
     });
 
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
@@ -73,7 +77,7 @@ export function MapLeaflet({ pins, readonly = false, center, zoom = 15, onClick,
       map.remove();
       mapInstanceRef.current = null;
     };
-  }, [readonly, zoom]);
+  }, [readonly, zoom, maxBounds]);
 
   useEffect(() => {
     const map = mapInstanceRef.current;

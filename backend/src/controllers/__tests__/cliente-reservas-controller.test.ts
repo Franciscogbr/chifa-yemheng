@@ -7,7 +7,6 @@ const mocks = vi.hoisted(() => ({
   capacidadMaximaMesaActiva: vi.fn(),
   disponibilidad: vi.fn(),
   obtenerConfiguracion: vi.fn(),
-  registrarAdelanto: vi.fn(),
 }));
 
 vi.mock('../../config/supabase.js', () => ({
@@ -22,7 +21,6 @@ vi.mock('../../services/reservas-service.js', () => ({
   capacidadMaximaMesaActivaService: mocks.capacidadMaximaMesaActiva,
   disponibilidadService: mocks.disponibilidad,
   obtenerConfiguracionReservasService: mocks.obtenerConfiguracion,
-  registrarAdelantoReservaService: mocks.registrarAdelanto,
 }));
 
 import {
@@ -106,7 +104,6 @@ describe('postClienteReserva', () => {
     mocks.capacidadMaximaMesaActiva.mockResolvedValue(8);
     mocks.disponibilidad.mockResolvedValue([]);
     mocks.obtenerConfiguracion.mockResolvedValue({ toleranciaLlegadaMinutos: 20 });
-    mocks.registrarAdelanto.mockResolvedValue(undefined);
   });
 
   it('rejects a reservation request when no suitable table is available', async () => {
@@ -124,7 +121,7 @@ describe('postClienteReserva', () => {
       hora: '23:30',
       comensales: 2,
       mesaId: 7,
-      adelanto: 0,
+      adelanto: 50,
     }), response);
 
     expect(mocks.disponibilidad).toHaveBeenCalledWith({
@@ -157,7 +154,7 @@ describe('postClienteReserva', () => {
       hora: '23:30',
       comensales: 2,
       mesaId: 7,
-      adelanto: 0,
+      adelanto: 50,
     }), response);
 
     expect(reservaQuery.insert).toHaveBeenCalledWith(expect.objectContaining({
@@ -165,8 +162,9 @@ describe('postClienteReserva', () => {
       f_reserva: '2099-12-31T23:30:00',
       situacion: 'C',
       tolerancia_llegada_minutos: 20,
+      adelanto: 0,
     }));
-    expect(mocks.registrarAdelanto).toHaveBeenCalledWith(0, 'cliente@test.local', expect.any(String));
+    expect(mocks.from).not.toHaveBeenCalledWith('movimiento_caja');
     expect(response.status).toHaveBeenCalledWith(201);
   });
 
