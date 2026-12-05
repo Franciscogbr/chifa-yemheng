@@ -43,6 +43,10 @@ RES_ATENDER
 RES_REPROGRAMAR
 ```
 
+La consulta de reservas permite también los roles MOZO y CAJERO, que tienen acceso
+a esta pantalla. Las operaciones de atención, anulación y reprogramación siguen
+requiriendo sus permisos específicos.
+
 ---
 
 # Objetivo

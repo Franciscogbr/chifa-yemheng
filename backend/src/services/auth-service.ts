@@ -21,7 +21,8 @@ const RUTA_POR_TIPO: Record<string, string> = {
   MOZO: '/admin/mozo',
   COCINA: '/admin/cocina',
   DELIVERY: '/repartidor/mis-entregas',
-  ALMACEN: '/admin',
+  ALMACENERO: '/admin/inventario',
+  ALMACEN: '/admin/inventario',
 };
 
 /** Jerarquía para multi-rol: mayor privilegio manda (login.md). */
@@ -32,6 +33,7 @@ const ORDEN_TIPO = [
   'MOZO',
   'COCINA',
   'DELIVERY',
+  'ALMACENERO',
   'ALMACEN',
 ];
 

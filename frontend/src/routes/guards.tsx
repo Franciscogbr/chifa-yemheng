@@ -43,6 +43,9 @@ function rutaInicialStaff(tipo: string | undefined): string {
       return '/admin/cocina';
     case 'DELIVERY':
       return '/repartidor/mis-entregas';
+    case 'ALMACENERO':
+    case 'ALMACEN':
+      return '/admin/inventario';
     default:
       return '/admin';
   }
@@ -99,7 +102,15 @@ export function AuthGuard({ children }: { children: ReactNode }) {
 }
 
 /** RoleGuard: exige tipo de usuario permitido con token VÁLIDO. */
-export function RoleGuard({ roles, children }: { roles: string[]; children: ReactNode }) {
+export function RoleGuard({
+  roles,
+  permissions,
+  children,
+}: {
+  roles: string[];
+  permissions?: string[];
+  children: ReactNode;
+}) {
   const { token, usuario } = useAuth();
   const payload = validateToken(token);
   if (!payload) return <Navigate to="/auth/login" replace />;
@@ -108,6 +119,9 @@ export function RoleGuard({ roles, children }: { roles: string[]; children: Reac
   const tipo = normalizarTipoStaff(usuario?.tipo ?? payload.tipo);
   const allowed = roles.some((role) => normalizarTipoStaff(role) === tipo);
   if (!allowed) return <Navigate to="/403" replace />;
+  if (permissions && !permissions.some((permission) => leerPermisos().includes(permission))) {
+    return <Navigate to="/403" replace />;
+  }
 
   return <>{children}</>;
 }

@@ -1,48 +1,40 @@
 # Diseño: Seeds Permisos Idempotentes
 
-## Arquitectura
-- Script SQL único, re-ejecutable (`ON CONFLICT DO UPDATE`).
-- Se ejecuta en Supabase Dashboard → SQL Editor o vía `supabase db push`.
-- No requiere migración de esquema (solo datos en `permiso`, `rol_permiso`).
+## Alcance
 
-## Permisos a asegurar
-| Clave | Nombre | Descripción |
-|-------|--------|-------------|
-| `VEN_COBRAR` | Cobrar Venta | Registrar cobros y emitir comprobantes |
-| `VEN_EMITIR` | Emitir Comprobante | Emitir boletas/facturas |
-| `PED_COCINA` | Cocina KDS | Acceso tablero cocina (KDS) |
-| `PED_VER` | Ver Pedidos | Listar/ver comandas |
-| `PED_REGISTRAR` | Registrar Pedidos | Abrir, agregar detalle, recalcular |
-| `PED_ANULAR` | Anular Pedidos | Anular comandas |
-| `PED_EDITAR` | Editar Pedidos | Modificar comandas |
-| `PED_DESCUENTO` | Descuentos | Aplicar descuentos en pedidos |
-| `CAJ_APERTURAR` | Aperturar Caja | Abrir turno de caja |
-| `CAJ_CERRAR` | Cerrar Caja | Cerrar turno y arqueo |
-| `CAJ_EGRESO` | Egresos Caja | Registrar egresos de caja |
-| `CAJA_APERTURA` | Apertura Caja | Abrir turno USP_APERTURAR_CAJA |
-| `CAJA_CIERRE` | Cierre Caja | Cerrar turno USP_CERRAR_CAJA |
-| `CAJA_ARQUEO` | Arqueo Caja | Arqueo y diferencias |
-| `MESA_VER` | Ver Mesas | Listar/ver mesas y estados |
-| `PED_REGISTRAR` | Registrar Pedidos | Abrir comanda, agregar items |
-| `PED_COCINA` | Cocina KDS | Cambiar estado preparación |
-| `PED_VER` | Ver Pedidos | Listar/ver comandas |
-| `CLI_VER` | Ver Clientes | Listar/ver clientes |
-| `CLI_CREAR` | Crear Clientes | Registrar nuevos clientes |
-| `CLI_EDITAR` | Editar Clientes | Modificar datos cliente |
-| `MESA_VER` | Ver Mesas | Listar/ver mesas |
-| `PROD_VER` | Ver Productos | Catálogo productos |
-| `VEN_EMITIR` | Emitir Comprobante | Emitir boletas/facturas |
+El script `specs/03_seeds_permisos.sql` asegura el catálogo de permisos que usan
+las rutas del backend y establece una matriz mínima para los roles base. Resuelve
+IDs mediante los nombres de roles, módulos y permisos; no depende del orden de
+las secuencias.
 
-## Asignación por Rol
-| Rol | Permisos Clave |
-|-----|----------------|
-| CAJERO | `VEN_COBRAR`, `VEN_EMITIR`, `CAJ_APERTURAR`, `CAJ_CERRAR`, `CAJ_EGRESO`, `PED_REGISTRAR`, `PED_VER`, `CLI_VER`, `MESA_VER`, `PROD_VER` |
-| COCINA | `PED_COCINA`, `PED_VER`, `PED_REGISTRAR` |
-| MOZO | `PED_REGISTRAR`, `PED_VER`, `PED_EDITAR`, `PED_DESCUENTO`, `MESA_VER`, `CLI_VER`, `PROD_VER` |
-| SUPERVISOR | Todos los permisos de CAJERO + COCINA + MOZO + `VEN_ANULAR`, `VEN_NOTACREDITO`, `CAJA_ARQUEO`, `CAJA_CIERRE`, `REP_VER`, `AUD_VER` |
+El script conserva a `ADMINISTRADOR` con todos los permisos activos. Para los
+demás roles base, activa solo los permisos incluidos en esta matriz y deja
+revocados los permisos activos que no pertenecen a su alcance.
 
-## Implementación
-Script único `03_seeds_permisos.sql` con:
-1. `INSERT INTO permiso ... ON CONFLICT (clave) DO UPDATE ...`
-2. `INSERT INTO rol_permiso ... ON CONFLICT (id_rol, id_permiso) DO UPDATE ...`
-3. Joins por `n_rol` y `clave` para resolver IDs dinámicamente.
+## Matriz de módulos y acciones
+
+| Rol | Acceso previsto |
+|---|---|
+| ADMINISTRADOR | Todos los módulos y permisos activos |
+| SUPERVISOR | Dashboard; categorías, carta y unidades; mesas y clientes; pedidos y ventas; caja y rendiciones; delivery operativo; reservas (ver, atender y reprogramar); inventario, Kardex, recetas y reportes |
+| CAJERO | Clientes, lectura de productos y mesas; pedidos (ver, registrar, anular y descuentos); ventas; caja, arqueo y rendiciones; delivery operativo; reservas (incluye crear, confirmar, anular y configurar tolerancia) |
+| MOZO | Comandas (ver, registrar, editar, descuentos y entrega), lectura de mesas y productos, lectura de delivery y reservas (ver y registrar llegada) |
+| COCINA | Tablero de cocina y lectura de pedidos |
+| DELIVERY | Entregas y consulta de sus pedidos |
+| ALMACENERO | Lectura de inventario y registro de movimientos; sin acceso a recetas ni Kardex |
+
+`MOZO` necesita `MESA_VER` para cargar el salón y `RES_VER` para consultar la
+configuración de lectura de reservas. `SUPERVISOR` necesita `RES_VER` además de
+los permisos operativos que ya tenía. `COCINA` no recibe permisos de clientes,
+mesas, carta ni administración. `ALMACENERO` obtiene el módulo de inventario de
+stock, separado de recetas y Kardex.
+
+## Ejecución segura
+
+- Script idempotente para tablas `permiso` y `rol_permiso`; no modifica esquema.
+- Ejecutar como `postgres` o `supabase_admin` para respetar el trigger de control
+  de asignación de permisos.
+- El script no se ha aplicado a la base remota. Antes de ejecutarlo, revisar el
+  resultado y respaldar `rol_permiso`.
+- Después de aplicar los grants, el personal debe iniciar sesión nuevamente para
+  recibir los permisos actualizados en su JWT.

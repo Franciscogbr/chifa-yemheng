@@ -12,6 +12,9 @@ COCINERO
 CAJERO
 → /caja
 
+ALMACENERO
+→ /admin/inventario
+
 REPARTIDOR
 → /repartidor
 

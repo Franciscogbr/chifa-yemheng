@@ -4,7 +4,7 @@
 - [x] `proposal.md`, `design.md`, `tasks.md`, `specs/seeds-permisos.md`
 
 ## Backend
-- [ ] Crear `openspec/changes/backend-seeds-permisos/specs/03_seeds_permisos.sql` (script idempotente completo)
+- [x] Crear `openspec/changes/backend-seeds-permisos/specs/03_seeds_permisos.sql` (script idempotente completo)
 - [ ] Verificar permisos en BD: `SELECT * FROM permiso WHERE clave IN (...)` y `SELECT * FROM rol_permiso rp JOIN rol r ON rp.id_rol=r.id_rol WHERE r.n_rol IN ('CAJERO','COCINA','MOZO','SUPERVISOR')`
 
 ## BD

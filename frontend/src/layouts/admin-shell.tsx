@@ -27,54 +27,54 @@ interface Grupo {
 }
 
 const GRUPOS: Grupo[] = [
-  { titulo: 'Principal', items: [{ to: '/admin', icono: 'dashboard', label: 'Dashboard', roles: ADMIN_ROLES.adminSupervisor }] },
+  { titulo: 'Principal', items: [{ to: '/admin', icono: 'dashboard', label: 'Dashboard', roles: ADMIN_ROLES.adminSupervisor, permisos: ['DASHBOARD_VER'] }] },
   {
     titulo: 'Gestión de carta',
     items: [
-      { to: '/admin/productos', icono: 'restaurant_menu', label: 'Productos', roles: ADMIN_ROLES.adminSupervisor },
+      { to: '/admin/productos', icono: 'restaurant_menu', label: 'Productos', roles: ADMIN_ROLES.adminSupervisor, permisos: ['PROD_VER'] },
       { to: '/admin/combos', icono: 'lunch_dining', label: 'Combos', roles: ADMIN_ROLES.adminSupervisor },
-      { to: '/admin/categorias', icono: 'category', label: 'Categorías', roles: ADMIN_ROLES.adminSupervisor },
-      { to: '/admin/unidades', icono: 'straighten', label: 'Unidades', roles: ADMIN_ROLES.adminSupervisor },
+      { to: '/admin/categorias', icono: 'category', label: 'Categorías', roles: ADMIN_ROLES.adminSupervisor, permisos: ['CAT_VER'] },
+      { to: '/admin/unidades', icono: 'straighten', label: 'Unidades', roles: ADMIN_ROLES.adminSupervisor, permisos: ['UNI_VER', 'CAT_VER', 'PROD_VER'] },
     ],
   },
   {
     titulo: 'Gestión de salón',
     items: [
-      { to: '/admin/mesas', icono: 'table_restaurant', label: 'Mesas y Ambientes', roles: ADMIN_ROLES.adminSupervisor },
-      { to: '/admin/reservas-admin', icono: 'event_seat', label: 'Reservas', roles: ADMIN_ROLES.reservations },
+      { to: '/admin/mesas', icono: 'table_restaurant', label: 'Mesas y Ambientes', roles: ADMIN_ROLES.adminSupervisor, permisos: ['MESA_VER'] },
+      { to: '/admin/reservas-admin', icono: 'event_seat', label: 'Reservas', roles: ADMIN_ROLES.reservations, permisos: ['RES_VER'] },
     ],
   },
   {
     titulo: 'Gestión de personas',
     items: [
-      { to: '/admin/personal', icono: 'badge', label: 'Personal', roles: ADMIN_ROLES.admin },
-      { to: '/admin/clientes', icono: 'groups', label: 'Clientes', roles: ADMIN_ROLES.customers },
+      { to: '/admin/personal', icono: 'badge', label: 'Personal', roles: ADMIN_ROLES.admin, permisos: ['EMP_VER'] },
+      { to: '/admin/clientes', icono: 'groups', label: 'Clientes', roles: ADMIN_ROLES.customers, permisos: ['CLI_VER'] },
     ],
   },
   {
     titulo: 'Operaciones',
     items: [
-      { to: '/admin/delivery', icono: 'delivery_dining', label: 'Pedidos Delivery', roles: ADMIN_ROLES.delivery },
-      { to: '/admin/parametros-delivery', icono: 'tune', label: 'Parámetros', roles: ADMIN_ROLES.admin },
-      { to: '/admin/cocina', icono: 'kitchen', label: 'Cocina', roles: ADMIN_ROLES.kitchen },
-      { to: '/admin/mozo', icono: 'room_service', label: 'Mozo', roles: ADMIN_ROLES.waiter },
-      { to: '/admin/caja', icono: 'point_of_sale', label: 'Caja', roles: ADMIN_ROLES.cashier },
+      { to: '/admin/delivery', icono: 'delivery_dining', label: 'Pedidos Delivery', roles: ADMIN_ROLES.delivery, permisos: ['DELIVERY_VER'] },
+      { to: '/admin/parametros-delivery', icono: 'tune', label: 'Parámetros', roles: ADMIN_ROLES.admin, permisos: ['DELIVERY_PARAM_VER'] },
+      { to: '/admin/cocina', icono: 'kitchen', label: 'Cocina', roles: ADMIN_ROLES.kitchen, permisos: ['PED_COCINA', 'PED_VER'] },
+      { to: '/admin/mozo', icono: 'room_service', label: 'Mozo', roles: ADMIN_ROLES.waiter, permisos: ['PED_VER'] },
+      { to: '/admin/caja', icono: 'point_of_sale', label: 'Caja', roles: ADMIN_ROLES.cashier, permisos: ['CAJ_APERTURAR', 'CAJA_APERTURA', 'VEN_COBRAR', 'PED_VER', 'PED_REGISTRAR', 'CAJ_VALIDAR_CIERRE'] },
     ],
   },
   {
     titulo: 'Inventario y Compras',
     items: [
-      { to: '/admin/inventario', icono: 'inventory_2', label: 'Inventario', roles: ADMIN_ROLES.inventory },
-      { to: '/admin/recetas', icono: 'local_dining', label: 'Recetas', roles: ADMIN_ROLES.inventory },
-      { to: '/admin/kardex', icono: 'receipt_long', label: 'Kardex', roles: ADMIN_ROLES.inventory, permisos: ['INV_KARDEX'] },
+      { to: '/admin/inventario', icono: 'inventory_2', label: 'Inventario', roles: ADMIN_ROLES.inventory, permisos: ['INV_VER'] },
+      { to: '/admin/recetas', icono: 'local_dining', label: 'Recetas', roles: ADMIN_ROLES.recipes, permisos: ['REC_VER'] },
+      { to: '/admin/kardex', icono: 'receipt_long', label: 'Kardex', roles: ADMIN_ROLES.kardex, permisos: ['INV_KARDEX'] },
     ],
   },
   {
     titulo: 'Administración',
     items: [
       { to: '/admin/usuarios', icono: 'admin_panel_settings', label: 'Usuarios y Roles', roles: ADMIN_ROLES.adminSupervisor, permisos: ['SEG_USUARIO', 'SEG_ROL'] },
-      { to: '/admin/auditoria', icono: 'security', label: 'Auditoría', roles: ADMIN_ROLES.admin },
-      { to: '/admin/reportes', icono: 'bar_chart', label: 'Reportes', roles: ADMIN_ROLES.adminSupervisor },
+      { to: '/admin/auditoria', icono: 'security', label: 'Auditoría', roles: ADMIN_ROLES.admin, permisos: ['AUD_VER'] },
+      { to: '/admin/reportes', icono: 'bar_chart', label: 'Reportes', roles: ADMIN_ROLES.adminSupervisor, permisos: ['REP_VER'] },
     ],
   },
 ];

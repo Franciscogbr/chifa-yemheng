@@ -60,4 +60,28 @@ describe('auth-service roles delivery', () => {
   it('normalizes legacy role names when choosing the principal type', () => {
     expect(tipoPrincipal([' repartidor '])).toBe('DELIVERY');
   });
+
+  it('sends ALMACENERO directly to inventory', async () => {
+    mocks.rpcLogin.mockResolvedValue({
+      ok: true,
+      id_usuario: 18,
+      logeo: 'almacen',
+      tipo_usuario: 'ALMACENERO',
+      empleado: 'Almacenero de prueba',
+      cargo: 'ALMACENERO',
+      mensaje: 'Acceso correcto',
+    });
+    mocks.rpcPermisos.mockResolvedValue([{ clave: 'INV_VER' }]);
+    mocks.leerEstadoSesion.mockResolvedValue({
+      authVersion: 1,
+      estado: 'A',
+      bloqueado: 'N',
+      debeCambiarClave: false,
+      empleado: { id: 27, estado: 'A', f_cese: null },
+    });
+
+    const response = await loginService({ logeo: 'almacen', clave: 'password' });
+
+    expect(response.rutaInicial).toBe('/admin/inventario');
+  });
 });

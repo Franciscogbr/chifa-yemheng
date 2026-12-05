@@ -179,6 +179,15 @@ Administración de caja y cobranza.
 
 ---
 
+## ALMACENERO
+
+```text
+Consulta de existencias y registro de movimientos de inventario.
+No administra recetas ni Kardex.
+```
+
+---
+
 ## MOZO
 
 ```text

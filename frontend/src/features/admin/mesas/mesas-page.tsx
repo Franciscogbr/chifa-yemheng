@@ -102,10 +102,25 @@ function imprimirContenedor(contenedorId: string, titulo: string): boolean {
   if (!w) {
     return false;
   }
+  const esHojaMultiple = contenedorId === 'hoja-qr-ambiente';
   w.document.write(
-    `<html><head><title>${titulo}</title><style>body{font-family:sans-serif;} .hoja{display:flex;flex-wrap:wrap;gap:24px;justify-content:center;padding:24px;} .item{display:flex;flex-direction:column;align-items:center;gap:8px;border:1px dashed #999;border-radius:12px;padding:16px;} .item strong{font-size:18px;} .item span{font-size:12px;color:#555;}</style></head><body><div class="hoja">${el.innerHTML}</div></body></html>`,
+    `<html><head><style>
+      @page{size:A4 portrait;margin:10mm;}
+      *{box-sizing:border-box;}
+      body{margin:0;font-family:sans-serif;color:#111;}
+      .hoja.single{display:flex;align-items:center;justify-content:center;width:190mm;height:277mm;}
+      .hoja.multiple{display:grid;grid-template-columns:1fr;grid-auto-rows:138.5mm;width:190mm;height:277mm;}
+      .hoja.multiple>.item{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5mm;width:190mm;height:138.5mm;padding:5mm;break-inside:avoid;page-break-inside:avoid;}
+      .item{border:1px dashed #999;}
+      .hoja svg{display:block;width:100mm;height:100mm;}
+      strong{font-size:20pt;}
+      span{font-size:12pt;color:#555;}
+      button{display:none!important;}
+      @media print{html,body{width:190mm;} .hoja{print-color-adjust:exact;-webkit-print-color-adjust:exact;}}
+    </style></head><body><div class="hoja ${esHojaMultiple ? 'multiple' : 'single'}">${el.innerHTML}</div></body></html>`,
   );
   w.document.close();
+  w.document.title = titulo;
   w.focus();
   w.print();
   return true;

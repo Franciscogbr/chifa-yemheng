@@ -1,13 +1,13 @@
 import { Router } from 'express';
 import { getReservas, patchAtender, patchAnular, patchReprogramar, getDisponibilidad, postReserva, getConfiguracionReservas, putConfiguracionReservas } from '../controllers/reservas-controller.js';
 import { authGuard } from '../middlewares/auth-guard.js';
-import { requirePermisos } from '../middlewares/permission-guard.js';
+import { requirePermisos, requirePermisosORoles } from '../middlewares/permission-guard.js';
 import { asyncHandler } from '../utils/async-handler.js';
 
 export const reservasRouter = Router();
 
 reservasRouter.use(authGuard);
-reservasRouter.get('/', requirePermisos('RES_VER'), asyncHandler(getReservas));
+reservasRouter.get('/', requirePermisosORoles(['RES_VER'], ['MOZO', 'CAJERO']), asyncHandler(getReservas));
 reservasRouter.post('/', requirePermisos('RES_CREAR'), asyncHandler(postReserva));
 reservasRouter.patch('/:id/atender', requirePermisos('RES_ATENDER'), asyncHandler(patchAtender));
 reservasRouter.patch('/:id/anular', requirePermisos('RES_ANULAR'), asyncHandler(patchAnular));

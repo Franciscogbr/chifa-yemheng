@@ -14,6 +14,7 @@ import { PageHeader } from '../../../components/ui';
 import type { FiltrosReservas } from './reservas-service';
 import { listarMesas } from '../mesas/mesas-service';
 import { useReservasRefresco } from '../../../shared/hooks/useReservasRefresco';
+import { leerPermisos } from '../../auth/login/auth-service';
 
 const LIMITE = 20;
 const LIMITE_COLAS = 100;
@@ -30,8 +31,11 @@ function fechaHoyLima(): string {
 }
 
 export function AdminReservasPage() {
+  const permisos = leerPermisos();
+  const puedeAtender = permisos.includes('RES_ATENDER');
+  const puedeAnular = permisos.includes('RES_ANULAR');
+  const puedeConfigurar = permisos.includes('RES_REPROGRAMAR');
   const [page, setPage] = useState(1);
-  const [tab, setTab] = useState<'lista' | 'calendario'>('lista');
   const [filtros, setFiltros] = useState<FiltrosReservas>({ page: 1, limit: LIMITE, fecha: '', mesaId: '', estado: '' });
   const [datos, setDatos] = useState<Reserva[]>([]);
   const [mesas, setMesas] = useState<{ id: number; numero: string }[]>([]);
@@ -53,7 +57,6 @@ export function AdminReservasPage() {
   const [cargandoConfiguracion, setCargandoConfiguracion] = useState(false);
   const [guardandoConfiguracion, setGuardandoConfiguracion] = useState(false);
   const [errorConfiguracion, setErrorConfiguracion] = useState<string | null>(null);
-  const [fCalendario, setFCalendario] = useState<Date>(new Date());
 
   const cargar = async (inicial = true) => {
     if (inicial) setCargando(true);
@@ -118,7 +121,7 @@ export function AdminReservasPage() {
     await Promise.all([cargar(false), cargarColas()]);
   }, 10000);
 
-  useEffect(() => { void cargar(); }, [filtros.fecha, filtros.mesaId, filtros.estado, filtros.page, tab]);
+  useEffect(() => { void cargar(); }, [filtros.fecha, filtros.mesaId, filtros.estado, filtros.page]);
   useEffect(() => { void cargarColas(); }, []);
   useEffect(() => {
     void listarMesas({ page: 1, limit: 100, ambiente: '', estado: 'A', buscar: '' })
@@ -131,14 +134,6 @@ export function AdminReservasPage() {
   }, []);
 
   const totalPaginas = Math.max(1, Math.ceil(total / LIMITE));
-  const totalDiasMes = new Date(fCalendario.getFullYear(), fCalendario.getMonth() + 1, 0).getDate();
-
-  const setCalendarioAnterior = () => {
-    setFCalendario(new Date(fCalendario.getFullYear(), fCalendario.getMonth() - 1, 1));
-  };
-  const setCalendarioSiguiente = () => {
-    setFCalendario(new Date(fCalendario.getFullYear(), fCalendario.getMonth() + 1, 1));
-  };
 
   const abrirConfiguracion = async () => {
     setModalConfiguracion(true);
@@ -285,12 +280,14 @@ export function AdminReservasPage() {
         title="Reservas"
         sub="Gestión operativa de mesas y clientes"
         right={
-          <button
-            onClick={() => void abrirConfiguracion()}
-            className="rounded-lg bg-white px-4 py-2 text-sm font-semibold text-[#7F1518] shadow-sm hover:bg-[#F5F5F5]"
-          >
-            Configurar tolerancia
-          </button>
+          puedeConfigurar ? (
+            <button
+              onClick={() => void abrirConfiguracion()}
+              className="rounded-lg bg-white px-4 py-2 text-sm font-semibold text-[#7F1518] shadow-sm hover:bg-[#F5F5F5]"
+            >
+              Configurar tolerancia
+            </button>
+          ) : null
         }
       />
 
@@ -354,7 +351,7 @@ export function AdminReservasPage() {
                           : 'Por recibir'}
                       </span>
                     </div>
-                    {!columna.esperando && (
+                    {puedeAtender && !columna.esperando && (
                       <button
                         disabled={reserva.mesaId == null}
                         onClick={() => handleAtender(reserva.id)}
@@ -388,21 +385,6 @@ export function AdminReservasPage() {
             <p className="mt-1 text-xs text-[#333333]/50">{k.subtitle}</p>
           </motion.div>
         ))}
-      </div>
-
-      <div className="flex items-center gap-2 mt-3">
-        <button
-          onClick={() => setTab('lista')}
-          className={tab === 'lista' ? 'rounded-lg bg-[#A61E22] px-3 py-1.5 text-xs font-semibold text-white shadow-sm' : 'rounded-lg bg-white px-3 py-1.5 text-xs font-semibold text-[#333333]/60 shadow-sm hover:bg-[#F5F5F5]'}
-        >
-          Lista
-        </button>
-        <button
-          onClick={() => setTab('calendario')}
-          className={tab === 'calendario' ? 'rounded-lg bg-[#A61E22] px-3 py-1.5 text-xs font-semibold text-white shadow-sm' : 'rounded-lg bg-white px-3 py-1.5 text-xs font-semibold text-[#333333]/60 shadow-sm hover:bg-[#F5F5F5]'}
-        >
-          Calendario
-        </button>
       </div>
 
       <div className="mt-4 flex flex-wrap items-center gap-2">
@@ -449,7 +431,7 @@ export function AdminReservasPage() {
             title="Sin reservas registradas"
             sub="Reservas confirmadas, llegadas registradas y cancelaciones"
           />
-        ) : tab === 'lista' ? (
+        ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
@@ -504,7 +486,7 @@ export function AdminReservasPage() {
                       </span>
                     </td>
                     <td className="px-3 py-2 flex gap-1">
-                      {(r.estado === 'P' || r.estado === 'C') && (
+                      {puedeAtender && (r.estado === 'P' || r.estado === 'C') && (
                         <div className="flex gap-1">
                           <span className="rounded bg-green-100 px-2 py-1 text-xs font-bold text-green-700">
                             Mesa {r.mesa ?? '—'} asignada
@@ -518,7 +500,7 @@ export function AdminReservasPage() {
                           </button>
                         </div>
                       )}
-                      {(r.estado === 'P' || r.estado === 'C') && !r.tienePedido && (
+                      {puedeAnular && (r.estado === 'P' || r.estado === 'C') && !r.tienePedido && (
                         <button
                           onClick={() => handleAnular(r.id)}
                           className="rounded bg-red-100 px-2 py-1 text-xs text-red-700 hover:bg-red-200"
@@ -526,7 +508,7 @@ export function AdminReservasPage() {
                           Anular
                         </button>
                       )}
-                      {r.estado === 'A' && !r.tienePedido && (
+                      {puedeAnular && r.estado === 'A' && !r.tienePedido && (
                         <button
                           onClick={() => handleAnular(r.id)}
                           className="rounded bg-red-100 px-2 py-1 text-xs text-red-700 hover:bg-red-200"
@@ -540,52 +522,6 @@ export function AdminReservasPage() {
               </tbody>
             </table>
           </div>
-        ) : tab === 'calendario' ? (
-          <div className="p-6">
-            <div className="flex items-center justify-between mb-6">
-              <h2 className="font-d text-xl font-medium text-[#7F1518]">Calendario de Reservas</h2>
-              <div className="flex gap-2">
-                <button
-                  onClick={() => setCalendarioAnterior()}
-                  className="rounded-lg bg-[#F5F5F5] px-3 py-1.5 text-sm font-semibold hover:bg-[#D9D9D9]"
-                >
-                  ←
-                </button>
-                <span className="text-sm text-[#333333]/60">
-                  {fCalendario.toLocaleDateString('es-PE', { month: 'long', year: 'numeric' })}
-                </span>
-                <button
-                  onClick={() => setCalendarioSiguiente()}
-                  className="rounded-lg bg-[#F5F5F5] px-3 py-1.5 text-sm font-semibold hover:bg-[#D9D9D9]"
-                >
-                  →
-                </button>
-              </div>
-            </div>
-            <div className="grid grid-cols-2 gap-2 md:grid-cols-3 lg:grid-cols-4">
-              {Array.from({ length: totalDiasMes }).map((_, i) => {
-                const dia = i + 1;
-                const reservasDia = reservasHistorial.filter((r) => {
-                  const rFecha = new Date(r.fecha);
-                  return rFecha.getDate() === dia && rFecha.getMonth() === fCalendario.getMonth();
-                });
-                return (
-                  <div
-                    key={dia}
-                    className="rounded-xl bg-white p-3 shadow-sm hover:bg-[#F5F5F5] cursor-pointer transition-colors"
-                    onClick={() => setFiltros({ ...filtros, fecha: `${fCalendario.getFullYear()}-${String(fCalendario.getMonth() + 1).padStart(2, '0')}-${String(fCalendario.getDate()).padStart(2, '0')}`, page: 1 })}
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className="font-bold text-[#7F1518]">{dia}</span>
-                      <span className="text-xs text-[#333333]/60">{reservasDia.length} res.</span>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        ) : (
-          <div>Ver datos</div>
         )}
 
         <div className="flex items-center justify-between p-4 bg-[#F5F5F5]/60">

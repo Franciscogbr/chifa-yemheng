@@ -68,7 +68,10 @@ function AdminHomeRoute() {
   if (usuario?.tipo.toUpperCase() === 'CAJERO') {
     return <Navigate to="/admin/caja" replace />;
   }
-  return <RoleGuard roles={ADMIN_ROLES.adminSupervisor}><DashboardPage /></RoleGuard>;
+  if (usuario?.tipo.toUpperCase() === 'ALMACENERO' || usuario?.tipo.toUpperCase() === 'ALMACEN') {
+    return <Navigate to="/admin/inventario" replace />;
+  }
+  return <RoleGuard roles={ADMIN_ROLES.adminSupervisor} permissions={['DASHBOARD_VER']}><DashboardPage /></RoleGuard>;
 }
 
 
@@ -184,11 +187,11 @@ export const router = createBrowserRouter([
       { index: true, element: <AdminHomeRoute /> },
       {
         path: 'categorias',
-        element: <RoleGuard roles={ADMIN_ROLES.adminSupervisor}><CategoriasPage /></RoleGuard>,
+        element: <RoleGuard roles={ADMIN_ROLES.adminSupervisor} permissions={['CAT_VER']}><CategoriasPage /></RoleGuard>,
       },
       {
         path: 'productos',
-        element: <RoleGuard roles={ADMIN_ROLES.adminSupervisor}><ProductosPage /></RoleGuard>,
+        element: <RoleGuard roles={ADMIN_ROLES.adminSupervisor} permissions={['PROD_VER']}><ProductosPage /></RoleGuard>,
       },
       {
         path: 'combos',
@@ -196,71 +199,71 @@ export const router = createBrowserRouter([
       },
       {
         path: 'unidades',
-        element: <RoleGuard roles={ADMIN_ROLES.adminSupervisor}><UnidadesPage /></RoleGuard>,
+        element: <RoleGuard roles={ADMIN_ROLES.adminSupervisor} permissions={['UNI_VER', 'CAT_VER', 'PROD_VER']}><UnidadesPage /></RoleGuard>,
       },
       {
         path: 'clientes',
-        element: <RoleGuard roles={ADMIN_ROLES.customers}><ClientesPage /></RoleGuard>,
+        element: <RoleGuard roles={ADMIN_ROLES.customers} permissions={['CLI_VER']}><ClientesPage /></RoleGuard>,
       },
       {
         path: 'personal',
-        element: <RoleGuard roles={ADMIN_ROLES.admin}><PersonalPage /></RoleGuard>,
+        element: <RoleGuard roles={ADMIN_ROLES.admin} permissions={['EMP_VER']}><PersonalPage /></RoleGuard>,
       },
       {
         path: 'mesas',
-        element: <RoleGuard roles={ADMIN_ROLES.adminSupervisor}><MesasPage /></RoleGuard>,
+        element: <RoleGuard roles={ADMIN_ROLES.adminSupervisor} permissions={['MESA_VER']}><MesasPage /></RoleGuard>,
       },
       {
         path: 'cocina',
-        element: <RoleGuard roles={ADMIN_ROLES.kitchen}><AreaGuard area="COCINA"><StaffCocinaPage /></AreaGuard></RoleGuard>,
+        element: <RoleGuard roles={ADMIN_ROLES.kitchen} permissions={['PED_COCINA', 'PED_VER']}><AreaGuard area="COCINA"><StaffCocinaPage /></AreaGuard></RoleGuard>,
       },
       {
         path: 'mozo',
-        element: <RoleGuard roles={ADMIN_ROLES.waiter}><AreaGuard area="MOZO"><StaffMozoPage /></AreaGuard></RoleGuard>,
+        element: <RoleGuard roles={ADMIN_ROLES.waiter} permissions={['PED_VER']}><AreaGuard area="MOZO"><StaffMozoPage /></AreaGuard></RoleGuard>,
       },
       {
         path: 'caja',
-        element: <RoleGuard roles={ADMIN_ROLES.cashier}><AreaGuard area="CAJA"><StaffCajaPage /></AreaGuard></RoleGuard>,
+        element: <RoleGuard roles={ADMIN_ROLES.cashier} permissions={['CAJ_APERTURAR', 'CAJA_APERTURA', 'VEN_COBRAR', 'PED_VER', 'PED_REGISTRAR', 'CAJ_VALIDAR_CIERRE']}><AreaGuard area="CAJA"><StaffCajaPage /></AreaGuard></RoleGuard>,
       },
       {
         path: 'delivery',
-        element: <RoleGuard roles={ADMIN_ROLES.delivery}><StaffDeliveryPage /></RoleGuard>,
+        element: <RoleGuard roles={ADMIN_ROLES.delivery} permissions={['DELIVERY_VER']}><StaffDeliveryPage /></RoleGuard>,
       },
       {
         path: 'delivery/seguimiento',
-        element: <RoleGuard roles={ADMIN_ROLES.delivery}><StaffSeguimientoPage /></RoleGuard>,
+        element: <RoleGuard roles={ADMIN_ROLES.delivery} permissions={['DELIVERY_VER']}><StaffSeguimientoPage /></RoleGuard>,
       },
       {
         path: 'reportes',
-        element: <RoleGuard roles={ADMIN_ROLES.adminSupervisor}><AdminReportesPage /></RoleGuard>,
+        element: <RoleGuard roles={ADMIN_ROLES.adminSupervisor} permissions={['REP_VER']}><AdminReportesPage /></RoleGuard>,
       },
       {
         path: 'auditoria',
-        element: <RoleGuard roles={ADMIN_ROLES.admin}><AdminAuditoriaPage /></RoleGuard>,
+        element: <RoleGuard roles={ADMIN_ROLES.admin} permissions={['AUD_VER']}><AdminAuditoriaPage /></RoleGuard>,
       },
       {
         path: 'usuarios',
-        element: <RoleGuard roles={ADMIN_ROLES.adminSupervisor}><AdminUsuariosPage /></RoleGuard>,
+        element: <RoleGuard roles={ADMIN_ROLES.adminSupervisor} permissions={['SEG_USUARIO', 'SEG_ROL']}><AdminUsuariosPage /></RoleGuard>,
       },
       {
         path: 'inventario',
-        element: <RoleGuard roles={ADMIN_ROLES.inventory}><AdminInventarioPage /></RoleGuard>,
+        element: <RoleGuard roles={ADMIN_ROLES.inventory} permissions={['INV_VER']}><AdminInventarioPage /></RoleGuard>,
       },
       {
         path: 'recetas',
-        element: <RoleGuard roles={ADMIN_ROLES.inventory}><RecetasPage /></RoleGuard>,
+        element: <RoleGuard roles={ADMIN_ROLES.recipes} permissions={['REC_VER']}><RecetasPage /></RoleGuard>,
       },
       {
         path: 'kardex',
-        element: <RoleGuard roles={ADMIN_ROLES.inventory}><KardexPage /></RoleGuard>,
+        element: <RoleGuard roles={ADMIN_ROLES.kardex} permissions={['INV_KARDEX']}><KardexPage /></RoleGuard>,
       },
       {
         path: 'reservas-admin',
-        element: <RoleGuard roles={ADMIN_ROLES.reservations}><AdminReservasPage /></RoleGuard>,
+        element: <RoleGuard roles={ADMIN_ROLES.reservations} permissions={['RES_VER']}><AdminReservasPage /></RoleGuard>,
       },
       {
         path: 'parametros-delivery',
-        element: <RoleGuard roles={ADMIN_ROLES.admin}><ParametrosDeliveryPage /></RoleGuard>,
+        element: <RoleGuard roles={ADMIN_ROLES.admin} permissions={['DELIVERY_PARAM_VER']}><ParametrosDeliveryPage /></RoleGuard>,
       },
     ],
   },

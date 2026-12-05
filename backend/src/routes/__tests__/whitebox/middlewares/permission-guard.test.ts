@@ -110,6 +110,28 @@ describe('Caja blanca - permission-guard', () => {
   });
 
   describe('requirePermisosORoles', () => {
+    it('permite a MOZO consultar reservas sin RES_VER explícito', () => {
+      const req = makeMockReq(makeMockUser({ tipo: 'MOZO', roles: ['MOZO'], permisos: [] }));
+      const res = makeMockRes();
+      const next = makeMockNext();
+
+      requirePermisosORoles(['RES_VER'], ['MOZO', 'CAJERO'])(req, res, next);
+
+      expect(next).toHaveBeenCalled();
+      expect(res.status).not.toHaveBeenCalled();
+    });
+
+    it('mantiene restringida la lectura a roles o permiso autorizados', () => {
+      const req = makeMockReq(makeMockUser({ tipo: 'SUPERVISOR', roles: ['SUPERVISOR'], permisos: [] }));
+      const res = makeMockRes();
+      const next = makeMockNext();
+
+      requirePermisosORoles(['RES_VER'], ['MOZO', 'CAJERO'])(req, res, next);
+
+      expect(res.status).toHaveBeenCalledWith(403);
+      expect(next).not.toHaveBeenCalled();
+    });
+
     it('llama next() cuando el usuario tiene el permiso requerido', () => {
       const req = makeMockReq(makeMockUser({ permisos: ['PED_VER'] }));
       const res = makeMockRes();

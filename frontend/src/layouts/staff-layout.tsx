@@ -16,31 +16,31 @@ import { ADMIN_ROLES } from '../routes/admin-access';
 type L = { to: string; label: string; roles: readonly string[]; permisos?: string[]; icon: typeof Flame };
 const SECTIONS: { title: string; links: L[] }[] = [
   { title: 'Operación', links: [
-    { to: '/admin', label: 'Dashboard', roles: ADMIN_ROLES.adminSupervisor, icon: LayoutDashboard },
-    { to: '/admin/mesas', label: 'Mesas', roles: ADMIN_ROLES.adminSupervisor, icon: LayoutGrid },
-    { to: '/admin/cocina', label: 'Cocina KDS', roles: ADMIN_ROLES.kitchen, icon: Flame },
-    { to: '/admin/mozo', label: 'Mozo', roles: ADMIN_ROLES.waiter, icon: Users },
-    { to: '/admin/caja', label: 'Caja', roles: ADMIN_ROLES.cashier, icon: Wallet },
+    { to: '/admin', label: 'Dashboard', roles: ADMIN_ROLES.adminSupervisor, permisos: ['DASHBOARD_VER'], icon: LayoutDashboard },
+    { to: '/admin/mesas', label: 'Mesas', roles: ADMIN_ROLES.adminSupervisor, permisos: ['MESA_VER'], icon: LayoutGrid },
+    { to: '/admin/cocina', label: 'Cocina KDS', roles: ADMIN_ROLES.kitchen, permisos: ['PED_COCINA', 'PED_VER'], icon: Flame },
+    { to: '/admin/mozo', label: 'Mozo', roles: ADMIN_ROLES.waiter, permisos: ['PED_VER'], icon: Users },
+    { to: '/admin/caja', label: 'Caja', roles: ADMIN_ROLES.cashier, permisos: ['CAJ_APERTURAR', 'CAJA_APERTURA', 'VEN_COBRAR', 'PED_VER', 'PED_REGISTRAR', 'CAJ_VALIDAR_CIERRE'], icon: Wallet },
     { to: '/admin/rendiciones', label: 'Rendiciones', roles: ADMIN_ROLES.cashier, permisos: ['REN_VER'], icon: Wallet },
-    { to: '/admin/delivery', label: 'Delivery', roles: ADMIN_ROLES.delivery, icon: Bike },
-    { to: '/admin/reservas-admin', label: 'Reservas', roles: ADMIN_ROLES.reservations, icon: CalendarDays },
+    { to: '/admin/delivery', label: 'Delivery', roles: ADMIN_ROLES.delivery, permisos: ['DELIVERY_VER'], icon: Bike },
+    { to: '/admin/reservas-admin', label: 'Reservas', roles: ADMIN_ROLES.reservations, permisos: ['RES_VER'], icon: CalendarDays },
   ] },
   { title: 'Catálogo', links: [
-    { to: '/admin/productos', label: 'Productos', roles: ADMIN_ROLES.adminSupervisor, icon: ShoppingBag },
-    { to: '/admin/categorias', label: 'Categorías', roles: ADMIN_ROLES.adminSupervisor, icon: Tag },
-    { to: '/admin/unidades', label: 'Unidades', roles: ADMIN_ROLES.adminSupervisor, icon: ShoppingBag },
-    { to: '/admin/mesas-admin', label: 'Mesas Admin', roles: ADMIN_ROLES.adminSupervisor, icon: Armchair },
-    { to: '/admin/inventario', label: 'Inventario', roles: ADMIN_ROLES.inventory, icon: Package },
-    { to: '/admin/recetas', label: 'Recetas', roles: ADMIN_ROLES.inventory, icon: List },
+    { to: '/admin/productos', label: 'Productos', roles: ADMIN_ROLES.adminSupervisor, permisos: ['PROD_VER'], icon: ShoppingBag },
+    { to: '/admin/categorias', label: 'Categorías', roles: ADMIN_ROLES.adminSupervisor, permisos: ['CAT_VER'], icon: Tag },
+    { to: '/admin/unidades', label: 'Unidades', roles: ADMIN_ROLES.adminSupervisor, permisos: ['UNI_VER', 'CAT_VER', 'PROD_VER'], icon: ShoppingBag },
+    { to: '/admin/mesas-admin', label: 'Mesas Admin', roles: ADMIN_ROLES.adminSupervisor, permisos: ['MESA_VER'], icon: Armchair },
+    { to: '/admin/inventario', label: 'Inventario', roles: ADMIN_ROLES.inventory, permisos: ['INV_VER'], icon: Package },
+    { to: '/admin/recetas', label: 'Recetas', roles: ADMIN_ROLES.recipes, permisos: ['REC_VER'], icon: List },
    ] },
   { title: 'Gestión', links: [
-    { to: '/admin/clientes', label: 'Clientes', roles: ADMIN_ROLES.customers, icon: Users },
-    { to: '/admin/personal', label: 'Personal', roles: ADMIN_ROLES.admin, icon: UserRound },
+    { to: '/admin/clientes', label: 'Clientes', roles: ADMIN_ROLES.customers, permisos: ['CLI_VER'], icon: Users },
+    { to: '/admin/personal', label: 'Personal', roles: ADMIN_ROLES.admin, permisos: ['EMP_VER'], icon: UserRound },
     { to: '/admin/usuarios', label: 'Usuarios y Roles', roles: ADMIN_ROLES.adminSupervisor, permisos: ['SEG_USUARIO', 'SEG_ROL'], icon: ShieldCheck },
   ] },
   { title: 'Análisis', links: [
-    { to: '/admin/reportes', label: 'Reportes', roles: ADMIN_ROLES.adminSupervisor, icon: BarChart3 },
-    { to: '/admin/auditoria', label: 'Auditoría', roles: ADMIN_ROLES.admin, icon: ShieldCheck },
+    { to: '/admin/reportes', label: 'Reportes', roles: ADMIN_ROLES.adminSupervisor, permisos: ['REP_VER'], icon: BarChart3 },
+    { to: '/admin/auditoria', label: 'Auditoría', roles: ADMIN_ROLES.admin, permisos: ['AUD_VER'], icon: ShieldCheck },
   ] },
 ];
 
