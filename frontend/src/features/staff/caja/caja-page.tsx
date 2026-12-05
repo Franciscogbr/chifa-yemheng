@@ -1530,6 +1530,7 @@ export function StaffCajaPage() {
             <div style={{ display: 'grid', gap: 18 }}>
               {grupoAbierto.items.map(({ ticket }) => {
                 const unidades = unidadesTicket(ticket);
+                const unidadesSinAsignar = unidades.filter((unidad) => !asignacionValores[unidad.key]);
                 const participantes = (ticket.participantes ?? []).filter(
                   (participante) => participante.presente !== false || participante.cuentaPagada,
                 );
@@ -1590,24 +1591,23 @@ export function StaffCajaPage() {
                             : 'Si una línea tiene varias unidades y aún no está lista, se mueve completa para conservar las reservas de cocina. Cuando esté lista, podrás repartir cada unidad por separado.'}
                         </p>
                         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(225px, 1fr))', gap: 10 }}>
-                          <div
-                            onDragOver={(event) => event.preventDefault()}
-                            onDrop={(event) => {
-                              event.preventDefault();
-                              if (cuentaSolicitadaConConsumo) return;
-                              const key = event.dataTransfer.getData('text/plain');
-                              if (key.startsWith(`${ticket.id}:`)) cambiarDestinoUnidad(key, '');
-                            }}
-                            style={{ minHeight: 140, padding: 10, border: '1px dashed var(--border)', borderRadius: 10, background: 'var(--surface-subtle, #f8fafc)' }}
-                          >
-                            <strong style={{ display: 'block', marginBottom: 8 }}>Sin asignar</strong>
-                            <div style={{ display: 'grid', gap: 7 }}>
-                              {unidades.filter((unidad) => !asignacionValores[unidad.key]).map((unidad) => renderUnidad(unidad, ticket, cuentaSolicitadaConConsumo))}
-                              {!unidades.some((unidad) => !asignacionValores[unidad.key]) && (
-                                <span style={{ color: 'var(--text-muted)', fontSize: 12 }}>Todo está asignado.</span>
-                              )}
+                          {unidadesSinAsignar.length > 0 && (
+                            <div
+                              onDragOver={(event) => event.preventDefault()}
+                              onDrop={(event) => {
+                                event.preventDefault();
+                                if (cuentaSolicitadaConConsumo) return;
+                                const key = event.dataTransfer.getData('text/plain');
+                                if (key.startsWith(`${ticket.id}:`)) cambiarDestinoUnidad(key, '');
+                              }}
+                              style={{ minHeight: 140, padding: 10, border: '1px dashed var(--border)', borderRadius: 10, background: 'var(--surface-subtle, #f8fafc)' }}
+                            >
+                              <strong style={{ display: 'block', marginBottom: 8 }}>Sin asignar</strong>
+                              <div style={{ display: 'grid', gap: 7 }}>
+                                {unidadesSinAsignar.map((unidad) => renderUnidad(unidad, ticket, cuentaSolicitadaConConsumo))}
+                              </div>
                             </div>
-                          </div>
+                          )}
                           {participantes.map((participante) => {
                             const cobroReciente = cobrosEnTransicion.find(
                               (cobro) => cobro.ticket.id === ticket.id && cobro.clienteId === participante.clienteId,

@@ -4,6 +4,7 @@ import {
   cobrarService,
   arqueoCierreService,
   solicitarCierreCajaService,
+  maestrosCajaService,
   registrarMovimientoCajaService,
 } from '../../../../services/caja-service.js';
 import * as cajaRepo from '../../../../repositories/caja-repository.js';
@@ -14,6 +15,21 @@ vi.mock('../../../../repositories/pedidos-repository.js');
 
 describe('Caja blanca - caja-service', () => {
   beforeEach(() => { vi.resetAllMocks(); });
+
+  describe('maestrosCajaService', () => {
+    it('omite adelanto de reserva de los conceptos disponibles para movimientos manuales', async () => {
+      vi.spyOn(cajaRepo, 'listarCajas').mockResolvedValue([]);
+      vi.spyOn(cajaRepo, 'listarMetodosPago').mockResolvedValue([]);
+      vi.spyOn(cajaRepo, 'listarConceptosCaja').mockResolvedValue([
+        { id: 1, nombre: 'ADELANTO DE RESERVA', tipoMovimiento: 'INGRESO', afectaEfectivo: true },
+        { id: 2, nombre: 'INGRESO ADICIONAL', tipoMovimiento: 'INGRESO', afectaEfectivo: true },
+      ]);
+
+      const result = await maestrosCajaService();
+
+      expect(result.conceptos.map((concepto) => concepto.nombre)).toEqual(['INGRESO ADICIONAL']);
+    });
+  });
 
   describe('abrirCajaService', () => {
     it('abre la caja con monto inicial', async () => {
@@ -103,6 +119,21 @@ describe('Caja blanca - caja-service', () => {
       await expect(registrarMovimientoCajaService({
         cajaId: 1, usuarioId: 1, conceptoId: 999, metodoPagoId: 999, monto: 50,
         descripcion: 'Gasto', referencia: '', banco: '',
+      })).rejects.toThrow('MOVIMIENTO_INVALIDO');
+    });
+
+    it('rechaza adelanto de reserva como movimiento manual', async () => {
+      vi.spyOn(cajaRepo, 'turnoAbiertoDeCaja').mockResolvedValue({ id: 1 });
+      vi.spyOn(cajaRepo, 'listarConceptosCaja').mockResolvedValue([
+        { id: 1, nombre: 'ADELANTO DE RESERVA', tipoMovimiento: 'INGRESO', afectaEfectivo: true },
+      ]);
+      vi.spyOn(cajaRepo, 'listarMetodosPago').mockResolvedValue([
+        { id: 1, nombre: 'EFECTIVO', afectaEfectivo: true, requiereReferencia: false, estadoRegistro: 'A' },
+      ]);
+
+      await expect(registrarMovimientoCajaService({
+        cajaId: 1, usuarioId: 1, conceptoId: 1, metodoPagoId: 1, monto: 50,
+        descripcion: 'Adelanto de reserva', referencia: '', banco: '',
       })).rejects.toThrow('MOVIMIENTO_INVALIDO');
     });
   });

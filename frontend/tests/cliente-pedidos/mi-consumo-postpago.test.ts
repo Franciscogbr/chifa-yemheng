@@ -141,6 +141,60 @@ test('muestra pedir cuenta en Cuenta única con consumo abierto', async ({ page 
   await expect(page.getByRole('button', { name: 'Pedir la cuenta' })).toBeVisible();
 });
 
+test('oculta regresar al pedido cuando la comanda está servida', async ({ page }) => {
+  await prepararSesionCliente(page);
+  await page.route('**/cliente/sesion', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ id: 42, nombre: 'Cliente de prueba', email: 'cliente@example.test' }),
+    }),
+  );
+  await page.route('**/cliente/pedidos/comanda*', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        id: 59,
+        numero: '000059',
+        mesaId: 3,
+        estado: 'A',
+        estadoComandaDerivado: 'SERVIDO',
+        total: 26,
+        cantidadDetalles: 2,
+        mesaEstado: 'OCUPADA',
+        modoPagoMesa: 'CUENTA_UNICA',
+        participantes: [{ clienteId: 42, pedidoFinalizado: true }],
+      }),
+    }),
+  );
+  await page.route('**/cliente/pedidos/59/mi-cuenta', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        cuenta: {
+          idCuenta: 1,
+          idVenta: null,
+          estadoCuenta: 'ABIERTA',
+          saldoPendiente: 26,
+          montoPagado: 0,
+          platos: [
+            { id: 1, producto: 'WANTÁN FRITO', cantidad: 1, precioUnitario: 12, subTotal: 12, estadoPreparacion: 'S' },
+            { id: 2, producto: 'HELADO FRITO', cantidad: 1, precioUnitario: 14, subTotal: 14, estadoPreparacion: 'S' },
+          ],
+        },
+      }),
+    }),
+  );
+
+  await page.goto('/cliente/mi-consumo');
+
+  await expect(page.getByText('Servido', { exact: true })).toBeVisible();
+  await expect(page.getByText('Ya terminaste de pedir.', { exact: false })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Regresar al pedido' })).toHaveCount(0);
+});
+
 test('permite consultar el estado pendiente y recupera el pago al actualizar', async ({ page }) => {
   await prepararSesionCliente(page);
   let cuentaSolicitada = false;

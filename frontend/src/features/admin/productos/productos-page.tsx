@@ -436,7 +436,6 @@ export function ProductosPage() {
                     <th className="px-4 py-3">Nombre</th>
                     <th className="px-4 py-3">Tipo</th>
                     <th className="px-4 py-3">Categoría</th>
-                    <th className="px-4 py-3">Clasificación</th>
                     <th className="px-4 py-3 text-right">Precio</th>
                     <th className="px-4 py-3">Stock</th>
                     <th className="px-4 py-3 text-center">Cocción</th>
@@ -474,11 +473,6 @@ export function ProductosPage() {
                       <td className="px-4 py-3">
                         <span className="rounded-full bg-[#F2C94C]/30 px-2.5 py-1 text-[11px] font-bold">
                           {p.categoria || '—'}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3">
-                        <span className="rounded-full bg-[#F5F5F5] px-2.5 py-1 text-[11px] font-bold">
-                          {p.tipo === 'I' ? p.clasificacion ?? '—' : '—'}
                         </span>
                       </td>
                       <td className="px-4 py-3 text-right font-bold">

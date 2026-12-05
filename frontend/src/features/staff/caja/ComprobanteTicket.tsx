@@ -166,6 +166,13 @@ export function ComprobanteTicket({
     const metodo = registro(pago['metodo_pago']);
     return texto(metodo?.['n_metodopago']).toUpperCase().includes('EFECTIVO');
   });
+  const efectivoAplicadoCentimos = data.pagos.reduce((suma, pago) => {
+    const metodo = registro(pago['metodo_pago']);
+    return texto(metodo?.['n_metodopago']).toUpperCase().includes('EFECTIVO')
+      ? suma + Math.round(monto(pago['monto']) * 100)
+      : suma;
+  }, 0);
+  const efectivoRecibido = (efectivoAplicadoCentimos + Math.round(vuelto * 100)) / 100;
 
   return (
     <>
@@ -335,14 +342,19 @@ export function ComprobanteTicket({
             {data.pagos.map((pago, index) => {
               const metodo = registro(pago['metodo_pago']);
               const nombreMetodo = texto(metodo?.['n_metodopago'], 'Otro medio de pago');
+              const esEfectivo = nombreMetodo.toUpperCase().includes('EFECTIVO');
               return (
                 <div key={texto(pago['id_pago'], String(index))} className="receipt-80mm-row">
-                  <span>{nombreMetodo}</span><span>{fmtPEN(monto(pago['monto']))}</span>
+                  <span>{esEfectivo ? `${nombreMetodo} aplicado` : nombreMetodo}</span>
+                  <span>{fmtPEN(monto(pago['monto']))}</span>
                 </div>
               );
             })}
             {hayPagoEfectivo && (
               <>
+                <div className="receipt-80mm-row">
+                  <span>Efectivo recibido:</span><span>{fmtPEN(efectivoRecibido)}</span>
+                </div>
                 <div className="receipt-80mm-row receipt-80mm-bold">
                   <span>Pagado:</span><span>{fmtPEN(totalPagado)}</span>
                 </div>

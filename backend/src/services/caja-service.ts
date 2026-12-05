@@ -42,13 +42,16 @@ export async function maestrosCajaService(): Promise<CajaResponse> {
   return {
     cajas,
     metodosPago,
-    conceptos: conceptos.filter((concepto) => !esConceptoCobro(concepto.nombre)),
+    conceptos: conceptos.filter((concepto) => !esConceptoNoRegistrable(concepto.nombre)),
   };
 }
 
-function esConceptoCobro(nombre: string): boolean {
+function esConceptoNoRegistrable(nombre: string): boolean {
   const clave = nombre.trim().toUpperCase();
-  return clave === 'VENTA AL CONTADO' || clave.startsWith('COBRO CON TARJETA') || clave.startsWith('COBRO BILLETERA');
+  return clave === 'ADELANTO DE RESERVA'
+    || clave === 'VENTA AL CONTADO'
+    || clave.startsWith('COBRO CON TARJETA')
+    || clave.startsWith('COBRO BILLETERA');
 }
 
 export async function pendientesCajaService(): Promise<Pedido[]> {
@@ -354,7 +357,7 @@ export async function registrarMovimientoCajaService(args: {
   const turno = await turnoAbiertoDeCaja(args.cajaId);
   if (!turno) throw new Error('NO_CAJA_ABIERTA');
   const [conceptos, metodos] = await Promise.all([listarConceptosCaja(), listarMetodosPago()]);
-  const concepto = conceptos.find((item) => item.id === args.conceptoId && !esConceptoCobro(item.nombre));
+  const concepto = conceptos.find((item) => item.id === args.conceptoId && !esConceptoNoRegistrable(item.nombre));
   const metodo = metodos.find((item) => item.id === args.metodoPagoId);
   if (!concepto || !metodo) throw new Error('MOVIMIENTO_INVALIDO');
   if (metodo.requiereReferencia && !args.referencia.trim()) throw new Error('REFERENCIA_REQUERIDA');

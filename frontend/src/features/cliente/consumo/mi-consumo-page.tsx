@@ -1152,7 +1152,7 @@ export function ClienteMiConsumoPage() {
             navigate(`/cliente/mesa/${encodeURIComponent(codigoQr)}`);
           }}
         />
-        {comanda && !miCuentaEnCaja && !cuentaYaPagada && (
+        {comanda && comanda.estadoComandaDerivado !== 'SERVIDO' && !miCuentaEnCaja && !cuentaYaPagada && (
           <Link className="y-cliente-mesa-prev" to="/cliente/mi-mesa">
             <ArrowLeft size={19} aria-hidden="true" />
             <span>Regresar al pedido</span>
