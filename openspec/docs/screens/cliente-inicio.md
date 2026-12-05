@@ -104,9 +104,11 @@ BR-ACC-044 (Gmail obligatorio), BR-INF-050 (identificación por correo).
 
 ## Entrada por QR de mesa
 
-- Al elegir "Estoy en el local" o "Escanear QR de mesa", el inicio muestra un modal que invita a acercarse al local.
+- Al elegir "Estoy en el local" o "Escanear QR de mesa", el inicio comprueba primero si puede obtener la ubicación.
+- Si la ubicación ya está activa y permitida, valida proximidad automáticamente y abre el escáner sin pedir que el cliente active nada.
+- Si no está disponible o el permiso fue denegado, indica activar la ubicación o permitir el acceso y ofrece reintentar.
 - La cámara no se abre hasta que el cliente permita la ubicación y el backend confirme que está dentro del radio de pedidos QR.
-- Si deniega el permiso, se explica cómo activarlo y se ofrece reintentar. Si está fuera del radio, el modal le pide acercarse al local.
+- Si está fuera del radio, el modal le pide acercarse al local; la validación de proximidad sigue siendo obligatoria.
 - Los demás accesos al escáner de mesa y la continuación de una reserva también exigen verificar la ubicación antes de abrir la cámara o entrar a la mesa.
 - Durante la visita local se mantiene una comprobación de ubicación. Si se pierde el permiso, la señal o la proximidad, la actividad se bloquea con opciones para reintentar o volver al inicio.
 - Esta comprobación previa corresponde al flujo del cliente; no obliga al personal administrativo a compartir su ubicación para usar escáneres.

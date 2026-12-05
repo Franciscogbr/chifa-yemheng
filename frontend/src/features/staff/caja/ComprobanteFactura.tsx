@@ -164,6 +164,11 @@ export function ComprobanteFactura({
   const total = monto(venta?.['total']);
   const cantidadItems = data.detalles.reduce((suma, detalle) => suma + monto(detalle['cantidad']), 0);
   const totalPagado = data.pagos.reduce((suma, pago) => suma + monto(pago['monto']), 0);
+  const vuelto = monto(venta?.['vuelto']);
+  const hayPagoEfectivo = data.pagos.some((pago) => {
+    const metodo = registro(pago['metodo_pago']);
+    return texto(metodo?.['n_metodopago'], '').toUpperCase().includes('EFECTIVO');
+  });
 
   return (
     <>
@@ -345,6 +350,11 @@ export function ComprobanteFactura({
             <div className="receipt-80mm-row receipt-80mm-bold">
               <span>Pagado:</span><span>{fmtPEN(totalPagado)}</span>
             </div>
+            {hayPagoEfectivo && (
+              <div className="receipt-80mm-row receipt-80mm-bold">
+                <span>Vuelto:</span><span>{fmtPEN(vuelto)}</span>
+              </div>
+            )}
           </section>
         )}
 

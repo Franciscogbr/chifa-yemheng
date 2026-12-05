@@ -2061,6 +2061,12 @@ function CobroModal({
             {pagosCalculados.map((pago) => {
               const metodo = metodosDisponibles.find((item) => item.id === pago.metodoPagoId);
               const efectivo = metodo?.afectaEfectivo ?? false;
+              const efectivoRecibido = Number(pago.recibido);
+              const efectivoInsuficiente =
+                !Number.isFinite(efectivoRecibido) || cents(efectivoRecibido) < cents(pago.montoAplicado);
+              const diferenciaEfectivo = efectivoInsuficiente
+                ? cents(pago.montoAplicado) - (Number.isFinite(efectivoRecibido) ? cents(efectivoRecibido) : 0)
+                : cents(efectivoRecibido) - cents(pago.montoAplicado);
               const transferencia = metodo?.nombre.toUpperCase().includes('TRANSF') ?? false;
               return               <article key={pago.key} className="caja-cobro-payment-line">
                 <div className={`caja-cobro-method-row ${efectivo ? 'is-cash' : ''}`}>
@@ -2094,6 +2100,12 @@ function CobroModal({
                       onChange={(event) => actualizarPago(pago.key, { recibido: event.target.value })}
                     />
                   </label>
+                )}
+                {efectivo && (
+                  <div className="caja-cobro-applied" role="status" aria-live="polite">
+                    {efectivoInsuficiente ? 'Falta recibir' : 'Vuelto a devolver'}
+                    <b>{fmtPEN(diferenciaEfectivo / 100)}</b>
+                  </div>
                 )}
                 {!efectivo && (
                   <label className="caja-cobro-field">

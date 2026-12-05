@@ -162,6 +162,10 @@ export function ComprobanteTicket({
   const costoEnvio = monto(delivery?.costoEnvio);
   const adelantoReserva = monto(reserva?.adelanto);
   const totalPagado = data.pagos.reduce((suma, pago) => suma + monto(pago['monto']), 0);
+  const hayPagoEfectivo = data.pagos.some((pago) => {
+    const metodo = registro(pago['metodo_pago']);
+    return texto(metodo?.['n_metodopago']).toUpperCase().includes('EFECTIVO');
+  });
 
   return (
     <>
@@ -337,7 +341,7 @@ export function ComprobanteTicket({
                 </div>
               );
             })}
-            {vuelto > 0 && (
+            {hayPagoEfectivo && (
               <>
                 <div className="receipt-80mm-row receipt-80mm-bold">
                   <span>Pagado:</span><span>{fmtPEN(totalPagado)}</span>

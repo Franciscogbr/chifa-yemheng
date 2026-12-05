@@ -42,6 +42,7 @@ export function ClienteHubPage() {
     modalLocalMostrado.current = true;
     setErrorUbicacion(null);
     setModalUbicacionOpen(true);
+    void verificarUbicacionYContinuar();
   }
 
   /**
@@ -52,6 +53,7 @@ export function ClienteHubPage() {
     if (modo === 'local' && !mesaId && !modalLocalMostrado.current) {
       modalLocalMostrado.current = true;
       setModalUbicacionOpen(true);
+      void verificarUbicacionYContinuar();
     }
   }, [modo, mesaId]);
 
@@ -87,6 +89,12 @@ export function ClienteHubPage() {
     setModalUbicacionOpen(false);
     setErrorUbicacion(null);
   }
+
+  const requiereActivarUbicacion = [
+    'UBICACION_PERMISO_DENEGADO',
+    'UBICACION_NO_DISPONIBLE',
+    'UBICACION_TIMEOUT',
+  ].includes(errorUbicacion ?? '');
 
   return (
     <div className="y-shell">
@@ -251,12 +259,24 @@ export function ClienteHubPage() {
             <h2 id="cliente-ubicacion-qr-title" className="text-2xl font-bold text-[#3d1715]">
               {errorUbicacion === 'FUERA_DE_RANGO_QR'
                 ? 'Acércate al local para continuar'
-                : 'Activa tu ubicación antes de escanear'}
+                : verificandoUbicacion
+                  ? 'Comprobando tu ubicación'
+                  : errorUbicacion
+                    ? requiereActivarUbicacion
+                      ? 'Activa tu ubicación para continuar'
+                      : 'No pudimos verificar tu ubicación'
+                    : 'Verificando proximidad al local'}
             </h2>
             <p className="mt-3 text-sm leading-relaxed text-gray-600">
               {errorUbicacion === 'FUERA_DE_RANGO_QR'
                 ? 'Parece que todavía estás lejos de Chifa Yemheng. Ven al local y vuelve a verificar tu ubicación para escanear el QR de tu mesa.'
-                : 'Primero comprobaremos que estés cerca de Chifa Yemheng. Al permitir tu ubicación, se habilitará la cámara para escanear el QR de tu mesa.'}
+                : verificandoUbicacion
+                  ? 'Estamos comprobando si la ubicación está disponible y si estás cerca de Chifa Yemheng. Si todo está correcto, podrás escanear directamente; si no, te indicaremos cómo continuar.'
+                  : errorUbicacion
+                    ? requiereActivarUbicacion
+                      ? 'Activa la ubicación del teléfono y permite el acceso cuando el navegador lo solicite. La cámara seguirá bloqueada hasta confirmar que estás dentro del radio permitido.'
+                      : `${mensajeError(errorUbicacion)} La cámara seguirá bloqueada hasta confirmar tu ubicación.`
+                    : 'La cámara solo se habilitará después de confirmar que estás dentro del radio permitido.'}
             </p>
             {errorUbicacion && errorUbicacion !== 'FUERA_DE_RANGO_QR' && (
               <p role="alert" className="mt-4 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
@@ -274,24 +294,26 @@ export function ClienteHubPage() {
               >
                 Ahora no
               </button>
-              <button
-                type="button"
-                onClick={() => void verificarUbicacionYContinuar()}
-                disabled={verificandoUbicacion}
-                className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#7F1518] px-5 py-3 text-sm font-bold text-white transition hover:bg-[#641013] disabled:cursor-wait disabled:opacity-70"
-              >
-                {verificandoUbicacion ? (
-                  <>
-                    <LoaderCircle size={18} className="animate-spin" aria-hidden="true" />
-                    Verificando ubicación…
-                  </>
-                ) : (
-                  <>
-                    <MapPin size={18} aria-hidden="true" />
-                    Activar ubicación y continuar
-                  </>
-                )}
-              </button>
+              {errorUbicacion && (
+                <button
+                  type="button"
+                  onClick={() => void verificarUbicacionYContinuar()}
+                  disabled={verificandoUbicacion}
+                  className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#7F1518] px-5 py-3 text-sm font-bold text-white transition hover:bg-[#641013] disabled:cursor-wait disabled:opacity-70"
+                >
+                  {verificandoUbicacion ? (
+                    <>
+                      <LoaderCircle size={18} className="animate-spin" aria-hidden="true" />
+                      Verificando ubicación…
+                    </>
+                  ) : (
+                    <>
+                      <MapPin size={18} aria-hidden="true" />
+                      {requiereActivarUbicacion ? 'Activar ubicación y reintentar' : 'Reintentar verificación'}
+                    </>
+                  )}
+                </button>
+              )}
             </div>
           </section>
         </div>,

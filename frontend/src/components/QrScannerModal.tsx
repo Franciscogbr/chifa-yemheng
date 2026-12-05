@@ -238,13 +238,17 @@ export function QrScannerModal({ open, onClose, onScan, beforeOpen }: QrScannerM
                 className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#F2C94C] px-4 py-3 text-xs font-bold tracking-wider text-[#7F1518] uppercase"
               >
                 <span className="material-symbols-outlined text-base">refresh</span>
-                Activar ubicación y reintentar
+                {errorCam === 'UBICACION_PERMISO_DENEGADO' ||
+                errorCam === 'UBICACION_NO_DISPONIBLE' ||
+                errorCam === 'UBICACION_TIMEOUT'
+                  ? 'Activar ubicación y reintentar'
+                  : 'Reintentar verificación'}
               </button>
             )}
           </div>
         ) : estado === 'verificando-ubicacion' ? (
           <p role="status" aria-live="polite" className="rounded-xl bg-black/30 px-3 py-5 text-center text-xs leading-relaxed text-[#ffdcc3]">
-            Activa la ubicación del teléfono. Confirmaremos que estás cerca antes de abrir la cámara.
+            Comprobando la ubicación y la cercanía al local antes de abrir la cámara.
           </p>
         ) : (
           <>

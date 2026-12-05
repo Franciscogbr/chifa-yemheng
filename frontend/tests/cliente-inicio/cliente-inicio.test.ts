@@ -37,10 +37,74 @@ test('no abre la cámara de mesa si el usuario no permite la ubicación', async 
 
   await page.goto('/cliente/inicio');
   await page.getByRole('button', { name: /^Estoy en el local/ }).click();
-  await page.getByRole('button', { name: 'Activar ubicación y continuar' }).click();
 
   await expect(page.getByRole('alert')).toContainText('Debes permitir el acceso a tu ubicación');
   await expect(page.getByRole('dialog', { name: 'Cámara para escanear QR' })).toHaveCount(0);
+});
+
+test('valida ubicación activa antes de abrir directamente el escáner', async ({ page }) => {
+  let validaciones = 0;
+  await page.addInitScript(() => {
+    const position = {
+      coords: {
+        latitude: -12.0464,
+        longitude: -77.0428,
+        accuracy: 5,
+        altitude: null,
+        altitudeAccuracy: null,
+        heading: null,
+        speed: null,
+      },
+      timestamp: Date.now(),
+    } as GeolocationPosition;
+    Object.defineProperty(navigator, 'geolocation', {
+      configurable: true,
+      value: {
+        watchPosition: (success: PositionCallback) => {
+          window.setTimeout(() => success(position), 20);
+          return 1;
+        },
+        clearWatch: () => undefined,
+      },
+    });
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: {
+        getUserMedia: () => Promise.reject(Object.assign(new Error('No camera'), { name: 'NotFoundError' })),
+      },
+    });
+  });
+  await page.addInitScript(() => {
+    sessionStorage.setItem('chifa.app.session-started', '1');
+    const payload = btoa(JSON.stringify({
+      exp: Math.floor(Date.now() / 1000) + 3600,
+      tipo: 'CLIENTE',
+    }));
+    localStorage.setItem('chifa.cliente.token', `test.${payload}.test`);
+    localStorage.setItem('chifa.cliente.user', JSON.stringify({
+      id: 42,
+      nombre: 'Cliente de prueba',
+      email: 'cliente@example.test',
+    }));
+  });
+  await page.route('**/cliente/sesion', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ id: 42, nombre: 'Cliente de prueba', email: 'cliente@example.test' }),
+    }),
+  );
+  await page.route('**/cliente/pedidos/validar-ubicacion-qr', (route) => {
+    validaciones += 1;
+    return route.fulfill({ status: 204 });
+  });
+
+  await page.goto('/cliente/inicio');
+  await page.getByRole('button', { name: /^Estoy en el local/ }).click();
+
+  await expect(page.getByRole('dialog', { name: 'Cámara para escanear QR' })).toBeVisible();
+  await expect(page.getByText('No se encontró cámara disponible en este dispositivo.')).toBeVisible();
+  expect(validaciones).toBe(1);
 });
 
 test('bloquea la visita local cuando se desactiva la ubicación', async ({ page }) => {

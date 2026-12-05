@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, NavLink, Navigate, Outlet, useNavigate, useLocation } from 'react-router-dom';
 import { motion, useReducedMotion } from 'framer-motion';
-import { House, CalendarDays, User, LogOut, Truck, ReceiptText, DoorOpen, ScanLine, MapPin, LoaderCircle } from 'lucide-react';
+import { House, BookOpen, CalendarDays, User, LogOut, Truck, ReceiptText, DoorOpen, ScanLine, MapPin, LoaderCircle } from 'lucide-react';
 import { useClienteAuth } from '../features/cliente/auth/cliente-auth-context';
 import { leerQrValidado, limpiarModoCliente, limpiarQrValidado, useModoCliente } from '../features/cliente/auth/cliente-mode';
 import { useCart } from '../contexts/CartContext';
@@ -335,7 +335,10 @@ export default function ClientLayout() {
           <a href="#contenido" className="skip">Saltar al contenido</a>
           <header className="y-header">
             <div className="in">
-              <Link to={visitaRestringida ? '/cliente/mi-consumo' : irAlInicio}><Logo /></Link>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <Link to={visitaRestringida ? '/cliente/mi-consumo' : irAlInicio}><Logo /></Link>
+                <ManualUsuarioHelp inline />
+              </div>
               {!visitaRestringida && !selectorInicial && (
                 <nav className="y-nav y-nav--client" aria-label="Navegación principal">
                   <NavLink to={irAlInicio} end className={cls}>Inicio</NavLink>
@@ -356,17 +359,6 @@ export default function ClientLayout() {
                 </nav>
               )}
               <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
-                {modo && !visitaRestringida && (
-                  <button
-                    type="button"
-                    className="y-client-mode-switch"
-                    onClick={() => void cambiarModoCliente()}
-                    disabled={saliendoDeMesa}
-                  >
-                    <DoorOpen size={19} aria-hidden="true" />
-                    <span>{saliendoDeMesa ? 'Saliendo…' : 'Cambiar de modo'}</span>
-                  </button>
-                )}
                 {!cliente && (
                   <Link
                     className="y-btn gold sm"
@@ -398,6 +390,20 @@ export default function ClientLayout() {
                         >
                           Perfil
                         </NavLink>
+                        {modo && !visitaRestringida && (
+                          <button
+                            type="button"
+                            role="menuitem"
+                            disabled={saliendoDeMesa}
+                            onClick={() => {
+                              setAccountMenuOpen(false);
+                              void cambiarModoCliente();
+                            }}
+                          >
+                            <DoorOpen size={16} aria-hidden="true" />
+                            {saliendoDeMesa ? 'Saliendo…' : 'Cambiar de modo'}
+                          </button>
+                        )}
                         <button
                           type="button"
                           role="menuitem"
@@ -482,6 +488,9 @@ export default function ClientLayout() {
       {!isLoginPage && !visitaRestringida && !selectorInicial && (
         <nav className="y-bnav">
         <NavLink to={irAlInicio} end className={cls}><House size={20} /><span>Inicio</span></NavLink>
+        {(!cliente || (modo === 'local' && Boolean(mesaId) && leerQrValidado())) && (
+          <NavLink to="/cliente/menu" className={cls}><BookOpen size={20} /><span>Carta</span></NavLink>
+        )}
         {!cliente && <NavLink to="/cliente/qr" className={cls}><ScanLine size={20} /><span>QR</span></NavLink>}
         {cliente && modo === 'local' && mesaId && (
           <NavLink
@@ -495,7 +504,7 @@ export default function ClientLayout() {
         {(!cliente || modo === 'casa') && <NavLink to="/cliente/delivery" className={cls}><Truck size={20} /><span>Delivery</span></NavLink>}
         </nav>
       )}
-      <ManualUsuarioHelp />
+      {isLoginPage && <ManualUsuarioHelp />}
     </div>
   );
 }

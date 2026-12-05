@@ -36,7 +36,7 @@ const ESTADO_INICIAL: Record<ManualId, EstadoManual> = {
   programador: 'pendiente',
 };
 
-export function ManualUsuarioHelp() {
+export function ManualUsuarioHelp({ inline = false }: { inline?: boolean } = {}) {
   const { token: tokenPersonal } = useAuth();
   const { pathname } = useLocation();
   const esRutaCliente = pathname === '/cliente' || pathname.startsWith('/cliente/');
@@ -97,9 +97,11 @@ export function ManualUsuarioHelp() {
         onClick={abrir}
         aria-label="Abrir manuales de ayuda"
         title="Manuales de ayuda"
-        className="fixed right-5 bottom-5 z-[80] flex h-14 w-14 cursor-pointer items-center justify-center rounded-full bg-[#A61E22] text-white shadow-[0_8px_24px_rgba(0,0,0,0.28)] transition hover:bg-[#7F1518] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#D4A017]"
+        className={inline
+          ? 'flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full border border-[#A61E22]/25 bg-white text-[#A61E22] shadow-sm transition hover:bg-[#fff3ef] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D4A017]'
+          : 'fixed right-5 bottom-5 z-[80] flex h-14 w-14 cursor-pointer items-center justify-center rounded-full bg-[#A61E22] text-white shadow-[0_8px_24px_rgba(0,0,0,0.28)] transition hover:bg-[#7F1518] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#D4A017]'}
       >
-        <CircleHelp size={27} aria-hidden="true" />
+        <CircleHelp size={inline ? 22 : 27} aria-hidden="true" />
       </button>
 
       {abierto ? createPortal(
